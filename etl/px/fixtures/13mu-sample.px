@@ -1,0 +1,63 @@
+CHARSET="ANSI";
+AXIS-VERSION="2013";
+CODEPAGE="utf-8";
+LANGUAGE="fi";
+LANGUAGES="fi","sv","en";
+TABLEID="13mu";
+DECIMALS=0;
+MATRIX="13mu";
+SUBJECT-CODE="ashi";
+DESCRIPTION="13mu -- Vanhojen osakeasuntojen neliöhinnat ja kauppojen lukumäärät postinumeroalueittain, vuosittain, 2024-2025";
+DESCRIPTION[sv]="13mu -- Kvadratmeterspriser på gamla aktiebostäder och antalet affärer efter postnummerområde, efter år, 2024-2025";
+DESCRIPTION[en]="13mu -- Prices per square meter of old dwellings in housing companies and numbers of transactions by postal code area, yearly, 2024-2025";
+TITLE="Vanhojen osakeasuntojen neliöhinnat ja kauppojen lukumäärät postinumeroalueittain, vuosittain muuttujina Vuosi, Postinumero, Talotyyppi ja Tiedot";
+TITLE[sv]="Kvadratmeterspriser på gamla aktiebostäder efter år, Postnummer, Hustyp och Uppgifter";
+CONTENTS="Vanhojen osakeasuntojen neliöhinnat ja kauppojen lukumäärät postinumeroalueittain, vuosittain";
+UNITS="ei määritelty";
+UNITS[sv]="inte definierad";
+STUB="Vuosi","Postinumero","Talotyyppi";
+STUB[sv]="År","Postnummer","Hustyp";
+STUB[en]="Year","Postal code","Building type";
+HEADING="Tiedot";
+HEADING[sv]="Uppgifter";
+HEADING[en]="Information";
+VARIABLECODE("Vuosi")="timeperiod_y";
+VARIABLECODE[sv]("År")="timeperiod_y";
+VARIABLECODE("Postinumero")="postinumeroalue_4_20220101";
+VARIABLECODE[sv]("Postnummer")="postinumeroalue_4_20220101";
+VARIABLECODE("Talotyyppi")="talotyyppi_6_20131021";
+VARIABLECODE("Tiedot")="contentscode";
+CONTVARIABLE="Tiedot";
+VALUES("Vuosi")="2024",
+"2025";
+VALUES[sv]("År")="2024","2025";
+VALUES("Postinumero")="00100  Helsinki keskusta - Etu-Töölö (Helsinki)",
+"00120  Punavuori - Bulevardi (Helsinki)";
+VALUES[sv]("Postnummer")="00100  Helsingfors centrum - Främre Tölö (Helsingfors)",
+"00120  Rödbergen - Bulevarden (Helsingfors)";
+VALUES("Talotyyppi")="Kerrostalo yksiöt","Kerrostalo kaksiot";
+VALUES[sv]("Hustyp")="Flervåningshus, enrumslägenheter","Flervåningshus, tvårumslägenheter";
+VALUES[en]("Building type")="Blocks of flats, one-room flat","Blocks of flats, two-room flat";
+VALUES("Tiedot")="Neliöhinta (EUR/m2)",
+"Kauppojen lukumäärä, varainsiirtoverotiedot vuodesta 2020 alkaen";
+TIMEVAL("Vuosi")=TLIST(A1),"2024","2025";
+CODES("Vuosi")="2024","2025";
+CODES("Postinumero")="00100","00120";
+CODES("Talotyyppi")="1","2";
+CODES("Tiedot")="keskihinta_aritm_nw","lkm_julk20";
+VARIABLE-TYPE("Postinumero")="Classificatory";
+LAST-UPDATED("Neliöhinta (EUR/m2)")="20260519 08:00";
+SOURCE="Tilastokeskus, osakeasuntojen hinnat";
+NOTE="Tilaston dokumentaatio##... tieto on salassapitosäännön alainen#. tieto on loogisesti mahdoton esittää; ei julkaista";
+VALUENOTE("Tiedot","Neliöhinta (EUR/m2)")="Neliöhinnat ovat aineistosta suoraan laskettuja painottamattomia keskiarvoja, joita ei ole tasoitettu "
+"laskemiseen.";
+DATA=
+6823 41
+7012 112
+5911 23
+"..." 4
+6905 38
+7140 "."
+5803 ".."
+"." "."
+;

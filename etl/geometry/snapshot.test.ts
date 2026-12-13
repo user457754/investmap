@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { after, describe, test } from 'node:test';
 import { gunzipSync } from 'node:zlib';
 
+import { USER_AGENT } from '../http.ts';
 import { parseAreasCsv } from './areas-csv.ts';
 import {
   createSnapshot,
@@ -13,7 +14,6 @@ import {
   municipalitiesUrl,
   releaseCommand,
   runSnapshot,
-  USER_AGENT,
 } from './snapshot.ts';
 
 // Recorded responses (2026-12-13), trimmed: the WFS features 00100 and 40100, and the
