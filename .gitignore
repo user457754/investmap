@@ -1,0 +1,13 @@
+# Claude Code personal settings (shared settings go in .claude/settings.json)
+.claude/settings.local.json
+
+# Dependencies and local secrets
+node_modules/
+.env
+.env.*
+
+# Build output and caches
+dist/
+coverage/
+.cache/
+*.tsbuildinfo

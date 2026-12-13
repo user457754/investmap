@@ -1,0 +1,5 @@
+* text=auto eol=lf
+*.csv text
+*.geojson text
+*.pbf binary
+*.png binary

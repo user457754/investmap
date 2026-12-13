@@ -1,0 +1,8 @@
+# Markdown is not formatted: Prettier would realign every table and make doc diffs unreadable.
+*.md
+node_modules/
+package-lock.json
+dist/
+coverage/
+.cache/
+.claude/
