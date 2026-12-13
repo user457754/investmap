@@ -1,0 +1,4 @@
+# Please report security problems privately through GitHub:
+Contact: https://github.com/user457754/investmap/security/advisories/new
+Expires: 2027-12-13T00:00:00.000Z
+Preferred-Languages: fi, en

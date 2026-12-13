@@ -1,0 +1,11 @@
+{
+  // Browser tests: they run in Node, but parts of them run inside the page, so they need both the
+  // Node and the DOM types.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2024", "DOM", "DOM.Iterable"],
+    "types": ["node"]
+  },
+  "include": ["e2e"],
+  "exclude": ["node_modules", "dist"]
+}

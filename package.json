@@ -8,20 +8,34 @@
     "node": ">=26"
   },
   "scripts": {
-    "typecheck": "node node_modules/typescript/bin/tsc -p .",
+    "typecheck": "node node_modules/typescript/bin/tsc -p . && node node_modules/typescript/bin/tsc -p tsconfig.app.json && node node_modules/typescript/bin/tsc -p tsconfig.e2e.json",
     "lint": "node node_modules/eslint/bin/eslint.js .",
     "format": "node node_modules/prettier/bin/prettier.cjs --write .",
     "format:check": "node node_modules/prettier/bin/prettier.cjs --check .",
     "test": "node scripts/test.ts",
-    "check": "npm run -s typecheck && npm run -s lint && npm run -s format:check && npm run -s test"
+    "check": "npm run -s typecheck && npm run -s lint && npm run -s format:check && npm run -s test",
+    "etl:geometry": "node etl/geometry/snapshot.ts",
+    "build": "node node_modules/vite/bin/vite.js build && node scripts/build-data.ts && node scripts/headers.ts",
+    "check:sizes": "node scripts/check-sizes.ts",
+    "e2e": "node node_modules/@playwright/test/cli.js test",
+    "preview": "node node_modules/vite/bin/vite.js preview",
+    "dev": "node node_modules/vite/bin/vite.js"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.66.0",
     "@types/node": "^26.6.12",
     "eslint": "^10.17.0",
+    "mapshaper": "^0.8.23",
     "prettier": "^3.10.2",
     "typescript": "~6.0.3",
-    "typescript-eslint": "^8.75.0"
+    "typescript-eslint": "^8.75.0",
+    "vite": "^8.4.2",
+    "wrangler": "^4.173.1"
   },
-  "license": "UNLICENSED"
+  "license": "UNLICENSED",
+  "dependencies": {
+    "maplibre-gl": "^6.22.0"
+  }
 }

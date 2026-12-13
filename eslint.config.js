@@ -12,9 +12,9 @@ export default defineConfig(
   {
     languageOptions: {
       parserOptions: {
-        projectService: {
-          allowDefaultProject: ['*.js'],
-        },
+        // Two programs: Node code (tsconfig.json) and the browser app (tsconfig.app.json).
+        // projectService only finds files named tsconfig.json, so the configs are named here.
+        project: ['./tsconfig.json', './tsconfig.app.json', './tsconfig.e2e.json'],
         tsconfigRootDir: import.meta.dirname,
       },
     },
@@ -27,6 +27,19 @@ export default defineConfig(
             { from: 'package', package: 'node:test', name: ['describe', 'it', 'test', 'suite'] },
           ],
         },
+      ],
+    },
+  },
+  {
+    // Browser code shows external data as text only: no HTML parsing APIs.
+    files: ['src/**/*.ts'],
+    rules: {
+      'no-restricted-properties': [
+        'error',
+        ...['innerHTML', 'outerHTML', 'insertAdjacentHTML', 'write', 'writeln'].map((property) => ({
+          property,
+          message: 'Insert text with textContent or DOM nodes; never parse strings as HTML.',
+        })),
       ],
     },
   },

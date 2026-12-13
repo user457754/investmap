@@ -1,0 +1,42 @@
+[
+  {
+    "classification": {
+      "localId": "kunta_1_20260101",
+      "internationalRecommendation": false,
+      "nationalRecommendation": false,
+      "classificationName": [{ "langName": "suomi", "lang": "fi", "name": "Kunnat 2026" }],
+      "classificationDescription": [
+        { "langName": "suomi", "lang": "fi", "description": "Voimassa olevat kunnat 2026" }
+      ]
+    },
+    "localId": "kunta_1_20260101/091",
+    "level": 1.0,
+    "code": "091",
+    "order": 340,
+    "parentItemLocalId": null,
+    "parentCode": null,
+    "classificationItemNames": [{ "langName": "suomi", "lang": "fi", "name": "Helsinki" }],
+    "explanatoryNotes": [],
+    "classificationIndexEntry": [{ "text": [] }]
+  },
+  {
+    "classification": {
+      "localId": "kunta_1_20260101",
+      "internationalRecommendation": false,
+      "nationalRecommendation": false,
+      "classificationName": [{ "langName": "suomi", "lang": "fi", "name": "Kunnat 2026" }],
+      "classificationDescription": [
+        { "langName": "suomi", "lang": "fi", "description": "Voimassa olevat kunnat 2026" }
+      ]
+    },
+    "localId": "kunta_1_20260101/179",
+    "level": 1.0,
+    "code": "179",
+    "order": 630,
+    "parentItemLocalId": null,
+    "parentCode": null,
+    "classificationItemNames": [{ "langName": "suomi", "lang": "fi", "name": "Jyväskylä" }],
+    "explanatoryNotes": [],
+    "classificationIndexEntry": [{ "text": [] }]
+  }
+]
