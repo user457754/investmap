@@ -1,0 +1,9 @@
+// Cloudflare Workers static assets. The account id and API token come from CI secrets of the
+// deploy job; a custom domain, when added, is configured outside this file.
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "investmap",
+  "compatibility_date": "2026-12-13",
+  "workers_dev": true,
+  "assets": { "directory": "./dist" },
+}

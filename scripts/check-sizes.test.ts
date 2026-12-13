@@ -1,0 +1,139 @@
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { after, describe, it } from 'node:test';
+
+import { BUDGETS, formatReport, measure } from './check-sizes.ts';
+
+const root = mkdtempSync(join(tmpdir(), 'check-sizes-'));
+after(() => rmSync(root, { recursive: true, force: true }));
+
+/** Bytes that gzip cannot shrink, so the gzip size is the raw size plus a small header. */
+function incompressible(bytes: number, seed = 1): Buffer {
+  const out = Buffer.alloc(bytes);
+  let x = seed;
+  for (let i = 0; i < bytes; i++) {
+    x = (Math.imul(x, 1103515245) + 12345) >>> 0;
+    out[i] = x >>> 24;
+  }
+  return out;
+}
+
+interface FixtureOptions {
+  tileBytes?: number;
+  extraFiles?: number;
+  bigFile?: number;
+}
+
+let fixtures = 0;
+function fixture(options: FixtureOptions = {}): string {
+  const dir = join(root, String(fixtures++));
+  const files: Record<string, string | Buffer> = {
+    '.vite/manifest.json': JSON.stringify({
+      'index.html': {
+        file: 'assets/index-a.js',
+        isEntry: true,
+        imports: ['_shared.js', '_maplibre.js'],
+      },
+      '_shared.js': { file: 'assets/shared-b.js', imports: ['_maplibre.js'] },
+      '_maplibre.js': { file: 'assets/maplibre-c.js', name: 'maplibre' },
+      'src/lazy.ts': { file: 'assets/lazy-d.js', isDynamicEntry: true },
+    }),
+    'assets/index-a.js': incompressible(10_000, 1),
+    'assets/shared-b.js': incompressible(5_000, 2),
+    'assets/maplibre-c.js': incompressible(200_000, 3),
+    'assets/lazy-d.js': incompressible(1_000, 4),
+    'assets/index-a.css': incompressible(2_000, 5),
+    'assets/maplibre-c.css': incompressible(3_000, 6),
+    'maplibre/maplibre-gl-worker.6.22.0.mjs': incompressible(120_000, 7),
+    'data-manifest.json': JSON.stringify({
+      version: 1,
+      generated: '2026-12-13',
+      areaVintage: 2026,
+      areas: 'data/areas.0123abcd.json',
+      tiles: 't/89abcdef/{z}/{x}/{y}.pbf',
+    }),
+    'data/areas.0123abcd.json': incompressible(30_000, 8),
+    't/89abcdef/4/9/4.pbf': incompressible(options.tileBytes ?? 50_000, 9),
+    't/89abcdef/10/582/284.pbf': incompressible(1_000, 10),
+    'index.html': '<!doctype html>',
+  };
+  for (let i = 0; i < (options.extraFiles ?? 0); i++) files[`x/${i}`] = '';
+  if (options.bigFile) files['big.bin'] = Buffer.alloc(options.bigFile);
+  for (const [path, content] of Object.entries(files)) {
+    mkdirSync(dirname(join(dir, path)), { recursive: true });
+    writeFileSync(join(dir, path), content);
+  }
+  return dir;
+}
+
+const byName = (dir: string) => new Map(measure(dir).measurements.map((m) => [m.name, m] as const));
+
+describe('measure', () => {
+  const dir = fixture();
+  const m = byName(dir);
+
+  it('counts the entry chunk and its static imports as start-up code, without MapLibre', () => {
+    assert.deepEqual(m.get('appStartup')?.files, ['assets/index-a.js', 'assets/shared-b.js']);
+    assert.ok(Math.abs((m.get('appStartup')?.bytes ?? 0) - 15_000) < 100);
+  });
+
+  it('measures the MapLibre main chunk and worker separately', () => {
+    assert.deepEqual(m.get('mapEngine')?.files, ['assets/maplibre-c.js']);
+    assert.deepEqual(m.get('mapWorker')?.files, ['maplibre/maplibre-gl-worker.6.22.0.mjs']);
+  });
+
+  it('counts all CSS', () => {
+    assert.deepEqual(m.get('css')?.files, ['assets/index-a.css', 'assets/maplibre-c.css']);
+  });
+
+  it('counts the data manifest and the area index as start-up data', () => {
+    assert.deepEqual(m.get('startupData')?.files, [
+      'data-manifest.json',
+      'data/areas.0123abcd.json',
+    ]);
+  });
+
+  it('reports the largest tile', () => {
+    assert.deepEqual(m.get('tile')?.files, ['t/89abcdef/4/9/4.pbf']);
+  });
+
+  it('passes when everything is within budget', () => {
+    assert.deepEqual(measure(dir).problems, []);
+  });
+});
+
+describe('budgets', () => {
+  it('fails when one tile is over budget and names the tile', () => {
+    const report = measure(fixture({ tileBytes: 104_000 }));
+    assert.equal(report.problems.length, 1);
+    assert.match(
+      report.problems[0] ?? '',
+      /tile t\/89abcdef\/4\/9\/4\.pbf is 104\.\d\d KB, over 100\.00 KB/,
+    );
+  });
+
+  it('fails at 20,000 files', () => {
+    const report = measure(fixture({ extraFiles: 20_000 - 13 }));
+    assert.equal(report.fileCount, 20_000);
+    assert.ok(report.problems.some((p) => /20000 files/.test(p)));
+  });
+
+  it('fails on a file of 25 MiB', () => {
+    const report = measure(fixture({ bigFile: 25 * 1024 * 1024 }));
+    assert.ok(report.problems.some((p) => /big\.bin .* under 25 MiB/.test(p)));
+  });
+});
+
+describe('formatReport', () => {
+  it('prints every budget with its measured size and the hosting limits', () => {
+    const text = formatReport(measure(fixture({ tileBytes: 104_000 })));
+    for (const name of Object.keys(BUDGETS)) assert.match(text, new RegExp(`^${name} `, 'm'));
+    assert.match(text, /^tile +104\.\d\d KB +100\.00 KB +OVER/m);
+    assert.match(text, /^mapEngine +200\.\d\d KB +300\.00 KB +ok/m);
+    assert.match(text, /^files +13 /m);
+    assert.match(text, /^largest file /m);
+    assert.match(text, /^FAIL: tile /m);
+  });
+});

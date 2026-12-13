@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="fi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Sijoituskartta</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <script type="module" src="/src/app/main.ts"></script>
+  </head>
+  <body>
+    <main>
+      <div id="map" role="region"></div>
+      <p id="status" role="status"></p>
+      <aside id="details" aria-labelledby="details-heading" hidden>
+        <h2 id="details-heading"></h2>
+        <dl id="details-list"></dl>
+        <button type="button" id="details-close"></button>
+      </aside>
+      <p id="announce" class="visually-hidden" aria-live="polite" aria-atomic="true"></p>
+    </main>
+  </body>
+</html>

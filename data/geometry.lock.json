@@ -1,0 +1,9 @@
+{
+  "vintage": 2026,
+  "layer": "postialue:pno_2026",
+  "source": "https://geo.stat.fi/geoserver/postialue/wfs?service=WFS&version=2.0.0&request=GetFeature&typeNames=postialue%3Apno_2026&srsName=EPSG%3A4326&outputFormat=application%2Fjson&propertyName=posti_alue%2Cnimi%2Cnamn%2Ckunta%2Cgeom",
+  "fetched": "2026-12-13",
+  "url": "https://github.com/user457754/investmap/releases/download/geometry-2026/pno_2026.9a525564.geojson.gz",
+  "sha256": "9a5255642c13805c1ced6da924734ecd3ba4a0dc4ec8bf14348c1ed874c5f3db",
+  "bytes": 6203766
+}
