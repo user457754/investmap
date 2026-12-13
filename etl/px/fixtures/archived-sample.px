@@ -1,0 +1,16 @@
+CHARSET="ANSI";
+AXIS-VERSION="2010";
+CODEPAGE="utf-8";
+LANGUAGE="fi";
+MATRIX="statin_pas_13mt";
+DESCRIPTION="13mt -- Vanhojen osakeasuntojen hinnat postinumeroalueittain";
+STUB="Kunta";
+HEADING="Neljännes";
+VALUES("Kunta")="Sodankylä","Utsjoki";
+VALUES("Neljännes")="2015Q1","2015Q2";
+CODES("Kunta")="Sodankylä ","Utsjoki   ";
+CODES("Neljännes")="2015Q1","2015Q2";
+TIMEVAL("Neljännes")=TLIST(Q1),"2015Q1","2015Q2";
+DATA=
+1210 1180
+"..." 980;

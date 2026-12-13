@@ -13,10 +13,9 @@ import { dirname, join, relative } from 'node:path';
 import { parseArgs } from 'node:util';
 import { gzipSync } from 'node:zlib';
 
+import { USER_AGENT } from '../http.ts';
 import { formatAreasCsv } from './areas-csv.ts';
 import { validateLayer, type AreaRecord, type LayerFeature } from './validate.ts';
-
-export const USER_AGENT = 'investmap-etl';
 const WFS = 'https://geo.stat.fi/geoserver/postialue/wfs';
 const CLASSIFICATIONS =
   'https://api.stat.fi/classificationservice/open/api/classifications/v2/classifications';
