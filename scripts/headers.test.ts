@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { BASEMAP_ORIGIN, cspHeader, securityHeaders } from './csp.ts';
+import { cspHeader, securityHeaders } from './csp.ts';
 import { headerRules, renderHeaders } from './headers.ts';
 
 function rule(path: string): Record<string, string> {
@@ -24,7 +24,13 @@ describe('cspHeader', () => {
   });
 
   it('allows only the site and the basemap host for connections', () => {
-    assert.match(csp, new RegExp(`(^|; )connect-src 'self' ${BASEMAP_ORIGIN}(;|$)`));
+    const directives = new Map(
+      csp.split('; ').map((directive) => {
+        const [name = '', ...sources] = directive.split(' ');
+        return [name, sources] as const;
+      }),
+    );
+    assert.deepEqual(directives.get('connect-src'), ["'self'", 'https://tiles.openfreemap.org']);
     assert.match(csp, /(^|; )script-src 'self'(;|$)/);
     assert.match(csp, /(^|; )worker-src 'self'(;|$)/);
   });

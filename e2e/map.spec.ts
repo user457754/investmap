@@ -82,6 +82,11 @@ async function renderedAreaCount(page: Page): Promise<number> {
   );
 }
 
+/** MapLibre reads two taps at the same spot within 500 ms as a double-tap zoom, and tapAt always
+ * taps the centre of the map, so taps on one page are kept further apart than that. */
+const DOUBLE_TAP_MS = 600;
+const lastTap = new WeakMap<Page, number>();
+
 /** Centres the map on a point at street level and taps it. */
 async function tapAt(page: Page, lngLat: [number, number]): Promise<void> {
   await page.evaluate((center) => {
@@ -92,7 +97,10 @@ async function tapAt(page: Page, lngLat: [number, number]): Promise<void> {
     (center) => window.__investmap?.map.project(center) ?? { x: 0, y: 0 },
     lngLat,
   );
+  const wait = (lastTap.get(page) ?? 0) + DOUBLE_TAP_MS - Date.now();
+  if (wait > 0) await page.waitForTimeout(wait);
   await page.touchscreen.tap(point.x, point.y);
+  lastTap.set(page, Date.now());
 }
 
 function selectedState(page: Page, id: number): Promise<boolean> {
