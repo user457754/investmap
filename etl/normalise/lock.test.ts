@@ -11,7 +11,13 @@ import {
   summarise,
   type StatsLock,
 } from './lock.ts';
-import { AREAS, selectFixtures, TEST_CATALOGUE } from './test-fixtures.ts';
+import {
+  AREAS,
+  selectFixtures,
+  TEST_CATALOGUE,
+  ZONE_CATALOGUE,
+  zoneFixtures,
+} from './test-fixtures.ts';
 
 const SHA_A = 'a'.repeat(64);
 const SHA_B = 'b'.repeat(64);
@@ -124,4 +130,109 @@ test('Series added to the catalogue without a new release: the missing series is
   assert.deepEqual(lockCatalogueProblems(lock, reordered), [
     'the lock file lists the series in another order than the catalogue',
   ]);
+});
+
+const CLASSIFICATION: SourceEntry = {
+  table: 'alue_43_20260625',
+  kind: 'classification',
+  url: 'https://api.stat.fi/classificationservice/open/api/classifications/v2/classifications/alue_43_20260625/classificationItems?content=data&meta=max&lang=fi&format=json',
+  bytes: 135060,
+  sha256: SHA_A,
+  fetchedAt: '2026-12-16T10:00:00.000Z',
+};
+
+test('Classification entry: id, URL, size, checksum, fetch time and release URL, marked', () => {
+  const [entry] = mergeSources([CLASSIFICATION], undefined, releaseUrl('stats-x'));
+  assert.deepEqual(entry, {
+    table: 'alue_43_20260625',
+    kind: 'classification',
+    url: CLASSIFICATION.url,
+    bytes: 135060,
+    sha256: SHA_A,
+    fetchedAt: '2026-12-16T10:00:00.000Z',
+    file: 'alue_43_20260625.json',
+    releaseUrl: 'https://github.com/o/r/releases/download/stats-x/alue_43_20260625.json',
+  });
+  const correspondence = mergeSources(
+    [{ ...CLASSIFICATION, table: 'kunta_1_20260101#maakunta_1_20260101' }],
+    undefined,
+    releaseUrl('stats-x'),
+  );
+  assert.equal(correspondence[0]?.file, 'kunta_1_20260101-maakunta_1_20260101.json');
+});
+
+test('an unchanged classification keeps its fetch time', () => {
+  const previous = {
+    sources: mergeSources([CLASSIFICATION], undefined, releaseUrl('stats-old')),
+  } as StatsLock;
+  const again = { ...CLASSIFICATION, fetchedAt: '2027-01-16T10:00:00.000Z' };
+  const [kept] = mergeSources([again], previous, releaseUrl('stats-new'));
+  assert.equal(kept?.fetchedAt, '2026-12-16T10:00:00.000Z');
+  assert.equal(kept?.updated, undefined);
+  const [changed] = mergeSources([{ ...again, sha256: SHA_B }], previous, releaseUrl('stats-new'));
+  assert.equal(changed?.fetchedAt, '2027-01-16T10:00:00.000Z');
+});
+
+test('parseLock accepts a classification without updated, but not a table without it', () => {
+  const lock = (sources: SourceEntry[]) => ({
+    tag: 't',
+    url: 'u',
+    sha256: SHA_A,
+    contentSha256: SHA_B,
+    bytes: 1,
+    vintage: 2026,
+    sources: mergeSources(sources, undefined, releaseUrl('t')),
+    series: [],
+  });
+  assert.equal(parseLock(lock([CLASSIFICATION]), 'l').sources[0]?.kind, 'classification');
+  const table = { ...FETCHED[0]! };
+  delete table.updated;
+  assert.throws(() => parseLock(lock([table]), 'l'), /l: sources\[0\]\.updated is not a string/);
+});
+
+test('zone and context summaries count areas with a value and regions', () => {
+  const series = zoneFixtures();
+  const encoded = encodeBundle({ vintage: 2026, areas: AREAS, series });
+  const summaries = series.map((s, i) => summarise(s, AREAS.length, encoded.seriesSha256[i]!));
+  assert.deepEqual(
+    summaries.map((s) => `${s.id} ${s.periods.join('–')} ${s.latestOk}`),
+    [
+      'price_m2_q-studio 2026Q1–2026Q3 4',
+      'price_m2_q-flat2 2026Q1–2026Q3 4',
+      'price_m2_q-studio-region 2026Q1–2026Q3 1',
+      'price_m2_q-flat2-region 2026Q1–2026Q3 1',
+    ],
+  );
+});
+
+test('lockCatalogueProblems: zone tables need their classifications in the lock', () => {
+  const series = [...selectFixtures().series, ...zoneFixtures()];
+  const ordered = ZONE_CATALOGUE.series.map((spec) => series.find((s) => s.id === spec.id)!);
+  const encoded = encodeBundle({ vintage: 2026, areas: AREAS, series: ordered });
+  const lock: StatsLock = {
+    tag: 't',
+    url: 'u',
+    sha256: SHA_A,
+    contentSha256: SHA_B,
+    bytes: 1,
+    vintage: 2026,
+    sources: mergeSources(
+      [...FETCHED, { ...FETCHED[0]!, table: '15is' }],
+      undefined,
+      releaseUrl('t'),
+    ),
+    series: ordered.map((s, i) => summarise(s, AREAS.length, encoded.seriesSha256[i]!)),
+  };
+  assert.deepEqual(lockCatalogueProblems(lock, ZONE_CATALOGUE), [
+    'alue_43_20260625: no classification entry in the lock file',
+    'kunta_1_20260101#maakunta_1_20260101: no classification entry in the lock file',
+  ]);
+  lock.sources.push(
+    ...mergeSources(
+      [CLASSIFICATION, { ...CLASSIFICATION, table: 'kunta_1_20260101#maakunta_1_20260101' }],
+      undefined,
+      releaseUrl('t'),
+    ),
+  );
+  assert.deepEqual(lockCatalogueProblems(lock, ZONE_CATALOGUE), []);
 });

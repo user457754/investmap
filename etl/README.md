@@ -26,15 +26,27 @@ For each table the command:
 2. downloads the complete `.px` file from the file interface (`https://pxdata.stat.fi/database/<database>/<folder>/<file>`) into `.cache/statfin/<database>/<folder>/` (60 s timeout, one retry on network errors, timeouts and HTTP 5xx);
 3. parses it and prints one line: id, file, size, cell counts by state and, for Paavo, the publication year.
 
-When every table succeeds, it writes `.cache/statfin/sources.json` with one source entry per table (URL, the listing's `updated` time, byte size, SHA-256, fetch time and, for Paavo, the publication year), and exits with 0. If any table fails, the other tables still run, no `sources.json` is left behind, and the exit code is 1. A run downloads about 15 MB.
+After the tables, it downloads every registered classification (`statfin/classifications.ts`) from Statistics Finland's open classification service (`https://api.stat.fi/classificationservice/open/api/classifications/v2/…`) as one JSON response each, into `.cache/statfin/classifications/<id>.json`, and prints its id, size and item count:
 
-`npm run etl:fetch` needs network access to `pxdata.stat.fi`; `npm test` does not, because the tests use recorded listings (`statfin/fixtures/`) and small `.px` fixtures (`px/fixtures/`) through an injected `fetch`.
+- `alue_43_20260625`: the quarterly price areas of 15is, with their postal code lists;
+- `alue_44_20260101`: the rent areas of 15fa, with their postal code lists;
+- `kunta_1_<vintage>0101#maakunta_1_<vintage>0101`: municipality → region of the geometry vintage (`data/geometry.lock.json`).
+
+When every table and classification succeeds, it writes `.cache/statfin/sources.json` with one source entry each (URL, byte size, SHA-256, fetch time; for tables also the listing's `updated` time and, for Paavo, the publication year; classifications are marked `"kind": "classification"`), and exits with 0. If any download fails, the others still run, no `sources.json` is left behind, and the exit code is 1. A run downloads about 15 MB.
+
+`npm run etl:fetch` needs network access to `pxdata.stat.fi` and `api.stat.fi`; `npm test` does not, because the tests use recorded listings and classification responses (`statfin/fixtures/`) and small `.px` fixtures (`px/fixtures/`) through an injected `fetch`.
 
 ## Statistics data (`normalise/`, `normalise-data.ts`)
 
-The normalised statistics are kept as a GitHub Release asset, like the geometry. The repository holds only `data/stats.lock.json`: the asset URL, its file and content SHA-256 and size, the geometry vintage, one source entry per fetched table and a summary of every series (periods, ok count, SHA-256).
+The normalised statistics are kept as a GitHub Release asset, like the geometry. The repository holds only `data/stats.lock.json`: the asset URL, its file and content SHA-256 and size, the geometry vintage, one source entry per fetched table and classification, and a summary of every series (periods, number of areas with a value, SHA-256).
 
-`normalise/catalogue.ts` lists the series: dwelling prices and transaction counts by dwelling type from 13mu, and population, age groups, income, households and dwellings from the Paavo tables 12ey, 12f1, 12f2 and 12f4. Each series names its source table, the cells it selects and the expected number of areas with a value.
+`normalise/catalogue.ts` lists the series:
+
+- yearly, by postal code: dwelling prices and transaction counts by dwelling type from 13mu, and population, age groups, income, households and dwellings from the Paavo tables 12ey, 12f1, 12f2 and 12f4;
+- quarterly, by coarse area (*zone series*): prices, transaction counts and annual price change by dwelling type from 15is (`price_m2_q-*`, `transactions_q-*`, `price_change_q-*`), and non-subsidised rents, their observation counts and the annual rent change from 15fa (`rent_m2-*`, `rent_obs-*`, `rent_change`);
+- for each zone series, its region context twin `<id>-region`.
+
+Each series names its source table, the cells it selects, its value bounds and the expected number of areas (regions, for context series) with a value in the latest period.
 
 ### Updating the statistics
 
@@ -45,9 +57,9 @@ The normalised statistics are kept as a GitHub Release asset, like the geometry.
    npm run etl:normalise
    ```
 
-   The command checks every fetched file against `sources.json`, selects the catalogued series, joins them to `data/areas.csv` and runs the data tests. On any problem it writes nothing. If the series are identical to the release named in the lock file, it says so and writes nothing.
+   The command checks every fetched file against `sources.json`, selects the catalogued series, joins them to `data/areas.csv` (zone tables through their area classification, below) and runs the data tests. On any problem it writes nothing. If the series are identical to the release named in the lock file, it says so and writes nothing.
 
-2. Otherwise it writes the release files to `.cache/stats/<tag>/` (the bundle and the source `.px` files as downloaded), writes `data/stats.lock.json` and prints a change report against the previous release: added and removed series, and per series the changed areas and added or removed periods.
+2. Otherwise it writes the release files to `.cache/stats/<tag>/` (the bundle, the source `.px` files and the classification responses, all as downloaded), writes `data/stats.lock.json` and prints a report: per series the latest count of areas with a value and its preliminary periods; the area assignment counts per zone table and the acknowledged codes; and against the previous release the added and removed series, and per series the changed areas and added or removed periods. For zone series, changed areas are counted per postal code area, so a revised price area value counts each of its areas.
 
 3. Publish the release with the `gh release create stats-<date>-<sha8> …` command it prints.
 
@@ -61,23 +73,71 @@ The normalised statistics are kept as a GitHub Release asset, like the geometry.
 
 ### Bundle format
 
-`stats.<sha8>.json.gz` is gzipped JSON:
+`stats.<sha8>.json.gz` is gzipped JSON, format 2:
 
 ```json
-{ "format": 1, "vintage": 2026, "areas": ["00100", "…"],
-  "series": [{ "id": "price_m2-flat2", "unit": "EUR/m2", "table": "13mu",
-               "periods": ["2009", "…"], "v": [[…]], "s": [[…]] }] }
+{ "format": 2, "vintage": 2026, "areas": ["00100", "…"],
+  "series": [
+    { "id": "price_m2-flat2", "unit": "EUR/m2", "table": "13mu",
+      "periods": ["2009", "…"], "v": [[…]], "s": [[…]] },
+    { "id": "price_m2_q-flat2", "unit": "EUR/m2", "table": "15is",
+      "periods": ["2025Q1", "…"], "freq": "quarter", "preliminary": ["2026Q3"],
+      "zones": [{ "id": "091-1", "name": "Helsinki 1" }, "…"], "z": [0, 0, 1, "…", -1],
+      "v": [[…]], "s": [[…]] },
+    { "id": "price_m2_q-flat2-region", "unit": "EUR/m2", "table": "15is",
+      "periods": ["2025Q1", "…"], "freq": "quarter", "preliminary": ["2026Q3"],
+      "by": "zone", "zones": [{ "id": "MK01", "name": "Uusimaa" }, "…"], "z": [0, "…", -1],
+      "v": [[…]], "s": [[…]] }
+  ] }
 ```
 
-`areas` is the postal code list of the geometry vintage, in `data/areas.csv` order. For each series, `v[p][a]` is the value for period `p` and area `a`, and `s[p][a]` its state: `0` value, `2` suppressed by Statistics Finland (`...`), `3` missing (`.` or `..`, or no row for the area). A value is `0` whenever the state is not `0`.
+`areas` is the postal code list of the geometry vintage, in `data/areas.csv` order. For each series, `v[p][i]` is the value for period `p` and index `i`, and `s[p][i]` its state:
+
+- `0` ok: a value published for the postal code area itself (or for the region, in a context series);
+- `1` coarse: the value of the area's price area or city (zone series only);
+- `2` suppressed by Statistics Finland (`...`);
+- `3` missing (`.` or `..`, no row for the area, or no assigned area).
+
+A value is `null` unless the state is `0` or `1`.
+
+Rules for readers:
+
+- `format` is 1 or 2. A format 1 bundle (releases before the zone series) is read as format 2 without the optional keys.
+- `freq`: absent means yearly (periods `YYYY`); `quarter` means periods `YYYYQn`.
+- `preliminary`: periods that Statistics Finland marks as preliminary (`2026Q3*` in the source); absent means none. It never changes a state.
+- `zones` and `z` come together. `z` has one entry per area: the index of its zone, or -1.
+- `by`: absent means indexed by area (`v[p].length` equals the number of areas). `zone` means indexed by `zones` (region context series). Only area-indexed series are postal code area values; a context series is never shown as an area's value.
+- State `1` appears only in area-indexed series with `zones`, and replaces `0` there. The source area of a coarse value is `zones[z[i]]`.
+- The keys of a series are in the order `id, unit, table, periods, freq, preliminary, by, zones, z, v, s`, and absent keys are omitted. A yearly series is therefore serialised exactly as in format 1, and its SHA-256 in the lock file does not change.
+
+### Zone tables: area assignment
+
+15is (quarterly dwelling prices) and 15fa (rents) are published for city price areas, cities and regions, not for postal codes. Each table names its area classification in its area dimension; the catalogue pins the expected id (`alue_43_20260625` for 15is, `alue_44_20260101` for 15fa), and a different id fails the run.
+
+Each postal code area of `data/areas.csv` gets, for each zone table:
+
+1. the city price area whose postal code list in the classification contains the area. When an item has an updated (`päivitettävä`) list as well as the original (`alkuperäinen`) one, the updated list is used;
+2. otherwise its municipality, if the table publishes that municipality as a city without price areas;
+3. otherwise no area: its entries are `missing`.
+
+The area's value is that area's value with the state `coarse` (or its `suppressed`/`missing` state). Regions are never assigned as an area's value: the region values are kept in the `-region` context series, and each area's region comes from the municipality → region correspondence of the geometry vintage. Åland is in no region of these tables.
+
+The run fails, and writes nothing, when a postal code is in two price areas, when a listed code is not in the geometry, when an area of a city with price areas is in none of its lists, or when the table's price areas differ from the classification's. The last two kinds of finding can be acknowledged in the catalogue with a reason; today:
+
+- `15is 02290` and `15fa 02290`: listed, but merged into 02210 in the 2026 division;
+- `15fa 00800`: missing from the rent classification's Helsinki 2 list, which lacks the update the price classification has.
+
+Acknowledged codes are printed in the report; one that is no longer needed is reported so it can be removed. Listed codes that lie in another municipality than their price area's city (today 02700 Kauniainen and 53850 Taipalsaari) are printed for information.
+
+**When a classification id changes** (usually with the yearly area update): the run fails and names the table, the expected id and the found one. Update the id in `statfin/classifications.ts` and the catalogue in a reviewed pull request, fetch, and review the assignment counts and acknowledged codes in the report.
 
 ### Postal codes outside the geometry
 
-Paavo tables must have exactly the geometry areas; their whole-country row (`SSS`) is dropped. The price table uses an older postal code classification. A price table code that is not in the geometry fails the run unless it is listed in the catalogue's acknowledged codes with a reason (today 42720, merged into 42700). Acknowledged codes are reported, and the report says when one no longer has data so it can be removed.
+Paavo tables must have exactly the geometry areas; their whole-country row (`SSS`) is dropped. The price table 13mu uses an older postal code classification. A 13mu code that is not in the geometry fails the run unless it is listed in the catalogue's acknowledged codes with a reason (today 42720, merged into 42700). Acknowledged codes are reported, and the report says when one no longer has data so it can be removed.
 
 ### January: geometry and Paavo together
 
-Paavo tables of a new publication year use the new postal code division. Update the geometry first (below), then fetch and normalise: the run fails if the Paavo classification year does not match the geometry vintage, or if Paavo and geometry areas differ.
+Paavo tables of a new publication year use the new postal code division. Update the geometry first (below), then fetch and normalise: the run fails if the Paavo classification year does not match the geometry vintage, or if Paavo and geometry areas differ. The new vintage also selects the new municipality → region correspondence, and the price and rent area lists are checked against the new areas, so expect to review their acknowledged codes as well.
 
 ## Postal code area geometry (`geometry/`)
 

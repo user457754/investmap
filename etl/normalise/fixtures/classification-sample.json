@@ -1,0 +1,228 @@
+[
+  {
+    "classification": {
+      "localId": "alue_43_20260625",
+      "classificationName": [
+        {
+          "lang": "fi",
+          "name": "Osakeasuntojen hintatilaston alueluokitus 2025"
+        }
+      ]
+    },
+    "localId": "alue_43_20260625/SSS",
+    "level": 1,
+    "code": "SSS",
+    "parentCode": "SSS",
+    "classificationItemNames": [
+      {
+        "langName": "suomi",
+        "lang": "fi",
+        "name": "KOKO MAA"
+      }
+    ],
+    "explanatoryNotes": [],
+    "classificationIndexEntry": [
+      {
+        "text": []
+      }
+    ]
+  },
+  {
+    "classification": {
+      "localId": "alue_43_20260625",
+      "classificationName": [
+        {
+          "lang": "fi",
+          "name": "Osakeasuntojen hintatilaston alueluokitus 2025"
+        }
+      ]
+    },
+    "localId": "alue_43_20260625/MK01",
+    "level": 1,
+    "code": "MK01",
+    "parentCode": "SSS",
+    "classificationItemNames": [
+      {
+        "langName": "suomi",
+        "lang": "fi",
+        "name": "MK01 Uusimaa"
+      }
+    ],
+    "explanatoryNotes": [],
+    "classificationIndexEntry": [
+      {
+        "text": []
+      }
+    ]
+  },
+  {
+    "classification": {
+      "localId": "alue_43_20260625",
+      "classificationName": [
+        {
+          "lang": "fi",
+          "name": "Osakeasuntojen hintatilaston alueluokitus 2025"
+        }
+      ]
+    },
+    "localId": "alue_43_20260625/091",
+    "level": 1,
+    "code": "091",
+    "parentCode": "SSS",
+    "classificationItemNames": [
+      {
+        "langName": "suomi",
+        "lang": "fi",
+        "name": "Helsinki"
+      }
+    ],
+    "explanatoryNotes": [],
+    "classificationIndexEntry": [
+      {
+        "text": []
+      }
+    ]
+  },
+  {
+    "classification": {
+      "localId": "alue_43_20260625",
+      "classificationName": [
+        {
+          "lang": "fi",
+          "name": "Osakeasuntojen hintatilaston alueluokitus 2025"
+        }
+      ]
+    },
+    "localId": "alue_43_20260625/091-1",
+    "level": 1,
+    "code": "091-1",
+    "parentCode": "SSS",
+    "classificationItemNames": [
+      {
+        "langName": "suomi",
+        "lang": "fi",
+        "name": "Helsinki 1"
+      }
+    ],
+    "explanatoryNotes": [
+      {
+        "type": ["alkuperäinen"],
+        "langName": ["suomi"],
+        "lang": ["fi"],
+        "generalNote": ["Vanhojen osakeasuntojen luokitus"],
+        "includes": ["00100, 00120, 02700"],
+        "includesAlso": [""],
+        "excludes": [""]
+      }
+    ],
+    "classificationIndexEntry": [
+      {
+        "text": []
+      }
+    ]
+  },
+  {
+    "classification": {
+      "localId": "alue_43_20260625",
+      "classificationName": [
+        {
+          "lang": "fi",
+          "name": "Osakeasuntojen hintatilaston alueluokitus 2025"
+        }
+      ]
+    },
+    "localId": "alue_43_20260625/091-2",
+    "level": 1,
+    "code": "091-2",
+    "parentCode": "SSS",
+    "classificationItemNames": [
+      {
+        "langName": "suomi",
+        "lang": "fi",
+        "name": "Helsinki 2"
+      }
+    ],
+    "explanatoryNotes": [
+      {
+        "type": ["alkuperäinen", "päivitettävä"],
+        "langName": ["suomi", "suomi"],
+        "lang": ["fi", "fi"],
+        "generalNote": ["Vanhojen osakeasuntojen luokitus", "Vanhojen osakeasuntojen luokitus"],
+        "includes": ["00130, 02290", "00130, 00140, 02290"],
+        "includesAlso": ["", ""],
+        "excludes": ["", ""]
+      }
+    ],
+    "classificationIndexEntry": [
+      {
+        "text": []
+      }
+    ]
+  },
+  {
+    "classification": {
+      "localId": "alue_43_20260625",
+      "classificationName": [
+        {
+          "lang": "fi",
+          "name": "Osakeasuntojen hintatilaston alueluokitus 2025"
+        }
+      ]
+    },
+    "localId": "alue_43_20260625/0911",
+    "level": 1,
+    "code": "0911",
+    "parentCode": "SSS",
+    "classificationItemNames": [
+      {
+        "langName": "suomi",
+        "lang": "fi",
+        "name": "Helsinki, eteläinen"
+      }
+    ],
+    "explanatoryNotes": [
+      {
+        "type": ["alkuperäinen"],
+        "langName": ["suomi"],
+        "lang": ["fi"],
+        "generalNote": ["Vanhojen osakeasuntojen luokitus"],
+        "includes": ["00100, 00130"],
+        "includesAlso": [""],
+        "excludes": [""]
+      }
+    ],
+    "classificationIndexEntry": [
+      {
+        "text": []
+      }
+    ]
+  },
+  {
+    "classification": {
+      "localId": "alue_43_20260625",
+      "classificationName": [
+        {
+          "lang": "fi",
+          "name": "Osakeasuntojen hintatilaston alueluokitus 2025"
+        }
+      ]
+    },
+    "localId": "alue_43_20260625/684",
+    "level": 1,
+    "code": "684",
+    "parentCode": "SSS",
+    "classificationItemNames": [
+      {
+        "langName": "suomi",
+        "lang": "fi",
+        "name": "Rauma"
+      }
+    ],
+    "explanatoryNotes": [],
+    "classificationIndexEntry": [
+      {
+        "text": []
+      }
+    ]
+  }
+]

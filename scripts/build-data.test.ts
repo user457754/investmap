@@ -16,7 +16,7 @@ import { MAP_METRICS, allSeries } from '../src/core/map-metrics.ts';
 import type { Catalogue } from '../etl/normalise/catalogue.ts';
 import type { StatsLock } from '../etl/normalise/lock.ts';
 import { parseManifest } from '../src/core/data-manifest.ts';
-import { buildData, checkTippecanoe, listFiles, type Run } from './build-data.ts';
+import { buildData, checkStatistics, checkTippecanoe, listFiles, type Run } from './build-data.ts';
 import { writeValueFiles } from './value-files.ts';
 
 const AREAS: AreaRecord[] = [
@@ -372,6 +372,106 @@ describe('build-data', () => {
     );
   });
 
+  test('a format 2 bundle with a zone series and its region context passes the checks', async () => {
+    const catalogue: Catalogue = {
+      tables: [],
+      series: [
+        ...STATS_CATALOGUE.series,
+        {
+          id: 'rent_m2-all',
+          unit: 'EUR/m2',
+          table: '15fa',
+          select: {},
+          bounds: [3, 60],
+          coverage: [1, 2],
+        },
+        {
+          id: 'rent_m2-all-region',
+          unit: 'EUR/m2',
+          table: '15fa',
+          select: {},
+          bounds: [3, 60],
+          coverage: [1, 1],
+          by: 'zone',
+        },
+      ],
+      acknowledged: [],
+    };
+    const zoneStats = (coarse: number): EncodedBundle => {
+      const data = statsBundleData();
+      data.series.push(
+        {
+          id: 'rent_m2-all',
+          unit: 'EUR/m2',
+          table: '15fa',
+          periods: ['2026Q3'],
+          freq: 'quarter',
+          zones: [{ id: '091_1', name: 'Helsinki 1' }],
+          z: Int32Array.from([0, -1]),
+          values: Float64Array.from([24.5, NaN]),
+          states: Uint8Array.from([coarse, 3]),
+        },
+        {
+          id: 'rent_m2-all-region',
+          unit: 'EUR/m2',
+          table: '15fa',
+          periods: ['2026Q3'],
+          freq: 'quarter',
+          by: 'zone',
+          zones: [{ id: 'MK01', name: 'Uusimaa' }],
+          z: Int32Array.from([0, -1]),
+          values: Float64Array.from([22.1]),
+          states: Uint8Array.from([0]),
+        },
+      );
+      return encodeBundle(data);
+    };
+    const asset = layerGz(['00100', '40100']);
+    const good = zoneStats(1);
+    const { root } = project(asset, AREAS, statsLock(good));
+    const { lock } = await checkStatistics(
+      root,
+      2026,
+      ['00100', '40100'],
+      catalogue,
+      serving(asset, [], good.gz),
+    );
+    assert.equal(lock.sha256, good.sha256);
+
+    // An area-indexed zone series must carry coarse values, never ok ones.
+    const bad = zoneStats(0);
+    const p2 = project(asset, AREAS, statsLock(bad));
+    await assert.rejects(
+      checkStatistics(p2.root, 2026, ['00100', '40100'], catalogue, serving(asset, [], bad.gz)),
+      /statistics bundle: series rent_m2-all 00100 2026Q3: state 0 in a zone series/,
+    );
+  });
+
+  test('Reading an older release: a format 1 bundle passes the checks as before', async () => {
+    const content = Buffer.from(
+      statsBundle().content.toString('utf8').replace('"format":2', '"format":1'),
+    );
+    const gz = gzipSync(content, { level: 9 });
+    const sha = (b: Uint8Array) => createHash('sha256').update(b).digest('hex');
+    const old: EncodedBundle = {
+      content,
+      gz,
+      contentSha256: sha(content),
+      sha256: sha(gz),
+      seriesSha256: [],
+    };
+    const asset = layerGz(['00100', '40100']);
+    const { root } = project(asset, AREAS, statsLock(old));
+    const { lock } = await checkStatistics(
+      root,
+      2026,
+      ['00100', '40100'],
+      STATS_CATALOGUE,
+      serving(asset, [], gz),
+    );
+    assert.equal(lock.contentSha256, old.contentSha256);
+  });
+
   test('without a statistics lock file the build stops and says what to do', async () => {
     const asset = layerGz(['00100', '40100']);
     const { root, distDir } = project(asset, AREAS, null);
@@ -467,7 +567,7 @@ describe('build-data', () => {
       id: 'population',
       unit: 'persons',
       table: '12ey',
-      freq: 'quarter',
+      freq: 'quarter' as const,
       periods: ['2026Q1'],
       values: Float64Array.from([1, 1]),
       states: Uint8Array.from([0, 0]),

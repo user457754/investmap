@@ -16,7 +16,7 @@ import { after, describe, test } from 'node:test';
 import { formatAreasCsv } from './geometry/areas-csv.ts';
 import type { AreaRecord } from './geometry/validate.ts';
 import { parseLock } from './normalise/lock.ts';
-import { AREAS, fixtureText, TEST_CATALOGUE } from './normalise/test-fixtures.ts';
+import { AREAS, fixtureText, TEST_CATALOGUE, ZONE_CATALOGUE } from './normalise/test-fixtures.ts';
 import { normalise, type NormaliseOptions } from './normalise-data.ts';
 import type { SourceEntry } from './statfin/download.ts';
 
@@ -122,7 +122,129 @@ function publish(dir: string, tag: string, published: Map<string, Uint8Array>): 
   }
 }
 
+const ZONE_URL = 'https://pxdata.stat.fi/database/StatFin/ashi/15is.px';
+const CLASSIFICATIONS = {
+  alue_43_20260625: 'classification-sample.json',
+  'kunta_1_20260101#maakunta_1_20260101': 'correspondence-sample.json',
+} as const;
+
+/** Add the zone table and its classifications to a project's fetch cache. */
+function addZones(root: string, edit: (id: string, text: string) => string = (_, t) => t): void {
+  const sources = JSON.parse(
+    readFileSync(join(root, '.cache', 'statfin', 'sources.json'), 'utf8'),
+  ) as SourceEntry[];
+  const zone = cache(root, ZONE_URL, fixtureText('zone-sample.px'), '2026-12-16T10:00:02Z', '15is');
+  const classifications = Object.entries(CLASSIFICATIONS).map(([id, name]): SourceEntry => {
+    const text = edit(
+      id,
+      readFileSync(join(import.meta.dirname, 'normalise', 'fixtures', name), 'utf8'),
+    );
+    const dir = join(root, '.cache', 'statfin', 'classifications');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, `${id.replace('#', '-')}.json`), text);
+    return {
+      table: id,
+      kind: 'classification',
+      url: `https://api.stat.fi/classificationservice/open/api/classifications/v2/x/${id}`,
+      bytes: Buffer.byteLength(text),
+      sha256: sha(text),
+      fetchedAt: '2026-12-16T10:00:03.000Z',
+    };
+  });
+  writeSources(root, [...sources, zone, ...classifications]);
+}
+
 describe('etl:normalise', () => {
+  test('Release contents: zone series, the zone table and the classifications', async () => {
+    const root = project();
+    addZones(root);
+    const result = await normalise({ ...options(root), catalogue: ZONE_CATALOGUE });
+    assert.equal(result.status, 'released');
+    if (result.status !== 'released') return;
+    const bundleFile = `stats.${result.lock.contentSha256.slice(0, 8)}.json.gz`;
+    assert.deepEqual(readdirSync(result.releaseDir).sort(), [
+      '12ey_ja2026.px',
+      '13mu.px',
+      '15is.px',
+      'alue_43_20260625.json',
+      'kunta_1_20260101-maakunta_1_20260101.json',
+      bundleFile,
+    ]);
+    assert.equal(
+      readFileSync(join(result.releaseDir, 'alue_43_20260625.json'), 'utf8'),
+      readFileSync(
+        join(import.meta.dirname, 'normalise', 'fixtures', 'classification-sample.json'),
+        'utf8',
+      ),
+    );
+    assert.deepEqual(
+      result.lock.sources.map((s) => `${s.table} ${s.kind ?? 'table'} ${s.file}`),
+      [
+        '13mu table 13mu.px',
+        '12ey table 12ey_ja2026.px',
+        '15is table 15is.px',
+        'alue_43_20260625 classification alue_43_20260625.json',
+        'kunta_1_20260101#maakunta_1_20260101 classification kunta_1_20260101-maakunta_1_20260101.json',
+      ],
+    );
+    assert.deepEqual(
+      result.lock.series.slice(5).map((s) => `${s.id} ${s.periods.join('–')} ${s.latestOk}`),
+      [
+        'price_m2_q-studio 2026Q1–2026Q3 4',
+        'price_m2_q-flat2 2026Q1–2026Q3 4',
+        'price_m2_q-studio-region 2026Q1–2026Q3 1',
+        'price_m2_q-flat2-region 2026Q1–2026Q3 1',
+      ],
+    );
+    for (const file of [
+      '15is.px',
+      'alue_43_20260625.json',
+      'kunta_1_20260101-maakunta_1_20260101.json',
+    ]) {
+      assert.ok(result.command.includes(`/${file}"`), file);
+    }
+    assert.match(
+      result.command,
+      /tables 13mu, 12ey, 15is and classifications alue_43_20260625, kunta_1_20260101#maakunta_1_20260101,/,
+    );
+    const text = result.lines.join('\n');
+    assert.match(text, /price_m2_q-flat2 +2026Q1–2026Q3 +2026Q3: +4 \(4–4\) +preliminary 2026Q3/);
+    assert.match(text, /Area assignment 15is: 4 by price area, 0 by city, 0 without an area/);
+    assert.match(
+      text,
+      /acknowledged: 15is 02290, listed but not in the geometry – merged into 02210/,
+    );
+  });
+
+  test('a failing area assignment writes nothing and names the problem', async () => {
+    const root = project();
+    addZones(root, (id, text) =>
+      id === 'alue_43_20260625'
+        ? text.replace('"00130, 00140, 02290"', '"00120, 00130, 00140, 02290"')
+        : text,
+    );
+    await assert.rejects(
+      normalise({ ...options(root), catalogue: ZONE_CATALOGUE }),
+      /normalisation failed; nothing was written\. 1 problems:\n- 15is: postal code 00120 is in both 091-1 Helsinki 1 and 091-2 Helsinki 2/,
+    );
+    assert.ok(!existsSync(join(root, 'data', 'stats.lock.json')));
+    assert.ok(!existsSync(join(root, '.cache', 'stats')));
+  });
+
+  test('a zone table without its classification in the fetch cache says to run etl:fetch', async () => {
+    const root = project();
+    addZones(root);
+    const path = join(root, '.cache', 'statfin', 'sources.json');
+    const sources = (JSON.parse(readFileSync(path, 'utf8')) as SourceEntry[]).filter(
+      (s) => s.table !== 'alue_43_20260625',
+    );
+    writeSources(root, sources);
+    await assert.rejects(
+      normalise({ ...options(root), catalogue: ZONE_CATALOGUE }),
+      /alue_43_20260625: no classification entry in \.cache\/statfin\/sources\.json; run npm run etl:fetch/,
+    );
+  });
+
   test('New data (first release): release files, lock file and the gh command', async () => {
     const root = project();
     const result = await normalise(options(root));

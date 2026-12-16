@@ -35,9 +35,7 @@ const PLAIN_YEAR = /^\d{4}$/;
  * else than the areas (marked with `by`) are not map data.
  */
 export function isYearlyAreaSeries(series: SeriesData): boolean {
-  const s = series as SeriesData & { freq?: unknown; by?: unknown };
-  if ('by' in s && s.by !== undefined) return false;
-  return !('freq' in s) || s.freq === undefined || s.freq === 'year';
+  return series.by === undefined && series.freq === undefined;
 }
 
 /** Fails naming the first position where the bundle's areas differ from the area index. */

@@ -1,10 +1,14 @@
 // Compares a new bundle with the current release's bundle, for review in the data PR.
 
 import type { Bundle } from './bundle.ts';
+import type { SeriesData } from './select.ts';
 
 export interface SeriesChange {
   id: string;
-  /** Areas whose value or state differs in any period both bundles have, plus new areas. */
+  /**
+   * Areas whose value or state differs in any period both bundles have, plus new areas. Zone
+   * series count postal code areas; region context series count regions.
+   */
   changedAreas: number;
   addedPeriods: string[];
   removedPeriods: string[];
@@ -30,9 +34,9 @@ export function compareBundles(previous: Bundle | undefined, next: Bundle): Chan
   }
   const oldById = new Map(previous.series.map((s) => [s.id, s]));
   const newIds = new Set(next.series.map((s) => s.id));
-  const oldArea = new Map(previous.areas.map((a, i) => [a, i]));
-  const A = next.areas.length;
-  const OA = previous.areas.length;
+  /** The keys a series is indexed by: area codes, or zone ids for a region context series. */
+  const keys = (s: SeriesData, b: Bundle): readonly string[] =>
+    s.by === 'zone' ? (s.zones ?? []).map((z) => z.id) : b.areas;
 
   const report: ChangeReport = {
     first: false,
@@ -44,6 +48,11 @@ export function compareBundles(previous: Bundle | undefined, next: Bundle): Chan
   for (const s of next.series) {
     const old = oldById.get(s.id);
     if (!old) continue;
+    const newKeys = keys(s, next);
+    const oldKeys = keys(old, previous);
+    const oldArea = new Map(oldKeys.map((a, i) => [a, i]));
+    const A = newKeys.length;
+    const OA = oldKeys.length;
     const oldPeriod = new Map(old.periods.map((p, i) => [p, i]));
     const common = s.periods.flatMap((p, i) => {
       const j = oldPeriod.get(p);
@@ -51,7 +60,7 @@ export function compareBundles(previous: Bundle | undefined, next: Bundle): Chan
     });
     let changedAreas = 0;
     for (let a = 0; a < A; a++) {
-      const oa = oldArea.get(next.areas[a] ?? '');
+      const oa = oldArea.get(newKeys[a] ?? '');
       if (oa === undefined) {
         changedAreas++;
         continue;

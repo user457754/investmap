@@ -4,11 +4,12 @@
 import { isPostalCode } from '../../src/core/postal-code.ts';
 import { CellState } from '../px/parse-px.ts';
 import type { Catalogue } from './catalogue.ts';
-import type { SeriesData } from './select.ts';
+import { seriesWidth, type SeriesData } from './select.ts';
 
 /** Problems listed per series before the rest are only counted. */
 const PER_SERIES = 10;
 const PLAIN_YEAR = /^\d{4}$/;
+const QUARTER = /^\d{4}Q[1-4]$/;
 
 /**
  * @param areas the postal codes the series are indexed by
@@ -54,24 +55,50 @@ export function checkSeries(
     if (!spec) continue;
     const own: string[] = [];
     const P = s.periods.length;
+    const quarterly = s.freq === 'quarter';
+    const pattern = quarterly ? QUARTER : PLAIN_YEAR;
     if (P === 0) own.push(`${s.id}: no periods`);
     s.periods.forEach((p, i) => {
-      if (!PLAIN_YEAR.test(p)) own.push(`${s.id}: period "${p}" is not a plain year`);
-      else if (i > 0 && !((s.periods[i - 1] ?? '') < p))
+      if (!pattern.test(p)) {
+        own.push(`${s.id}: period "${p}" is not ${quarterly ? 'a quarter' : 'a plain year'}`);
+      } else if (i > 0 && !((s.periods[i - 1] ?? '') < p)) {
         own.push(`${s.id}: periods out of order at ${p}`);
+      }
     });
-    if (s.values.length !== A * P || s.states.length !== A * P) {
-      problems.push(`${s.id}: ${s.states.length} entries, expected ${A} areas × ${P} periods`);
+    if ((spec.by === 'zone') !== (s.by === 'zone')) {
+      problems.push(`${s.id}: ${spec.by === 'zone' ? 'not ' : ''}indexed by zone`);
       continue;
     }
+    if (s.by === 'zone' && !s.zones) {
+      problems.push(`${s.id}: indexed by zone without zones`);
+      continue;
+    }
+    if (s.zones && s.z?.length !== A) {
+      problems.push(`${s.id}: z has ${s.z?.length ?? 0} entries, expected ${A}`);
+      continue;
+    }
+    const W = seriesWidth(s, A);
+    const nameOf = s.by === 'zone' ? (i: number) => s.zones?.[i]?.id : (i: number) => areas[i];
+    if (s.values.length !== W * P || s.states.length !== W * P) {
+      const what = s.by === 'zone' ? 'zones' : 'areas';
+      problems.push(`${s.id}: ${s.states.length} entries, expected ${W} ${what} × ${P} periods`);
+      continue;
+    }
+    // Area-indexed zone series carry coarse values only; everything else ok values only.
+    const valueState: number = s.zones && s.by === undefined ? CellState.coarse : CellState.ok;
     const [min, max] = spec.bounds;
     let more = 0;
     for (let k = 0; k < s.states.length; k++) {
       const state = s.states[k];
       const value = s.values[k] ?? NaN;
       let problem: string | undefined;
-      if (state === CellState.ok) {
-        if (!Number.isFinite(value)) problem = 'ok without a value';
+      if (state === CellState.ok || state === CellState.coarse) {
+        if (state !== valueState) {
+          problem =
+            state === CellState.coarse
+              ? 'state coarse outside an area-indexed zone series'
+              : 'state ok in a zone series';
+        } else if (!Number.isFinite(value)) problem = `state ${state} without a value`;
         else if (value < min || value > max) problem = `value ${value} outside ${min}–${max}`;
       } else if (state === CellState.suppressed || state === CellState.missing) {
         if (!Number.isNaN(value)) problem = `value ${value} with state ${state}`;
@@ -80,7 +107,7 @@ export function checkSeries(
       }
       if (problem === undefined) continue;
       if (own.length < PER_SERIES) {
-        own.push(`${s.id} ${areas[k % A]} ${s.periods[Math.floor(k / A)]}: ${problem}`);
+        own.push(`${s.id} ${nameOf(k % W)} ${s.periods[Math.floor(k / W)]}: ${problem}`);
       } else {
         more++;
       }
@@ -89,12 +116,16 @@ export function checkSeries(
     problems.push(...own);
 
     if (P > 0) {
-      let ok = 0;
-      for (let a = 0; a < A; a++) if (s.states[(P - 1) * A + a] === CellState.ok) ok++;
+      let withValue = 0;
+      for (let i = 0; i < W; i++) {
+        const state = s.states[(P - 1) * W + i];
+        if (state === CellState.ok || state === CellState.coarse) withValue++;
+      }
       const [low, high] = spec.coverage;
-      if (ok < low || ok > high) {
+      if (withValue < low || withValue > high) {
+        const what = s.by === 'zone' ? 'regions' : 'areas';
         problems.push(
-          `${s.id}: ${ok} areas with a value in ${s.periods[P - 1]}, expected ${low}–${high}`,
+          `${s.id}: ${withValue} ${what} with a value in ${s.periods[P - 1]}, expected ${low}–${high}`,
         );
       }
     }

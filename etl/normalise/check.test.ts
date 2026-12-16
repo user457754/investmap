@@ -4,7 +4,13 @@ import { test } from 'node:test';
 import { CellState } from '../px/parse-px.ts';
 import { checkSeries } from './check.ts';
 import type { SeriesData } from './select.ts';
-import { AREAS, selectFixtures, TEST_CATALOGUE } from './test-fixtures.ts';
+import {
+  AREAS,
+  selectFixtures,
+  TEST_CATALOGUE,
+  ZONE_CATALOGUE,
+  zoneFixtures,
+} from './test-fixtures.ts';
 
 function fixtureSeries(): SeriesData[] {
   return selectFixtures().series;
@@ -99,4 +105,48 @@ test('long lists of problems are capped per series', () => {
   const problems = checkSeries(series, AREAS, AREAS, TEST_CATALOGUE);
   assert.equal(problems.length, 11);
   assert.equal(problems[10], 'price_m2-studio: … 2 more problems');
+});
+
+const zoneAll = (): SeriesData[] => [...fixtureSeries(), ...zoneFixtures()];
+
+test('zone and region context series pass every check', () => {
+  assert.deepEqual(checkSeries(zoneAll(), AREAS, AREAS, ZONE_CATALOGUE), []);
+});
+
+test('Collapsed quarterly coverage: coarse areas are counted, the range is stated', () => {
+  const series = zoneAll();
+  const flat2 = series.find((s) => s.id === 'price_m2_q-flat2')!;
+  const k = 2 * AREAS.length;
+  flat2.states[k] = CellState.missing;
+  flat2.values[k] = NaN;
+  assert.deepEqual(checkSeries(series, AREAS, AREAS, ZONE_CATALOGUE), [
+    'price_m2_q-flat2: 3 areas with a value in 2026Q3, expected 4–4',
+  ]);
+});
+
+test('state rules: coarse only in area-indexed zone series, ok never there', () => {
+  const series = zoneAll();
+  set(series, 'population', '00100', '2023', 500, CellState.coarse);
+  const flat2 = series.find((s) => s.id === 'price_m2_q-flat2')!;
+  flat2.states[0] = CellState.ok;
+  const region = series.find((s) => s.id === 'price_m2_q-flat2-region')!;
+  region.states[0] = CellState.coarse;
+  assert.deepEqual(checkSeries(series, AREAS, AREAS, ZONE_CATALOGUE), [
+    'population 00100 2023: state coarse outside an area-indexed zone series',
+    'price_m2_q-flat2 00100 2026Q1: state ok in a zone series',
+    'price_m2_q-flat2-region MK01 2026Q1: state coarse outside an area-indexed zone series',
+  ]);
+});
+
+test('region coverage counts regions, and bounds apply to coarse values', () => {
+  const series = zoneAll();
+  const region = series.find((s) => s.id === 'price_m2_q-studio-region')!;
+  region.states[2] = CellState.suppressed;
+  region.values[2] = NaN;
+  const studio = series.find((s) => s.id === 'price_m2_q-studio')!;
+  studio.values[0] = 99_999;
+  assert.deepEqual(checkSeries(series, AREAS, AREAS, ZONE_CATALOGUE), [
+    'price_m2_q-studio 00100 2026Q1: value 99999 outside 300–20000',
+    'price_m2_q-studio-region: 0 regions with a value in 2026Q3, expected 1–1',
+  ]);
 });

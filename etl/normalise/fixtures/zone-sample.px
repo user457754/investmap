@@ -1,0 +1,38 @@
+CHARSET="ANSI";
+CODEPAGE="utf-8";
+LANGUAGE="fi";
+TABLEID="15is";
+DESCRIPTION="15is -- Test sample of quarterly prices by price area";
+STUB="Alue","Talotyyppi","Huoneluku";
+HEADING="Vuosineljännes","Tiedot";
+VARIABLECODE("Alue")="alue_43_20260625";
+VARIABLECODE("Talotyyppi")="talotyyppi_5_20111209";
+VARIABLECODE("Huoneluku")="huoneluku_1_20111212";
+VARIABLECODE("Vuosineljännes")="timeperiod_q";
+VARIABLECODE("Tiedot")="contentscode";
+VALUES("Alue")="KOKO MAA","MK01 Uusimaa","Helsinki","Helsinki 1","Helsinki 2","Rauma";
+VALUES("Talotyyppi")="Kerrostalot";
+VALUES("Huoneluku")="Yksiöt","Kaksiot";
+VALUES("Vuosineljännes")="2026Q1","2026Q2","2026Q3*";
+VALUES("Tiedot")="Keskimääräinen neliöhinta (eur/m2)","Kauppamäärä";
+TIMEVAL("Vuosineljännes")=TLIST(Q1),"2026Q1","2026Q2","2026Q3";
+CODES("Alue")="SSS","MK01","091","091-1","091-2","684";
+CODES("Talotyyppi")="3";
+CODES("Huoneluku")="01","02";
+CODES("Vuosineljännes")="2026Q1","2026Q2","2026Q3";
+CODES("Tiedot")="ashivq_keskineliohinta","ashivq_kauppamaara_vvero";
+VALUENOTE("Vuosineljännes","2026Q3*")="* ennakkotieto";
+DATA=
+3000 900 3010 910 3020 920
+3500 1000 3510 1010 3520 1020
+4000 400 4010 410 4020 420
+4200 500 4210 510 4220 520
+6500 80 6510 81 6520 82
+6300 100 6310 101 6320 102
+7000 50 7050 51 7100 52
+6500 60 6550 61 6600 62
+6000 30 "..." 31 6100 32
+5800 40 5850 41 6120 42
+2000 5 2050 6 "." 7
+2200 8 2250 9 2300 10
+;

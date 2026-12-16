@@ -18,12 +18,26 @@ const LISTINGS: Record<string, string> = {
   'Postinumeroalueittainen_avoin_tieto/2026': 'Paavo-2026.json',
 };
 const PX = readFileSync(join(here, 'px', 'fixtures', '13mu-sample.px'));
+const CLASSIFICATIONS: Record<string, string> = {
+  alue_43_20260625: 'classification-alue_43_20260625.json',
+  alue_44_20260101: 'classification-alue_44_20260101.json',
+  'kunta_1_20260101#maakunta_1_20260101':
+    'classification-kunta_1_20260101-maakunta_1_20260101.json',
+};
 
 function statfin(override?: (call: FetchCall) => Response | undefined) {
   return fakeFetch((call) => {
     const special = override?.(call);
     if (special) return special;
     const url = new URL(call.url);
+    if (url.host === 'api.stat.fi') {
+      const id = /\/v2\/(?:classifications|correspondenceTables)\/([^/]+)\//.exec(
+        url.pathname,
+      )?.[1];
+      const name = id === undefined ? undefined : CLASSIFICATIONS[decodeURIComponent(id)];
+      if (!name) return new Response('', { status: 404 });
+      return new Response(readFileSync(join(here, 'statfin', 'fixtures', name)));
+    }
     assert.equal(url.host, 'pxdata.stat.fi');
     const api = '/PxWeb/api/v1/fi/';
     if (url.pathname.startsWith(api)) {
@@ -52,6 +66,7 @@ function run(fetch: typeof globalThis.fetch, prepare?: (cacheDir: string) => voi
     sleep,
     timeoutMs: 1000,
     cacheDir,
+    vintage: 2026,
     now: () => new Date('2026-12-13T10:00:00Z'),
     log: (line) => lines.push(line),
   });
@@ -59,7 +74,7 @@ function run(fetch: typeof globalThis.fetch, prepare?: (cacheDir: string) => voi
 }
 
 describe('fetch command', () => {
-  test('Fetch command: every table is downloaded and parsed, exit code 0', async () => {
+  test('Fetch command: every table and classification is downloaded, exit code 0', async () => {
     const { fetch } = statfin();
     const { cacheDir, lines, done } = run(fetch);
     const { exitCode, results } = await done;
@@ -68,19 +83,39 @@ describe('fetch command', () => {
       results.map((r) => r.id),
       ['13mu', '15is', '15fa', '12ey', '12f1', '12f2', '12f4'],
     );
-    assert.equal(lines.length, 7);
+    assert.equal(lines.length, 10);
+    assert.match(lines[7] ?? '', /^alue_43_20260625 {2}8 KB {2}6 items$/);
+    assert.match(lines[9] ?? '', /^kunta_1_20260101#maakunta_1_20260101 {2}1 KB {2}4 items$/);
     assert.match(lines[0] ?? '', /^13mu {2}13mu\.px .* 16 cells: ok 11, suppressed 1, missing 4$/);
     assert.match(lines[3] ?? '', /^12ey {2}12ey_ja2026\.px .*Paavo 2026$/);
 
     const sources = JSON.parse(readFileSync(join(cacheDir, 'sources.json'), 'utf8')) as {
       table: string;
+      kind?: string;
+      updated?: string;
       publicationYear?: number;
       sha256: string;
     }[];
     assert.deepEqual(
       sources.map((s) => `${s.table}${s.publicationYear ? `@${s.publicationYear}` : ''}`),
-      ['13mu', '15is', '15fa', '12ey@2026', '12f1@2026', '12f2@2026', '12f4@2026'],
+      [
+        '13mu',
+        '15is',
+        '15fa',
+        '12ey@2026',
+        '12f1@2026',
+        '12f2@2026',
+        '12f4@2026',
+        'alue_43_20260625',
+        'alue_44_20260101',
+        'kunta_1_20260101#maakunta_1_20260101',
+      ],
     );
+    assert.deepEqual(
+      sources.slice(7).map((s) => `${s.kind} ${s.updated}`),
+      Array(3).fill('classification undefined'),
+    );
+    assert.ok(existsSync(join(cacheDir, 'classifications', 'alue_44_20260101.json')));
     assert.ok(sources.every((s) => /^[0-9a-f]{64}$/.test(s.sha256)));
     assert.ok(existsSync(join(cacheDir, 'StatFin', 'asvu', '15fa.px')));
   });
@@ -101,6 +136,31 @@ describe('fetch command', () => {
       ['15fa'],
     );
     assert.match(lines[2] ?? '', /^15fa {2}FAILED {2}15fa: download failed: HTTP 404/);
+    assert.equal(existsSync(join(cacheDir, 'sources.json')), false);
+  });
+
+  test('a failing classification fails the run and leaves no sources.json', async () => {
+    const { fetch } = statfin((call) =>
+      call.url.includes('alue_44_20260101') ? new Response('', { status: 503 }) : undefined,
+    );
+    const { cacheDir, lines, done } = run(fetch, (dir) =>
+      writeFileSync(join(dir, 'sources.json'), '[]'),
+    );
+    const { exitCode, results, classifications } = await done;
+    assert.equal(exitCode, 1);
+    assert.ok(results.every((r) => r.ok));
+    assert.deepEqual(
+      classifications.map((r) => `${r.id} ${r.ok}`),
+      [
+        'alue_43_20260625 true',
+        'alue_44_20260101 false',
+        'kunta_1_20260101#maakunta_1_20260101 true',
+      ],
+    );
+    assert.match(
+      lines[8] ?? '',
+      /^alue_44_20260101 FAILED {2}alue_44_20260101: download failed: HTTP 503/,
+    );
     assert.equal(existsSync(join(cacheDir, 'sources.json')), false);
   });
 

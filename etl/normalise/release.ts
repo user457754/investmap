@@ -16,9 +16,10 @@ export function releaseAssetUrl(repo: string, tag: string, file: string): string
 export interface ReleaseCommandInput {
   repo: string;
   tag: string;
-  /** Paths of every file to upload: the bundle first, then the source tables. */
+  /** Paths of every file to upload: the bundle first, then the sources. */
   paths: readonly string[];
   tables: readonly string[];
+  classifications?: readonly string[];
   bundleSha256: string;
 }
 
@@ -30,6 +31,10 @@ export function releaseCommand(input: ReleaseCommandInput): string {
     ...input.paths.map((p) => JSON.stringify(p)),
     `--repo ${input.repo}`,
     `--title "Statistics ${date}"`,
-    `--notes "Statistics Finland tables ${input.tables.join(', ')}, CC BY 4.0. Normalised bundle and the source files as downloaded. Bundle SHA-256 ${input.bundleSha256}."`,
+    `--notes "Statistics Finland tables ${input.tables.join(', ')}${
+      input.classifications?.length
+        ? ` and classifications ${input.classifications.join(', ')}`
+        : ''
+    }, CC BY 4.0. Normalised bundle and the source files as downloaded. Bundle SHA-256 ${input.bundleSha256}."`,
   ].join(' ');
 }

@@ -1,0 +1,178 @@
+[
+  {
+    "classification": {
+      "localId": "alue_44_20260101",
+      "internationalRecommendation": false,
+      "nationalRecommendation": false,
+      "classificationName": [
+        { "langName": "suomi", "lang": "fi", "name": "Asuntojen vuokratilaston alueluokitus 2025" }
+      ],
+      "classificationDescription": [
+        {
+          "langName": "suomi",
+          "lang": "fi",
+          "description": "Asuntojen vuokrien alueluokitus perusvuoden 2025 mukaan. Viitealueena on Manner-Suomi eli koko maa pl. Ahvenanmaa. Tarkin alueluokitustaso on kaupungin osa-alueluokitus, joka perustuu vanhojen osakeasuntojen hintatason ja sijainnin mukaiseen postinumeroalueluokitteluun."
+        }
+      ]
+    },
+    "localId": "alue_44_20260101/SSS",
+    "level": 0,
+    "code": "SSS",
+    "order": 10,
+    "parentItemLocalId": null,
+    "parentCode": null,
+    "classificationItemNames": [{ "langName": "suomi", "lang": "fi", "name": "Koko maa" }],
+    "explanatoryNotes": [],
+    "classificationIndexEntry": [{ "text": [] }]
+  },
+  {
+    "classification": {
+      "localId": "alue_44_20260101",
+      "internationalRecommendation": false,
+      "nationalRecommendation": false,
+      "classificationName": [
+        { "langName": "suomi", "lang": "fi", "name": "Asuntojen vuokratilaston alueluokitus 2025" }
+      ],
+      "classificationDescription": [
+        {
+          "langName": "suomi",
+          "lang": "fi",
+          "description": "Asuntojen vuokrien alueluokitus perusvuoden 2025 mukaan. Viitealueena on Manner-Suomi eli koko maa pl. Ahvenanmaa. Tarkin alueluokitustaso on kaupungin osa-alueluokitus, joka perustuu vanhojen osakeasuntojen hintatason ja sijainnin mukaiseen postinumeroalueluokitteluun."
+        }
+      ]
+    },
+    "localId": "alue_44_20260101/MK01",
+    "level": 1,
+    "code": "MK01",
+    "order": 40,
+    "parentItemLocalId": "alue_44_20260101/SSS",
+    "parentCode": "SSS",
+    "classificationItemNames": [{ "langName": "suomi", "lang": "fi", "name": "MK01 Uusimaa" }],
+    "explanatoryNotes": [],
+    "classificationIndexEntry": [{ "text": [] }]
+  },
+  {
+    "classification": {
+      "localId": "alue_44_20260101",
+      "internationalRecommendation": false,
+      "nationalRecommendation": false,
+      "classificationName": [
+        { "langName": "suomi", "lang": "fi", "name": "Asuntojen vuokratilaston alueluokitus 2025" }
+      ],
+      "classificationDescription": [
+        {
+          "langName": "suomi",
+          "lang": "fi",
+          "description": "Asuntojen vuokrien alueluokitus perusvuoden 2025 mukaan. Viitealueena on Manner-Suomi eli koko maa pl. Ahvenanmaa. Tarkin alueluokitustaso on kaupungin osa-alueluokitus, joka perustuu vanhojen osakeasuntojen hintatason ja sijainnin mukaiseen postinumeroalueluokitteluun."
+        }
+      ]
+    },
+    "localId": "alue_44_20260101/091",
+    "level": 2,
+    "code": "091",
+    "order": 50,
+    "parentItemLocalId": "alue_44_20260101/MK01",
+    "parentCode": "MK01",
+    "classificationItemNames": [{ "langName": "suomi", "lang": "fi", "name": "Helsinki" }],
+    "explanatoryNotes": [],
+    "classificationIndexEntry": [{ "text": [] }]
+  },
+  {
+    "classification": {
+      "localId": "alue_44_20260101",
+      "internationalRecommendation": false,
+      "nationalRecommendation": false,
+      "classificationName": [
+        { "langName": "suomi", "lang": "fi", "name": "Asuntojen vuokratilaston alueluokitus 2025" }
+      ],
+      "classificationDescription": [
+        {
+          "langName": "suomi",
+          "lang": "fi",
+          "description": "Asuntojen vuokrien alueluokitus perusvuoden 2025 mukaan. Viitealueena on Manner-Suomi eli koko maa pl. Ahvenanmaa. Tarkin alueluokitustaso on kaupungin osa-alueluokitus, joka perustuu vanhojen osakeasuntojen hintatason ja sijainnin mukaiseen postinumeroalueluokitteluun."
+        }
+      ]
+    },
+    "localId": "alue_44_20260101/091_1",
+    "level": 3,
+    "code": "091_1",
+    "order": 60,
+    "parentItemLocalId": "alue_44_20260101/091",
+    "parentCode": "091",
+    "classificationItemNames": [{ "langName": "suomi", "lang": "fi", "name": "Helsinki 1" }],
+    "explanatoryNotes": [
+      {
+        "type": ["alkuperäinen"],
+        "langName": ["suomi"],
+        "lang": ["fi"],
+        "generalNote": [null],
+        "includes": [
+          "00100, 00120, 00130, 00140, 00150, 00160, 00170, 00180, 00220, 00260, 00540, 00580"
+        ]
+      }
+    ],
+    "classificationIndexEntry": [{ "text": [] }]
+  },
+  {
+    "classification": {
+      "localId": "alue_44_20260101",
+      "internationalRecommendation": false,
+      "nationalRecommendation": false,
+      "classificationName": [
+        { "langName": "suomi", "lang": "fi", "name": "Asuntojen vuokratilaston alueluokitus 2025" }
+      ],
+      "classificationDescription": [
+        {
+          "langName": "suomi",
+          "lang": "fi",
+          "description": "Asuntojen vuokrien alueluokitus perusvuoden 2025 mukaan. Viitealueena on Manner-Suomi eli koko maa pl. Ahvenanmaa. Tarkin alueluokitustaso on kaupungin osa-alueluokitus, joka perustuu vanhojen osakeasuntojen hintatason ja sijainnin mukaiseen postinumeroalueluokitteluun."
+        }
+      ]
+    },
+    "localId": "alue_44_20260101/091_2",
+    "level": 3,
+    "code": "091_2",
+    "order": 70,
+    "parentItemLocalId": "alue_44_20260101/091",
+    "parentCode": "091",
+    "classificationItemNames": [{ "langName": "suomi", "lang": "fi", "name": "Helsinki 2" }],
+    "explanatoryNotes": [
+      {
+        "type": ["alkuperäinen"],
+        "langName": ["suomi"],
+        "lang": ["fi"],
+        "generalNote": [null],
+        "includes": [
+          "00190, 00200, 00210, 00240, 00250, 00270, 00280, 00290, 00300, 00320, 00330, 00350, 00380, 00500, 00510, 00520, 00530, 00550, 00560, 00570, 00590, 00610, 00810, 00990"
+        ]
+      }
+    ],
+    "classificationIndexEntry": [{ "text": [] }]
+  },
+  {
+    "classification": {
+      "localId": "alue_44_20260101",
+      "internationalRecommendation": false,
+      "nationalRecommendation": false,
+      "classificationName": [
+        { "langName": "suomi", "lang": "fi", "name": "Asuntojen vuokratilaston alueluokitus 2025" }
+      ],
+      "classificationDescription": [
+        {
+          "langName": "suomi",
+          "lang": "fi",
+          "description": "Asuntojen vuokrien alueluokitus perusvuoden 2025 mukaan. Viitealueena on Manner-Suomi eli koko maa pl. Ahvenanmaa. Tarkin alueluokitustaso on kaupungin osa-alueluokitus, joka perustuu vanhojen osakeasuntojen hintatason ja sijainnin mukaiseen postinumeroalueluokitteluun."
+        }
+      ]
+    },
+    "localId": "alue_44_20260101/684",
+    "level": 2,
+    "code": "684",
+    "order": 320,
+    "parentItemLocalId": "alue_44_20260101/MK04",
+    "parentCode": "MK04",
+    "classificationItemNames": [{ "langName": "suomi", "lang": "fi", "name": "Rauma" }],
+    "explanatoryNotes": [],
+    "classificationIndexEntry": [{ "text": [] }]
+  }
+]
