@@ -6,6 +6,7 @@ import type { Bundle } from './bundle.ts';
 import { bundleFileName, releaseAssetUrl, releaseCommand, releaseTag } from './release.ts';
 import { compareBundles } from './report.ts';
 import type { SeriesData } from './select.ts';
+import { AREAS as TEST_AREAS, selectFixtures, zoneFixtures } from './test-fixtures.ts';
 
 const AREAS = Array.from({ length: 20 }, (_, i) => String(100 + i * 10).padStart(5, '0'));
 
@@ -95,5 +96,59 @@ test('the gh command creates the tag with every file, the title and the checksum
     'gh release create stats-2026-12-13-1a2b3c4d ".cache/stats/t/stats.1a2b3c4d.json.gz" ".cache/stats/t/13mu.px"' +
       ' --repo o/r --title "Statistics 2026-12-13"' +
       ` --notes "Statistics Finland tables 13mu, 12ey, CC BY 4.0. Normalised bundle and the source files as downloaded. Bundle SHA-256 ${'f'.repeat(64)}."`,
+  );
+});
+
+test('Revised preliminary quarter: every area of the revised price area counts as changed', () => {
+  const before = zoneFixtures();
+  const after = zoneFixtures();
+  // Statistics Finland revises Helsinki 2's preliminary 2026Q3 two-room price; its areas are
+  // 00130 and 00140 in the test geometry.
+  const flat2 = after.find((s) => s.id === 'price_m2_q-flat2')!;
+  const A = TEST_AREAS.length;
+  for (const code of ['00130', '00140']) flat2.values[2 * A + TEST_AREAS.indexOf(code)] = 6150;
+  const report = compareBundles(
+    { vintage: 2026, areas: TEST_AREAS, series: before },
+    { vintage: 2026, areas: TEST_AREAS, series: after },
+  );
+  assert.deepEqual(
+    report.series.map((c) => `${c.id} ${c.changedAreas}`),
+    [
+      'price_m2_q-studio 0',
+      'price_m2_q-flat2 2',
+      'price_m2_q-studio-region 0',
+      'price_m2_q-flat2-region 0',
+    ],
+  );
+});
+
+test('a revised region value counts one changed region in the context series', () => {
+  const before = zoneFixtures();
+  const after = zoneFixtures();
+  after.find((s) => s.id === 'price_m2_q-flat2-region')!.values[2] = 4300;
+  const report = compareBundles(
+    { vintage: 2026, areas: TEST_AREAS, series: before },
+    { vintage: 2026, areas: TEST_AREAS, series: after },
+  );
+  assert.equal(report.series.find((c) => c.id === 'price_m2_q-flat2-region')?.changedAreas, 1);
+  assert.equal(report.series.find((c) => c.id === 'price_m2_q-flat2')?.changedAreas, 0);
+});
+
+test('Series added to an existing release: zone and context series are added, yearly ones compared', () => {
+  const yearly = selectFixtures().series;
+  const report = compareBundles(
+    { vintage: 2026, areas: TEST_AREAS, series: yearly },
+    { vintage: 2026, areas: TEST_AREAS, series: [...selectFixtures().series, ...zoneFixtures()] },
+  );
+  assert.equal(report.first, false);
+  assert.deepEqual(report.addedSeries, [
+    'price_m2_q-studio',
+    'price_m2_q-flat2',
+    'price_m2_q-studio-region',
+    'price_m2_q-flat2-region',
+  ]);
+  assert.deepEqual(
+    report.series.map((c) => `${c.id} ${c.changedAreas}`),
+    yearly.map((s) => `${s.id} 0`),
   );
 });

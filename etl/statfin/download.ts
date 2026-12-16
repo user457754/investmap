@@ -10,10 +10,13 @@ import { request, type RequestOptions } from '../http.ts';
 import type { Discovered } from './discover.ts';
 
 export interface SourceEntry {
+  /** Table id, or the classification id for a classification. */
   table: string;
+  /** Absent for tables. */
+  kind?: 'table' | 'classification';
   url: string;
-  /** The listing's `updated` time. */
-  updated: string;
+  /** The listing's `updated` time; classifications have none. */
+  updated?: string;
   bytes: number;
   sha256: string;
   /** ISO 8601 time the download finished. */

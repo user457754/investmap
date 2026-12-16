@@ -1,18 +1,25 @@
-// Fetch command: discovers, downloads and parses every registered Statistics Finland table.
+// Fetch command: discovers, downloads and parses every registered Statistics Finland table, then
+// downloads every registered classification.
 //
 //   .cache/statfin/<database>/<folder>/<file>   the downloaded .px files
-//   .cache/statfin/sources.json                 one source entry per table, written only when
-//                                               every table succeeded
+//   .cache/statfin/classifications/<id>.json    the classification responses
+//   .cache/statfin/sources.json                 one source entry per table and classification,
+//                                               written only when every download succeeded
 //
-// Prints one line per table and exits non-zero if any table fails.
+// Prints one line per table and classification and exits non-zero if any of them fails.
 //
 // Usage: npm run etl:fetch
 
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 import type { RequestOptions } from './http.ts';
 import { CellState, parsePx } from './px/parse-px.ts';
+import {
+  classificationsFor,
+  downloadClassification,
+  type ClassificationEntry,
+} from './statfin/classifications.ts';
 import { discoverTable, listingFetcher } from './statfin/discover.ts';
 import { download, type SourceEntry } from './statfin/download.ts';
 import { TABLES, type TableEntry } from './statfin/tables.ts';
@@ -22,6 +29,10 @@ export interface FetchTablesOptions extends RequestOptions {
   /** Root of the table cache, e.g. `.cache/statfin`. */
   cacheDir: string;
   tables?: readonly TableEntry[];
+  /** The geometry vintage, which selects the municipality -> region correspondence. */
+  vintage: number;
+  /** Default: every classification registered for `vintage`. */
+  classifications?: readonly ClassificationEntry[];
   /** Receives each summary line as soon as its table is done. */
   log?: (line: string) => void;
 }
@@ -37,8 +48,13 @@ export type TableResult =
     }
   | { id: string; ok: false; error: string };
 
+export type ClassificationResult =
+  | { id: string; ok: true; source: SourceEntry; items: number }
+  | { id: string; ok: false; error: string };
+
 export interface FetchTablesResult {
   results: TableResult[];
+  classifications: ClassificationResult[];
   exitCode: 0 | 1;
 }
 
@@ -83,13 +99,32 @@ export async function fetchTables(options: FetchTablesOptions): Promise<FetchTab
     options.log?.(summaryLine(result));
   }
 
-  const ok = results.every((r) => r.ok);
+  const classifications: ClassificationResult[] = [];
+  for (const entry of options.classifications ?? classificationsFor(options.vintage)) {
+    let result: ClassificationResult;
+    try {
+      const { source, items } = await downloadClassification(entry, options);
+      result = { id: entry.id, ok: true, source, items };
+    } catch (error) {
+      result = { id: entry.id, ok: false, error: (error as Error).message };
+    }
+    classifications.push(result);
+    options.log?.(classificationLine(result));
+  }
+
+  const ok = results.every((r) => r.ok) && classifications.every((r) => r.ok);
   if (ok) {
-    const sources = results.flatMap((r) => (r.ok ? [r.source] : []));
+    const sources = [...results, ...classifications].flatMap((r) => (r.ok ? [r.source] : []));
     mkdirSync(options.cacheDir, { recursive: true });
     writeFileSync(sourcesPath, `${JSON.stringify(sources, null, 2)}\n`);
   }
-  return { results, exitCode: ok ? 0 : 1 };
+  return { results, classifications, exitCode: ok ? 0 : 1 };
+}
+
+export function classificationLine(r: ClassificationResult): string {
+  if (!r.ok) return `${r.id} FAILED  ${r.error}`;
+  const kb = Math.round(r.source.bytes / 1000).toLocaleString('en-US');
+  return `${r.id}  ${kb} KB  ${r.items} items`;
 }
 
 export function summaryLine(r: TableResult): string {
@@ -106,17 +141,25 @@ export function summaryLine(r: TableResult): string {
 async function main(): Promise<void> {
   const root = join(dirname(new URL(import.meta.url).pathname), '..');
   const cacheDir = join(root, '.cache', 'statfin');
-  const { exitCode, results } = await fetchTables({
+  const vintage = (
+    JSON.parse(readFileSync(join(root, 'data', 'geometry.lock.json'), 'utf8')) as {
+      vintage: number;
+    }
+  ).vintage;
+  const { exitCode, results, classifications } = await fetchTables({
     fetch: globalThis.fetch,
     now: () => new Date(),
     cacheDir,
+    vintage,
     log: (line) => console.log(line),
   });
-  const failed = results.filter((r) => !r.ok).length;
+  const all = [...results, ...classifications];
+  const failed = all.filter((r) => !r.ok).length;
   console.log(
     failed === 0
-      ? `\n${results.length} tables fetched; source entries in ${join('.cache', 'statfin', 'sources.json')}`
-      : `\n${failed} of ${results.length} tables failed; no sources.json written`,
+      ? `\n${results.length} tables and ${classifications.length} classifications fetched; ` +
+          `source entries in ${join('.cache', 'statfin', 'sources.json')}`
+      : `\n${failed} of ${all.length} downloads failed; no sources.json written`,
   );
   process.exitCode = exitCode;
 }

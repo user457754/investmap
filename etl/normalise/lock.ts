@@ -4,13 +4,14 @@
 // it, the source entries, and one summary line per series, so a data PR's diff shows which series
 // changed and how their coverage moved.
 
-import type { SourceEntry } from '../statfin/download.ts';
 import { CellState } from '../px/parse-px.ts';
+import { classificationFile, regionCorrespondence } from '../statfin/classifications.ts';
+import type { SourceEntry } from '../statfin/download.ts';
 import type { Catalogue } from './catalogue.ts';
-import type { SeriesData } from './select.ts';
+import { seriesWidth, type SeriesData } from './select.ts';
 
 export interface LockSource extends SourceEntry {
-  /** The file name in the release, e.g. `12ey_ja2026.px`. */
+  /** The file name in the release, e.g. `12ey_ja2026.px` or `alue_43_20260625.json`. */
   file: string;
   releaseUrl: string;
 }
@@ -19,7 +20,7 @@ export interface SeriesSummary {
   id: string;
   /** First and last period. */
   periods: [string, string];
-  /** Number of areas with an ok value in the last period. */
+  /** Number of areas (regions, for context series) with a value in the last period. */
   latestOk: number;
   /** SHA-256 of the series' JSON in the bundle. */
   sha256: string;
@@ -43,11 +44,18 @@ export function sourceFile(url: string): string {
   return name;
 }
 
+/** The release file name of a source: the table file, or `<id>.json` for a classification. */
+export function sourceEntryFile(entry: SourceEntry): string {
+  return entry.kind === 'classification' ? classificationFile(entry.table) : sourceFile(entry.url);
+}
+
 export function summarise(s: SeriesData, areaCount: number, sha256: string): SeriesSummary {
   const P = s.periods.length;
+  const W = seriesWidth(s, areaCount);
   let latestOk = 0;
-  for (let a = 0; a < areaCount; a++) {
-    if (s.states[(P - 1) * areaCount + a] === CellState.ok) latestOk++;
+  for (let i = 0; i < W; i++) {
+    const state = s.states[(P - 1) * W + i];
+    if (state === CellState.ok || state === CellState.coarse) latestOk++;
   }
   return { id: s.id, periods: [s.periods[0] ?? '', s.periods[P - 1] ?? ''], latestOk, sha256 };
 }
@@ -65,11 +73,12 @@ export function mergeSources(
   return fetched.map((entry) => {
     const old = previous?.sources.find((s) => s.table === entry.table && s.sha256 === entry.sha256);
     const base = old ? { ...entry, updated: old.updated, fetchedAt: old.fetchedAt } : entry;
-    const file = sourceFile(entry.url);
+    const file = sourceEntryFile(entry);
     const merged: LockSource = {
       table: base.table,
+      ...(base.kind === 'classification' ? { kind: 'classification' as const } : {}),
       url: base.url,
-      updated: base.updated,
+      ...(base.updated !== undefined ? { updated: base.updated } : {}),
       bytes: base.bytes,
       sha256: base.sha256,
       fetchedAt: base.fetchedAt,
@@ -106,7 +115,13 @@ export function parseLock(json: unknown, where: string): StatsLock {
   if (!Array.isArray(lock.sources)) fail('sources is not a list');
   (lock.sources as unknown[]).forEach((raw, i) => {
     const s = raw as Record<string, unknown>;
-    for (const key of ['table', 'url', 'updated', 'fetchedAt', 'file', 'releaseUrl']) {
+    if (s.kind !== undefined && s.kind !== 'table' && s.kind !== 'classification') {
+      fail(`sources[${i}].kind is not table or classification`);
+    }
+    const keys = ['table', 'url', 'fetchedAt', 'file', 'releaseUrl'];
+    // Classifications have no listing time.
+    if (s.kind !== 'classification' || s.updated !== undefined) keys.push('updated');
+    for (const key of keys) {
       if (typeof s[key] !== 'string') fail(`sources[${i}].${key} is not a string`);
     }
     if (!HEX64.test(String(s.sha256))) fail(`sources[${i}].sha256 is not a SHA-256`);
@@ -143,8 +158,17 @@ export function lockCatalogueProblems(lock: StatsLock, catalogue: Catalogue): st
   }
   const tables = new Set(catalogue.series.map((s) => s.table));
   for (const table of tables) {
-    if (!lock.sources.some((s) => s.table === table))
+    if (!lock.sources.some((s) => s.table === table && s.kind !== 'classification'))
       problems.push(`${table}: no source entry in the lock file`);
+  }
+  const zoneTables = catalogue.tables.flatMap((t) =>
+    t.kind === 'zone' && tables.has(t.id) ? [t] : [],
+  );
+  const classifications = zoneTables.map((t) => t.classification);
+  if (zoneTables.length > 0) classifications.push(regionCorrespondence(lock.vintage));
+  for (const id of classifications) {
+    if (!lock.sources.some((s) => s.table === id && s.kind === 'classification'))
+      problems.push(`${id}: no classification entry in the lock file`);
   }
   return problems;
 }

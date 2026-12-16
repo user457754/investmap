@@ -10,7 +10,7 @@ import {
   VINTAGE,
   type AcknowledgedCode,
   type Catalogue,
-  type TableSpec,
+  type PostalTableSpec,
 } from './catalogue.ts';
 import type { Selection } from './select.ts';
 
@@ -27,7 +27,7 @@ const LISTED = 20;
 
 export function joinSelection(
   selection: Selection,
-  table: TableSpec,
+  table: PostalTableSpec,
   catalogue: Catalogue,
   areas: readonly string[],
   vintage: number,
@@ -37,12 +37,12 @@ export function joinSelection(
   const report: JoinReport = { excluded: [], unmapped: [], removable: [] };
 
   const expected = expectedPostalVariable(table, vintage);
-  if (selection.postalVariable !== expected) {
-    const year = /(\d{4})\d{4}$/.exec(selection.postalVariable)?.[1];
+  if (selection.areaVariable !== expected) {
+    const year = /(\d{4})\d{4}$/.exec(selection.areaVariable)?.[1];
     problems.push(
       table.postalVariable === VINTAGE
-        ? `${id}: postal code classification ${year ?? selection.postalVariable} differs from the geometry vintage ${vintage}`
-        : `${id}: postal code variable ${selection.postalVariable}, expected ${expected}`,
+        ? `${id}: postal code classification ${year ?? selection.areaVariable} differs from the geometry vintage ${vintage}`
+        : `${id}: postal code variable ${selection.areaVariable}, expected ${expected}`,
     );
   }
 

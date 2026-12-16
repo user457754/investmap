@@ -1,19 +1,42 @@
 // Selects the catalogued series of one source table into matrices: one value and one state per
-// area of the current geometry and per period. Areas without a source row stay `missing`.
+// period and per area. For postal code tables the areas are those of the current geometry, and
+// areas without a source row stay `missing`. For zone tables they are the table's own area codes
+// (price areas, cities, regions …), which the area assignment later maps to postal code areas.
 
 import { CellState, type PxTable } from '../px/parse-px.ts';
 import type { SeriesSpec, TableSpec } from './catalogue.ts';
+
+/** A published coarse area: a price area, a city or a region. */
+export interface Zone {
+  id: string;
+  name: string;
+}
 
 export interface SeriesData {
   id: string;
   unit: string;
   table: string;
-  /** Plain years in source order. */
+  /** Years (`2025`) or quarters (`2026Q3`) in source order. */
   periods: string[];
-  /** Indexed `period * areas + area`; NaN unless the state is ok. */
+  /** Absent: yearly. */
+  freq?: 'quarter';
+  /** Periods the source marks as preliminary; absent when none. */
+  preliminary?: string[];
+  /** `zone`: indexed by `zones` instead of by area (region context series). */
+  by?: 'zone';
+  /** The published areas of a zone series. */
+  zones?: Zone[];
+  /** Per postal code area: its index in `zones`, or -1. */
+  z?: Int32Array;
+  /** Indexed `period * width + index`, width = areas (or zones for `by: 'zone'`); NaN unless the state is ok or coarse. */
   values: Float64Array;
-  /** Indexed like `values`: 0 ok, 2 suppressed, 3 missing. */
+  /** Indexed like `values`: 0 ok, 1 coarse, 2 suppressed, 3 missing. */
   states: Uint8Array;
+}
+
+/** Number of entries per period: areas, or zones for a series indexed by zone. */
+export function seriesWidth(s: SeriesData, areaCount: number): number {
+  return s.by === 'zone' ? (s.zones?.length ?? 0) : areaCount;
 }
 
 /** A source postal code that is neither a current area nor an excluded code. */
@@ -27,16 +50,27 @@ export interface UnmappedCode {
 
 export interface Selection {
   table: string;
-  /** Variable code of the postal code dimension, e.g. `postinumeroalue_4_20260101`. */
-  postalVariable: string;
-  /** Every postal dimension code of the table. */
+  /** Variable code of the area dimension, e.g. `postinumeroalue_4_20260101` or `alue_43_20260625`. */
+  areaVariable: string;
+  /** Every area dimension code of the table. */
   codes: string[];
+  /** The labels of `codes`. */
+  labels: string[];
+  /**
+   * Postal tables: indexed by the current areas. Zone tables: indexed by `codes`, with the
+   * table's frequency and preliminary periods set.
+   */
   series: SeriesData[];
+  /** Postal tables: source codes outside the current areas. */
   unmapped: UnmappedCode[];
+  /** Periods whose label carries the preliminary marker `*`. */
+  preliminary: string[];
 }
 
 const POSTAL_PREFIX = 'postinumeroalue_4_';
+const AREA_PREFIX = 'alue_';
 const PLAIN_YEAR = /^\d{4}$/;
+const QUARTER = /^\d{4}Q[1-4]$/;
 const EXCLUDED = -2;
 const UNMAPPED = -1;
 
@@ -53,10 +87,13 @@ export function selectSeries(
   const describe = (i: number): string =>
     `${dims[i]?.name} (${dims[i]?.variableCode ?? 'no variable code'})`;
 
-  const postalDims = dims.flatMap((d, i) => (d.variableCode?.startsWith(POSTAL_PREFIX) ? [i] : []));
+  const zone = table.kind === 'zone';
+  const prefix = zone ? AREA_PREFIX : POSTAL_PREFIX;
+  const what = zone ? 'area' : 'postal code';
+  const postalDims = dims.flatMap((d, i) => (d.variableCode?.startsWith(prefix) ? [i] : []));
   if (postalDims.length !== 1) {
     fail(
-      `expected one postal code dimension with a ${POSTAL_PREFIX}… variable code, ` +
+      `expected one ${what} dimension with a ${prefix}… variable code, ` +
         `found ${postalDims.length} among ${dims.map((_, i) => describe(i)).join(', ')}`,
     );
   }
@@ -65,9 +102,28 @@ export function selectSeries(
   const pd = postalDims[0]!;
   const td = timeDims[0]!;
   const postal = dims[pd]!;
+  if (zone && postal.variableCode !== table.classification) {
+    fail(
+      `area dimension ${describe(pd)} uses another classification than the catalogue's ` +
+        `${table.classification}`,
+    );
+  }
   const periods = dims[td]!.codes;
-  const badPeriod = periods.find((p) => !PLAIN_YEAR.test(p));
-  if (badPeriod !== undefined) fail(`period code "${badPeriod}" is not a plain year`);
+  const periodLabels = dims[td]!.labels.map((l) => l.trim());
+  const quarterly = table.freq === 'quarter';
+  const preliminary: string[] = [];
+  periods.forEach((p, i) => {
+    const label = periodLabels[i] ?? p;
+    if (quarterly) {
+      if (!QUARTER.test(p)) fail(`period code "${p}" is not a quarter (YYYYQn)`);
+    } else if (!PLAIN_YEAR.test(p)) {
+      fail(`period code "${p}" is not a plain year`);
+    }
+    if (!label.includes('*')) return;
+    if (quarterly && label === `${p}*`) preliminary.push(p);
+    else if (!quarterly) fail(`period "${label}" is not a plain year`);
+    else fail(`period label "${label}" of code "${p}" is not a preliminary marker`);
+  });
 
   // Every other dimension is fixed by each series' `select`; their code indexes form a combination.
   const others = dims.map((_, i) => i).filter((i) => i !== pd && i !== td);
@@ -96,21 +152,29 @@ export function selectSeries(
   });
 
   const codes = postal.codes;
-  if (new Set(codes).size !== codes.length) fail('a postal code occurs twice');
+  if (new Set(codes).size !== codes.length)
+    fail(`a${zone ? 'n area' : ' postal'} code occurs twice`);
   const areaIndex = new Map(areas.map((a, i) => [a, i]));
-  const exclude = new Set(table.exclude);
-  const target = codes.map((c) => (exclude.has(c) ? EXCLUDED : (areaIndex.get(c) ?? UNMAPPED)));
+  const exclude = new Set(zone ? [] : table.exclude);
+  const target = zone
+    ? codes.map((_, i) => i)
+    : codes.map((c) => (exclude.has(c) ? EXCLUDED : (areaIndex.get(c) ?? UNMAPPED)));
 
-  const A = areas.length;
+  const A = zone ? codes.length : areas.length;
   const P = periods.length;
-  const series: SeriesData[] = specs.map((spec) => ({
-    id: spec.id,
-    unit: spec.unit,
-    table: table.id,
-    periods: [...periods],
-    values: new Float64Array(A * P).fill(NaN),
-    states: new Uint8Array(A * P).fill(CellState.missing),
-  }));
+  const series: SeriesData[] = specs.map((spec) => {
+    const out: SeriesData = {
+      id: spec.id,
+      unit: spec.unit,
+      table: table.id,
+      periods: [...periods],
+      values: new Float64Array(A * P).fill(NaN),
+      states: new Uint8Array(A * P).fill(CellState.missing),
+    };
+    if (quarterly) out.freq = 'quarter';
+    if (preliminary.length > 0) out.preliminary = [...preliminary];
+    return out;
+  });
   const latestOkOfCode = new Map<number, number>();
 
   // One pass over the cells in data order (the last dimension changes fastest).
@@ -153,5 +217,13 @@ export function selectSeries(
     unmapped.push(entry);
   });
 
-  return { table: table.id, postalVariable: postal.variableCode ?? '', codes, series, unmapped };
+  return {
+    table: table.id,
+    areaVariable: postal.variableCode ?? '',
+    codes,
+    labels: postal.labels.map((l) => l.trim()),
+    series,
+    unmapped,
+    preliminary,
+  };
 }

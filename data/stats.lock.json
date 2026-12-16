@@ -1,9 +1,9 @@
 {
-  "tag": "stats-2026-12-13-c109fb6f",
-  "url": "https://github.com/user457754/investmap/releases/download/stats-2026-12-13-c109fb6f/stats.c109fb6f.json.gz",
-  "sha256": "a6d939d707da0443036be576290b0760cee47cff8bbb0a1f42776459d01a72af",
-  "bytes": 2248333,
-  "contentSha256": "c109fb6f0aac3ab7b5c3cd115c72b388af688bbd203a19810ba4b355e1599b24",
+  "tag": "stats-2026-12-16-f0dbe04d",
+  "url": "https://github.com/user457754/investmap/releases/download/stats-2026-12-16-f0dbe04d/stats.f0dbe04d.json.gz",
+  "sha256": "23bab7c078402bd9219ff961d359ed3de417cec1faf8e90d553f71bfcb907bd9",
+  "bytes": 2375380,
+  "contentSha256": "f0dbe04d62a63b9238201ed721903bc64b2f3ecadc0eafd32d24b02b91aa5aae",
   "vintage": 2026,
   "sources": [
     {
@@ -14,7 +14,7 @@
       "sha256": "c69760b241d9eef3c146c0e5819269331a60a7701d1f2d5187c0cad08c0db9a9",
       "fetchedAt": "2026-12-13T20:29:48.796Z",
       "file": "13mu.px",
-      "releaseUrl": "https://github.com/user457754/investmap/releases/download/stats-2026-12-13-c109fb6f/13mu.px"
+      "releaseUrl": "https://github.com/user457754/investmap/releases/download/stats-2026-12-16-f0dbe04d/13mu.px"
     },
     {
       "table": "15is",
@@ -24,7 +24,7 @@
       "sha256": "6c804b5225bcb36c0217633b330f6b8d353ff6dbe7467a524027621498e8ee1f",
       "fetchedAt": "2026-12-13T20:29:49.137Z",
       "file": "15is.px",
-      "releaseUrl": "https://github.com/user457754/investmap/releases/download/stats-2026-12-13-c109fb6f/15is.px"
+      "releaseUrl": "https://github.com/user457754/investmap/releases/download/stats-2026-12-16-f0dbe04d/15is.px"
     },
     {
       "table": "15fa",
@@ -34,7 +34,7 @@
       "sha256": "c9fc57584bfa46598650e10f7a78356361656773c37eecdec68cecb037cacae8",
       "fetchedAt": "2026-12-13T20:29:49.271Z",
       "file": "15fa.px",
-      "releaseUrl": "https://github.com/user457754/investmap/releases/download/stats-2026-12-13-c109fb6f/15fa.px"
+      "releaseUrl": "https://github.com/user457754/investmap/releases/download/stats-2026-12-16-f0dbe04d/15fa.px"
     },
     {
       "table": "12ey",
@@ -44,7 +44,7 @@
       "sha256": "f538e04d19d4fb78f26b04648149b5b83977cca7406ad2366c16c9a40fce07c2",
       "fetchedAt": "2026-12-13T20:29:49.624Z",
       "file": "12ey_ja2026.px",
-      "releaseUrl": "https://github.com/user457754/investmap/releases/download/stats-2026-12-13-c109fb6f/12ey_ja2026.px",
+      "releaseUrl": "https://github.com/user457754/investmap/releases/download/stats-2026-12-16-f0dbe04d/12ey_ja2026.px",
       "publicationYear": 2026
     },
     {
@@ -55,7 +55,7 @@
       "sha256": "6d399b0e4ea5ea6da010b03677ba337d430e9c7434ae78373b0eba94f7012a29",
       "fetchedAt": "2026-12-13T20:29:50.334Z",
       "file": "12f1_ja2026.px",
-      "releaseUrl": "https://github.com/user457754/investmap/releases/download/stats-2026-12-13-c109fb6f/12f1_ja2026.px",
+      "releaseUrl": "https://github.com/user457754/investmap/releases/download/stats-2026-12-16-f0dbe04d/12f1_ja2026.px",
       "publicationYear": 2026
     },
     {
@@ -66,7 +66,7 @@
       "sha256": "fa9a305823e524e7450d162f89592a5b372a7a6dad777985d0b73c0775c1e684",
       "fetchedAt": "2026-12-13T20:29:50.801Z",
       "file": "12f2_ja2026.px",
-      "releaseUrl": "https://github.com/user457754/investmap/releases/download/stats-2026-12-13-c109fb6f/12f2_ja2026.px",
+      "releaseUrl": "https://github.com/user457754/investmap/releases/download/stats-2026-12-16-f0dbe04d/12f2_ja2026.px",
       "publicationYear": 2026
     },
     {
@@ -77,8 +77,38 @@
       "sha256": "23dff46e4569e1e606fe23c7d0f0dbb460ad6ddd8c4c81fd65e12d8d2de56bcb",
       "fetchedAt": "2026-12-13T20:29:51.303Z",
       "file": "12f4_ja2026.px",
-      "releaseUrl": "https://github.com/user457754/investmap/releases/download/stats-2026-12-13-c109fb6f/12f4_ja2026.px",
+      "releaseUrl": "https://github.com/user457754/investmap/releases/download/stats-2026-12-16-f0dbe04d/12f4_ja2026.px",
       "publicationYear": 2026
+    },
+    {
+      "table": "alue_43_20260625",
+      "kind": "classification",
+      "url": "https://api.stat.fi/classificationservice/open/api/classifications/v2/classifications/alue_43_20260625/classificationItems?content=data&meta=max&lang=fi&format=json",
+      "bytes": 135060,
+      "sha256": "39b067736bccabe26b0b49b80c642c73141c7f198b82b0b4b2309ec153df27c9",
+      "fetchedAt": "2026-12-16T17:28:26.195Z",
+      "file": "alue_43_20260625.json",
+      "releaseUrl": "https://github.com/user457754/investmap/releases/download/stats-2026-12-16-f0dbe04d/alue_43_20260625.json"
+    },
+    {
+      "table": "alue_44_20260101",
+      "kind": "classification",
+      "url": "https://api.stat.fi/classificationservice/open/api/classifications/v2/classifications/alue_44_20260101/classificationItems?content=data&meta=max&lang=fi&format=json",
+      "bytes": 80577,
+      "sha256": "fc428a8320f6a6db525e3ed2df0928369fe6c15dd941d9769570f7d38be38337",
+      "fetchedAt": "2026-12-16T17:28:26.518Z",
+      "file": "alue_44_20260101.json",
+      "releaseUrl": "https://github.com/user457754/investmap/releases/download/stats-2026-12-16-f0dbe04d/alue_44_20260101.json"
+    },
+    {
+      "table": "kunta_1_20260101#maakunta_1_20260101",
+      "kind": "classification",
+      "url": "https://api.stat.fi/classificationservice/open/api/classifications/v2/correspondenceTables/kunta_1_20260101%23maakunta_1_20260101/maps?format=json",
+      "bytes": 44353,
+      "sha256": "8bc8bf20b686cb038f5e41bf3e7d3b1a54e3921d1a1cca4a6e88618ab37666c3",
+      "fetchedAt": "2026-12-16T17:28:26.739Z",
+      "file": "kunta_1_20260101-maakunta_1_20260101.json",
+      "releaseUrl": "https://github.com/user457754/investmap/releases/download/stats-2026-12-16-f0dbe04d/kunta_1_20260101-maakunta_1_20260101.json"
     }
   ],
   "series": [
@@ -450,6 +480,384 @@
       ],
       "latestOk": 2995,
       "sha256": "7d7b824ae30726bed4e68efabdd6a228f6d4b6e6ad7cb252c471a6a047b770ab"
+    },
+    {
+      "id": "price_m2_q-studio",
+      "periods": [
+        "2025Q1",
+        "2026Q3"
+      ],
+      "latestOk": 452,
+      "sha256": "459a94f877804ee6c1916d0bdeae0de2a00182025c6f8c5c66843167e7eef4e1"
+    },
+    {
+      "id": "price_m2_q-flat2",
+      "periods": [
+        "2025Q1",
+        "2026Q3"
+      ],
+      "latestOk": 753,
+      "sha256": "b4e2ff702df7a8ece6d58fe70b2d7f27806bc73eb62daaa3e7615bd7a0d36565"
+    },
+    {
+      "id": "price_m2_q-flat3",
+      "periods": [
+        "2025Q1",
+        "2026Q3"
+      ],
+      "latestOk": 642,
+      "sha256": "2ce8921203519b78215456aadef0ddd949569c19cf30337b0ae792608446e979"
+    },
+    {
+      "id": "price_m2_q-row",
+      "periods": [
+        "2025Q1",
+        "2026Q3"
+      ],
+      "latestOk": 679,
+      "sha256": "6a7a6e990683b8b230066592f12dd8f078f56b415a6506ff4a79622827046d9a"
+    },
+    {
+      "id": "transactions_q-studio",
+      "periods": [
+        "2025Q1",
+        "2026Q3"
+      ],
+      "latestOk": 863,
+      "sha256": "3dbda90cb119c7af59543fe331b474dc6d5d575d8be293655cfa749a86c20b5a"
+    },
+    {
+      "id": "transactions_q-flat2",
+      "periods": [
+        "2025Q1",
+        "2026Q3"
+      ],
+      "latestOk": 863,
+      "sha256": "55ca236182854b632959a4e96218cab8e42b3abc945fc3c05a823d5705d1b107"
+    },
+    {
+      "id": "transactions_q-flat3",
+      "periods": [
+        "2025Q1",
+        "2026Q3"
+      ],
+      "latestOk": 863,
+      "sha256": "82f5c8ae8711fdc940fe6e21326f55bcf5891f3cac4f506ea90c36d37afeb599"
+    },
+    {
+      "id": "transactions_q-row",
+      "periods": [
+        "2025Q1",
+        "2026Q3"
+      ],
+      "latestOk": 863,
+      "sha256": "aef8fffaa1e95e9761b182dd71599fa0ee4d396e107ad53a18e7019efec1ceca"
+    },
+    {
+      "id": "price_change_q-studio",
+      "periods": [
+        "2025Q1",
+        "2026Q3"
+      ],
+      "latestOk": 391,
+      "sha256": "be841d8804d48c4721b477179d794866cbb96056a04788198785ba10ed67e4b1"
+    },
+    {
+      "id": "price_change_q-flat2",
+      "periods": [
+        "2025Q1",
+        "2026Q3"
+      ],
+      "latestOk": 753,
+      "sha256": "11dbf5e6e74c7770cb60850bc5ad3a73e3d976de5eb9a693923bfbf701adf241"
+    },
+    {
+      "id": "price_change_q-flat3",
+      "periods": [
+        "2025Q1",
+        "2026Q3"
+      ],
+      "latestOk": 601,
+      "sha256": "8171f04b25e7251f72cbbbfac1365ec124f42c2a52337e0bf80f25681b4b1a9c"
+    },
+    {
+      "id": "price_change_q-row",
+      "periods": [
+        "2025Q1",
+        "2026Q3"
+      ],
+      "latestOk": 674,
+      "sha256": "21594e16c1dcbf7976e5d5a093a87927d5f4c5827a02e7d9573cb0296a862e88"
+    },
+    {
+      "id": "rent_m2-all",
+      "periods": [
+        "2025Q1",
+        "2026Q3"
+      ],
+      "latestOk": 862,
+      "sha256": "0c7004ddd6bd5016ae039011ae75c78eeff7a826d1db7a3db393e713c41cc49b"
+    },
+    {
+      "id": "rent_m2-studio",
+      "periods": [
+        "2025Q1",
+        "2026Q3"
+      ],
+      "latestOk": 862,
+      "sha256": "0ca965450906e3f346721005c57ad7584f36b1440724f3332185e9796e0b7290"
+    },
+    {
+      "id": "rent_m2-flat2",
+      "periods": [
+        "2025Q1",
+        "2026Q3"
+      ],
+      "latestOk": 862,
+      "sha256": "4e1c10bb2ca2c307b6617eac9372da156f13665fab585210ccbd106c4689255f"
+    },
+    {
+      "id": "rent_m2-flat3",
+      "periods": [
+        "2025Q1",
+        "2026Q3"
+      ],
+      "latestOk": 862,
+      "sha256": "e773c2c0c5ba07b53849a42a34c278c96ea16e1ae8736ae0cd49ba6d1e2614ce"
+    },
+    {
+      "id": "rent_obs-all",
+      "periods": [
+        "2025Q1",
+        "2026Q3"
+      ],
+      "latestOk": 862,
+      "sha256": "50a58e2e8c1b0279ad3ca485a430320709b04984c870672b9088bcb2175bd8d0"
+    },
+    {
+      "id": "rent_obs-studio",
+      "periods": [
+        "2025Q1",
+        "2026Q3"
+      ],
+      "latestOk": 862,
+      "sha256": "060fa3940c50409bfcc4258f186aafca7ae48f08fb8fb7b41b63091551966298"
+    },
+    {
+      "id": "rent_obs-flat2",
+      "periods": [
+        "2025Q1",
+        "2026Q3"
+      ],
+      "latestOk": 862,
+      "sha256": "215892b177192411f97486d460cc0d52a058d07bcabebed86ff5904012c97d14"
+    },
+    {
+      "id": "rent_obs-flat3",
+      "periods": [
+        "2025Q1",
+        "2026Q3"
+      ],
+      "latestOk": 862,
+      "sha256": "ee8b759ba84ceba86138c6a86c9fe63da1514eea178e20be6a83f8439e61633b"
+    },
+    {
+      "id": "rent_change",
+      "periods": [
+        "2025Q1",
+        "2026Q3"
+      ],
+      "latestOk": 862,
+      "sha256": "7055402ed52f79ff535aca7fc88ac74b38ec086738223a7689936eb421a01bcf"
+    },
+    {
+      "id": "price_m2_q-studio-region",
+      "periods": [
+        "2025Q1",
+        "2026Q3"
+      ],
+      "latestOk": 16,
+      "sha256": "ba28a65caf07cb44f08da64764e715cb7005b458553bfd3964a17bdb568e419f"
+    },
+    {
+      "id": "price_m2_q-flat2-region",
+      "periods": [
+        "2025Q1",
+        "2026Q3"
+      ],
+      "latestOk": 17,
+      "sha256": "73771f3869dd052ec88395d9d66fd528aecaef34fe5b46c22535747acea7443b"
+    },
+    {
+      "id": "price_m2_q-flat3-region",
+      "periods": [
+        "2025Q1",
+        "2026Q3"
+      ],
+      "latestOk": 18,
+      "sha256": "15e3d3db8f1868293573c0a01da9a0054ff527bffbe179bf06326a44b604153e"
+    },
+    {
+      "id": "price_m2_q-row-region",
+      "periods": [
+        "2025Q1",
+        "2026Q3"
+      ],
+      "latestOk": 18,
+      "sha256": "5b3ac1934ba84ef27490ae51cc0a638dacf52cc18fa60098f7ac0d1b4a70acaf"
+    },
+    {
+      "id": "transactions_q-studio-region",
+      "periods": [
+        "2025Q1",
+        "2026Q3"
+      ],
+      "latestOk": 18,
+      "sha256": "7850f632c4aafcaf5ab2d6a5b987845d7418733d37117271eeb44c1c9116227d"
+    },
+    {
+      "id": "transactions_q-flat2-region",
+      "periods": [
+        "2025Q1",
+        "2026Q3"
+      ],
+      "latestOk": 18,
+      "sha256": "c7025aef3b63640c5fc7cf23bd4e02b2b10786de43fa886bcb08491dabf33352"
+    },
+    {
+      "id": "transactions_q-flat3-region",
+      "periods": [
+        "2025Q1",
+        "2026Q3"
+      ],
+      "latestOk": 18,
+      "sha256": "937bccee02a70448b69cceebd4f5dd0d152d1e2dafd9c0c0739e2c8f9a818c20"
+    },
+    {
+      "id": "transactions_q-row-region",
+      "periods": [
+        "2025Q1",
+        "2026Q3"
+      ],
+      "latestOk": 18,
+      "sha256": "895f7d2ffb40505742a297f7524eab2734185e3fceeb65cb080ec8128d51676f"
+    },
+    {
+      "id": "price_change_q-studio-region",
+      "periods": [
+        "2025Q1",
+        "2026Q3"
+      ],
+      "latestOk": 16,
+      "sha256": "95cf7f565412d2eb462476623c4d3d9d67e6ddd802b56e62b5ec4998a34b545a"
+    },
+    {
+      "id": "price_change_q-flat2-region",
+      "periods": [
+        "2025Q1",
+        "2026Q3"
+      ],
+      "latestOk": 17,
+      "sha256": "866beeb3f6e4418a844012f5ff2735cd56c9b5b7d7206ac99709c48fe8ee483e"
+    },
+    {
+      "id": "price_change_q-flat3-region",
+      "periods": [
+        "2025Q1",
+        "2026Q3"
+      ],
+      "latestOk": 18,
+      "sha256": "b9054ce2e5a6904358406133c2167199c9ec17da51dcb70a8c6d3cd16c4dc13d"
+    },
+    {
+      "id": "price_change_q-row-region",
+      "periods": [
+        "2025Q1",
+        "2026Q3"
+      ],
+      "latestOk": 18,
+      "sha256": "6c7dd1397985cc9e0770ab4cddaa165446307dced7910970edb57446da6ecc53"
+    },
+    {
+      "id": "rent_m2-all-region",
+      "periods": [
+        "2025Q1",
+        "2026Q3"
+      ],
+      "latestOk": 18,
+      "sha256": "e8309a7564a07594dccb8217fca811f946c007d8d9360d0e7e1a4c75e2b7fdfb"
+    },
+    {
+      "id": "rent_m2-studio-region",
+      "periods": [
+        "2025Q1",
+        "2026Q3"
+      ],
+      "latestOk": 18,
+      "sha256": "ce2fb971cfc3d1b6008fdda9121de325d30ca47a3c2857130f878502b8982778"
+    },
+    {
+      "id": "rent_m2-flat2-region",
+      "periods": [
+        "2025Q1",
+        "2026Q3"
+      ],
+      "latestOk": 18,
+      "sha256": "bc0846f6388d19b12fe8d1ef1162b063cd4accb4d9868b591527a51aa95956c4"
+    },
+    {
+      "id": "rent_m2-flat3-region",
+      "periods": [
+        "2025Q1",
+        "2026Q3"
+      ],
+      "latestOk": 18,
+      "sha256": "610b10580f22edb6caf63cd5c898f3e6b01bc8d0ab9beb00ebbc238976abeddc"
+    },
+    {
+      "id": "rent_obs-all-region",
+      "periods": [
+        "2025Q1",
+        "2026Q3"
+      ],
+      "latestOk": 18,
+      "sha256": "8c8a1cd659c589a1c291bacb9a465cc8296fa6f2afaaf2df5819d629030ba4d8"
+    },
+    {
+      "id": "rent_obs-studio-region",
+      "periods": [
+        "2025Q1",
+        "2026Q3"
+      ],
+      "latestOk": 18,
+      "sha256": "ec7128db1d7fe905f4ac0501bb83d9f049a4cff3d07f82c1551af1d0a12f1a28"
+    },
+    {
+      "id": "rent_obs-flat2-region",
+      "periods": [
+        "2025Q1",
+        "2026Q3"
+      ],
+      "latestOk": 18,
+      "sha256": "2f2aba30083ae935286d09af78d7d3a21b90a3a2a48e0af9dfe142ffc978d202"
+    },
+    {
+      "id": "rent_obs-flat3-region",
+      "periods": [
+        "2025Q1",
+        "2026Q3"
+      ],
+      "latestOk": 18,
+      "sha256": "a978b18be19c0c8c5c5a8a032098d6fcf9b8c9e5722ae963fed68997e877a9f7"
+    },
+    {
+      "id": "rent_change-region",
+      "periods": [
+        "2025Q1",
+        "2026Q3"
+      ],
+      "latestOk": 18,
+      "sha256": "9418a5a02eb6962e80ca7fecc5d9d765c6f4af9b73981a1816c76eab994fa9eb"
     }
   ]
 }

@@ -1,7 +1,9 @@
-// Normalisation command: turns the tables cached by `npm run etl:fetch` into a statistics release.
+// Normalisation command: turns the tables and classifications cached by `npm run etl:fetch` into
+// a statistics release.
 //
 //   .cache/stats/<tag>/stats.<sha8>.json.gz   every catalogued series (see normalise/bundle.ts)
 //   .cache/stats/<tag>/<file>.px              the source tables, byte-identical to the download
+//   .cache/stats/<tag>/<id>.json              the classifications, byte-identical to the download
 //   data/stats.lock.json                      names the release and summarises it; written last
 //
 // Nothing is written when a check fails or when the data equals the current release. The command
@@ -19,13 +21,15 @@ import { parseAreasCsv } from './geometry/areas-csv.ts';
 import { ensureLockedAsset } from './locked-asset.ts';
 import { encodeBundle, parseBundle, sha256, type Bundle } from './normalise/bundle.ts';
 import { CATALOGUE, type Catalogue } from './normalise/catalogue.ts';
+import { assignAreas, type AssignmentReport } from './normalise/assign.ts';
 import { checkSeries } from './normalise/check.ts';
+import { expandZoneSeries } from './normalise/expand.ts';
 import { joinSelection, type JoinReport } from './normalise/join.ts';
 import {
   formatLock,
   mergeSources,
   parseLock,
-  sourceFile,
+  sourceEntryFile,
   summarise,
   type StatsLock,
 } from './normalise/lock.ts';
@@ -39,6 +43,7 @@ import { compareBundles, type ChangeReport } from './normalise/report.ts';
 import { selectSeries, type SeriesData } from './normalise/select.ts';
 import { parsePx } from './px/parse-px.ts';
 import { originRepo } from './repo.ts';
+import { classificationFile, regionCorrespondence } from './statfin/classifications.ts';
 import type { SourceEntry } from './statfin/download.ts';
 
 export interface NormaliseOptions {
@@ -69,19 +74,19 @@ export async function normalise(options: NormaliseOptions): Promise<NormaliseRes
   const statfinDir = join(root, '.cache', 'statfin');
   const statsDir = join(root, '.cache', 'stats');
 
-  const areas = parseAreasCsv(readFileSync(join(root, 'data', 'areas.csv'), 'utf8')).map(
-    (a) => a.code as string,
-  );
+  const records = parseAreasCsv(readFileSync(join(root, 'data', 'areas.csv'), 'utf8'));
+  const areas = records.map((a) => a.code as string);
+  const municipalities = records.map((a) => ({ code: a.code, municipality: a.municipalityCode }));
   const vintage = geometryVintage(join(root, 'data', 'geometry.lock.json'));
   const sources = readSources(join(statfinDir, 'sources.json'));
 
-  // Every fetched table goes into the release, also those no series uses yet, so a release can be
-  // rerun on its own. Each cached file must match its source entry.
+  // Every fetched table and classification goes into the release, also those no series uses yet,
+  // so a release can be rerun on its own. Each cached file must match its source entry.
   const used: { entry: SourceEntry; bytes: Uint8Array; shown: string }[] = sources.map((entry) => {
-    const path = join(
-      statfinDir,
-      ...new URL(entry.url).pathname.replace(/^\/database\//, '').split('/'),
-    );
+    const path =
+      entry.kind === 'classification'
+        ? join(statfinDir, 'classifications', classificationFile(entry.table))
+        : join(statfinDir, ...new URL(entry.url).pathname.replace(/^\/database\//, '').split('/'));
     const shown = relative(root, path);
     if (!existsSync(path)) {
       throw new Error(`${entry.table}: cached file ${shown} is missing; run npm run etl:fetch`);
@@ -95,19 +100,32 @@ export async function normalise(options: NormaliseOptions): Promise<NormaliseRes
     return { entry, bytes, shown };
   });
 
-  const selected: SeriesData[] = [];
-  const reports: JoinReport[] = [];
-  const problems: string[] = [];
-  for (const table of catalogue.tables) {
-    const specs = catalogue.series.filter((s) => s.table === table.id);
-    if (specs.length === 0) continue;
-    const source = used.find((u) => u.entry.table === table.id);
+  const sourceOf = (id: string, what: string) => {
+    const source = used.find((u) => u.entry.table === id);
     if (!source) {
       throw new Error(
-        `${table.id}: no source entry in .cache/statfin/sources.json; run npm run etl:fetch`,
+        `${id}: no ${what} entry in .cache/statfin/sources.json; run npm run etl:fetch`,
       );
     }
-    const { bytes, shown } = source;
+    return source;
+  };
+  const jsonOf = (id: string): unknown => {
+    const { bytes, shown } = sourceOf(id, 'classification');
+    try {
+      return JSON.parse(Buffer.from(bytes).toString('utf8'));
+    } catch (error) {
+      throw new Error(`${id}: ${shown}: ${(error as Error).message}`, { cause: error });
+    }
+  };
+
+  const selected: SeriesData[] = [];
+  const reports: JoinReport[] = [];
+  const assignments: AssignmentReport[] = [];
+  const problems: string[] = [];
+  for (const table of catalogue.tables) {
+    const specs = catalogue.series.filter((s) => s.table === table.id && s.by === undefined);
+    if (specs.length === 0) continue;
+    const { bytes, shown } = sourceOf(table.id, 'source');
     let px;
     try {
       px = parsePx(bytes);
@@ -115,10 +133,28 @@ export async function normalise(options: NormaliseOptions): Promise<NormaliseRes
       throw new Error(`${table.id}: ${shown}: ${(error as Error).message}`, { cause: error });
     }
     const selection = selectSeries(px, table, specs, areas);
-    const joined = joinSelection(selection, table, catalogue, areas, vintage);
-    selected.push(...selection.series);
-    problems.push(...joined.problems);
-    reports.push(joined.report);
+    if (table.kind !== 'zone') {
+      const joined = joinSelection(selection, table, catalogue, areas, vintage);
+      selected.push(...selection.series);
+      problems.push(...joined.problems);
+      reports.push(joined.report);
+      continue;
+    }
+    const assignment = assignAreas({
+      table,
+      codes: selection.codes,
+      labels: selection.labels,
+      items: jsonOf(table.classification),
+      correspondence: jsonOf(regionCorrespondence(vintage)),
+      areas: municipalities,
+      acknowledged: catalogue.acknowledged,
+    });
+    problems.push(...assignment.problems);
+    assignments.push(assignment.report);
+    for (const s of selection.series) {
+      const { area, region } = expandZoneSeries(s, selection.codes.length, assignment);
+      selected.push(area, region);
+    }
   }
 
   const series = catalogue.series.flatMap((spec) => selected.filter((s) => s.id === spec.id));
@@ -149,6 +185,7 @@ export async function normalise(options: NormaliseOptions): Promise<NormaliseRes
       lines: [
         ...seriesLines(series, areas.length, catalogue, undefined),
         ...joinLines(reports),
+        ...assignmentLines(assignments),
         '',
         `No change since ${previous.tag}: nothing was written.`,
       ],
@@ -190,7 +227,7 @@ export async function normalise(options: NormaliseOptions): Promise<NormaliseRes
   const paths = [join(releaseDir, bundleName)];
   writeFileSync(paths[0]!, encoded.gz);
   for (const { entry, bytes } of used) {
-    const path = join(releaseDir, sourceFile(entry.url));
+    const path = join(releaseDir, sourceEntryFile(entry));
     writeFileSync(path, bytes);
     paths.push(path);
   }
@@ -202,7 +239,10 @@ export async function normalise(options: NormaliseOptions): Promise<NormaliseRes
     repo: options.repo,
     tag,
     paths: paths.map((p) => relative(root, p)),
-    tables: used.map((u) => u.entry.table),
+    tables: used.filter((u) => u.entry.kind !== 'classification').map((u) => u.entry.table),
+    classifications: used
+      .filter((u) => u.entry.kind === 'classification')
+      .map((u) => u.entry.table),
     bundleSha256: encoded.sha256,
   });
   return {
@@ -213,6 +253,7 @@ export async function normalise(options: NormaliseOptions): Promise<NormaliseRes
     lines: [
       ...seriesLines(series, areas.length, catalogue, changes),
       ...joinLines(reports),
+      ...assignmentLines(assignments),
       '',
       ...changeLines(changes, previous),
       '',
@@ -232,7 +273,9 @@ function seriesLines(
   catalogue: Catalogue,
   changes: ChangeReport | undefined,
 ): string[] {
-  const lines = ['Series: latest period, areas with a value (expected range), changes'];
+  const lines = [
+    'Series: latest period, areas (regions for -region) with a value (expected range), changes',
+  ];
   for (const s of series) {
     const summary = summarise(s, areaCount, '');
     const [low, high] = catalogue.series.find((c) => c.id === s.id)?.coverage ?? [0, 0];
@@ -242,9 +285,10 @@ function seriesLines(
         (change.addedPeriods.length ? `, +${change.addedPeriods.join(' +')}` : '') +
         (change.removedPeriods.length ? `, -${change.removedPeriods.join(' -')}` : '')
       : '';
+    const preliminary = s.preliminary?.length ? `  preliminary ${s.preliminary.join(' ')}` : '';
     lines.push(
       `  ${s.id.padEnd(24)} ${summary.periods.join('–')}  ${summary.periods[1]}: ` +
-        `${String(summary.latestOk).padStart(4)} (${low}–${high})${changed}`,
+        `${String(summary.latestOk).padStart(4)} (${low}–${high})${changed}${preliminary}`,
     );
   }
   return lines;
@@ -264,6 +308,29 @@ function joinLines(reports: readonly JoinReport[]): string[] {
     lines.push(
       `Acknowledged code no longer needed, remove it from the catalogue: ${a.table} ${a.code}`,
     );
+  }
+  return lines;
+}
+
+function assignmentLines(reports: readonly AssignmentReport[]): string[] {
+  const lines: string[] = [];
+  const n = (x: number): string => x.toLocaleString('en-US');
+  for (const r of reports) {
+    lines.push(
+      `Area assignment ${r.table}: ${n(r.priceAreas)} by price area, ${n(r.cities)} by city, ` +
+        `${n(r.none)} without an area; ${n(r.noRegion)} areas without a region`,
+    );
+    for (const a of r.acknowledged) {
+      lines.push(`  acknowledged: ${r.table} ${a.code}, ${a.finding} – ${a.reason}`);
+    }
+    for (const o of r.otherMunicipality) {
+      lines.push(`  listed in another municipality: ${o.code} (${o.municipality}) in ${o.zone}`);
+    }
+    for (const a of r.removable) {
+      lines.push(
+        `Acknowledged code no longer needed, remove it from the catalogue: ${a.table} ${a.code}`,
+      );
+    }
   }
   return lines;
 }
