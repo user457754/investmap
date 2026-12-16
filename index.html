@@ -10,7 +10,29 @@
   <body>
     <main>
       <div id="map" role="region"></div>
-      <p id="status" role="status"></p>
+      <div id="panel">
+        <p id="status" role="status"></p>
+        <form id="controls" hidden>
+          <div class="field">
+            <label for="metric"></label>
+            <select id="metric"></select>
+          </div>
+          <div class="field" id="dwelling-field">
+            <label for="dwelling"></label>
+            <select id="dwelling"></select>
+          </div>
+          <div class="field">
+            <label for="year"></label>
+            <select id="year"></select>
+          </div>
+          <p id="controls-error" role="alert" hidden></p>
+        </form>
+        <section id="legend" aria-labelledby="legend-heading" hidden>
+          <h2 id="legend-heading"></h2>
+          <ul id="legend-classes"></ul>
+          <p id="legend-source"></p>
+        </section>
+      </div>
       <aside id="details" aria-labelledby="details-heading" hidden>
         <h2 id="details-heading"></h2>
         <dl id="details-list"></dl>

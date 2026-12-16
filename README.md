@@ -1,8 +1,10 @@
 # InvestMap
 
-A browser-based map of Finnish postal code areas, in Finnish (Sijoituskartta). The current version shows the
-postal code areas of the whole country on a map; tapping an area shows its postal code, name and
-municipality. Housing, population and income statistics come later.
+A browser-based map of Finnish postal code areas, in Finnish (Sijoituskartta). The map colours
+every postal code area of the whole country by a statistic: price per m² and number of transactions
+of old dwellings by dwelling type, population, mean and median income, households, average household
+size and dwellings, for every year Statistics Finland publishes. Tapping an area shows its postal
+code, name, municipality and the value of the selected statistic.
 
 InvestMap shows statistics. It is not investment advice.
 
@@ -28,9 +30,10 @@ Install the browser for the tests once with
 
 Tools run only through npm scripts (`.npmrc` sets `bin-links=false`).
 
-The build downloads the postal code area snapshot named in `data/geometry.lock.json` from this
-repository's GitHub Releases, checks its SHA-256 and caches it in `.cache/`. The snapshot is
-updated once a year; see "Postal code area geometry" in [etl/README.md](etl/README.md).
+The build downloads the postal code area snapshot named in `data/geometry.lock.json` and the
+statistics bundle named in `data/stats.lock.json` from this repository's GitHub Releases, checks
+their SHA-256 and caches them in `.cache/`. See [etl/README.md](etl/README.md) for how they are
+updated, and [scripts/README.md](scripts/README.md) for the files the build publishes.
 
 ## Deployment
 
