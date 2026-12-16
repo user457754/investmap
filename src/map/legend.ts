@@ -25,11 +25,13 @@ export function selectionTitle(selection: Selection): string {
   return parts.join(', ');
 }
 
+/** `derived`: the metric is calculated from Statistics Finland data, and the source line says so. */
 export function legendModel(
   selection: Selection,
   unit: Unit,
   source: string,
   classification: Classification,
+  derived = false,
 ): LegendModel {
   return {
     title: selectionTitle(selection),
@@ -41,7 +43,10 @@ export function legendModel(
           : `${formatNumber(r.low)}–${formatValue(r.high, unit)}`,
     })),
     noData: t('legend.noData', { count: formatNumber(classification.noData) }),
-    source: t('legend.source', { table: source, year: selection.year }),
+    source: t(derived ? 'legend.sourceDerived' : 'legend.source', {
+      table: source,
+      year: selection.year,
+    }),
   };
 }
 

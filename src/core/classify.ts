@@ -92,3 +92,79 @@ export function classify(
   });
   return { ranges, classOf, noData };
 }
+
+/**
+ * ColorBrewer PuOr, falls (orange) to rises (purple) around a light neutral middle. Colour-blind
+ * safe. Index 2 is the class that contains 0.
+ */
+export const DIVERGING_PALETTE: readonly string[] = [
+  '#e66101',
+  '#fdb863',
+  '#f7f7f7',
+  '#b2abd2',
+  '#5e3c99',
+];
+
+/** Share of the values, smallest changes first, that fall into the neutral middle class. */
+const NEUTRAL_SHARE = 0.2;
+
+/**
+ * Classes of a change metric, centred on 0: the middle class holds the smallest changes in either
+ * direction (about a fifth of the areas, always including 0), and the falls and the rises beyond
+ * it get two quantile classes each, in their own hues. Classes without areas are left out, but
+ * every class keeps the colour of its place, so falls and rises never share a hue.
+ */
+export function classifyChange(
+  values: readonly (number | null)[],
+  states: readonly number[],
+): Classification {
+  const ok = (i: number) => states[i] === STATE_OK && Number.isFinite(values[i]);
+  const all = values.filter((_, i) => ok(i)).map(Number);
+  const magnitudes = all.map(Math.abs).sort((a, b) => a - b);
+  const neutral = magnitudes[Math.ceil(magnitudes.length * NEUTRAL_SHARE) - 1] ?? 0;
+  const falls = all.filter((v) => v < -neutral).sort((a, b) => a - b);
+  const rises = all.filter((v) => v > neutral).sort((a, b) => a - b);
+  const fallBreaks = quantileBreaks(falls, 2);
+  const riseBreaks = quantileBreaks(rises, 2);
+  const place = (v: number): number => {
+    if (v < -neutral) return fallBreaks.length === 2 ? classIndex(v, fallBreaks) : 1;
+    if (v > neutral) return riseBreaks.length === 2 ? 3 + classIndex(v, riseBreaks) : 3;
+    return 2;
+  };
+
+  const slots = DIVERGING_PALETTE.map((colour) => ({
+    low: Infinity,
+    high: -Infinity,
+    colour,
+    count: 0,
+  }));
+  const placeOf = new Int8Array(values.length).fill(-1);
+  let noData = 0;
+  values.forEach((v, i) => {
+    if (!ok(i)) {
+      noData++;
+      return;
+    }
+    const p = place(Number(v));
+    placeOf[i] = p;
+    const slot = slots[p];
+    if (slot) {
+      slot.count++;
+      slot.low = Math.min(slot.low, Number(v));
+      slot.high = Math.max(slot.high, Number(v));
+    }
+  });
+  const used = slots.map((s, p) => (s.count > 0 ? p : -1)).filter((p) => p >= 0);
+  const ranges = used.map((p) => slots[p] as ClassRange);
+  const classOf = placeOf.map((p) => (p < 0 ? -1 : used.indexOf(p)));
+  return { ranges, classOf, noData };
+}
+
+/** The classes of a metric of `kind`: centred on 0 for change metrics, quantiles otherwise. */
+export function classifyFor(
+  kind: 'level' | 'change' | 'share',
+  values: readonly (number | null)[],
+  states: readonly number[],
+): Classification {
+  return kind === 'change' ? classifyChange(values, states) : classify(values, states);
+}

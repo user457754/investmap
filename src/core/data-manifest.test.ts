@@ -13,17 +13,37 @@ const MANIFEST = {
   metrics: {
     price_m2: {
       unit: 'EUR/m2',
+      kind: 'level',
       source: '13mu',
       dwellingTypes: ['studio', 'flat2', 'flat3', 'row'],
       series: {
         'price_m2-flat2': {
           years: [2024, 2025],
           files: { '2024': 'data/m/price_m2-flat2-2024.89abcdef.json', '2025': PRICE_FILE },
+          reference: 'data/r/price_m2-flat2.11112222.json',
+          percentiles: {
+            '2024': 'data/p/price_m2-flat2-2024.33334444.json',
+            '2025': 'data/p/price_m2-flat2-2025.55556666.json',
+          },
+        },
+      },
+    },
+    price_change: {
+      unit: '%',
+      kind: 'change',
+      derived: true,
+      source: '13mu',
+      dwellingTypes: ['studio', 'flat2', 'flat3', 'row'],
+      series: {
+        'price_change-flat2': {
+          years: [2025],
+          files: { '2025': 'data/m/price_change-flat2-2025.77778888.json' },
         },
       },
     },
     population: {
       unit: 'persons',
+      kind: 'level',
       source: '12ey',
       series: {
         population: { years: [2024], files: { '2024': 'data/m/population-2024.00ff00ff.json' } },
@@ -54,7 +74,11 @@ describe('data manifest', () => {
   test('ignores a metric this app does not know', () => {
     const m = clone() as unknown as { metrics: Record<string, unknown> };
     m.metrics['rent_m2'] = { unit: 'EUR/m2', source: '15fa', series: {} };
-    assert.deepEqual(Object.keys(parseManifest(m).metrics), ['price_m2', 'population']);
+    assert.deepEqual(Object.keys(parseManifest(m).metrics), [
+      'price_m2',
+      'price_change',
+      'population',
+    ]);
   });
 
   test('Tampered manifest: a value file on another host is rejected', () => {
@@ -99,6 +123,59 @@ describe('data manifest', () => {
       'years out of order',
       (m) => {
         m.metrics.price_m2.series['price_m2-flat2'].years = [2025, 2024];
+        return m;
+      },
+    ],
+    [
+      'a metric of another kind',
+      (m) => {
+        (m.metrics.price_change as { kind: string }).kind = 'share';
+        return m;
+      },
+    ],
+    [
+      'a metric without a kind',
+      (m) => {
+        delete (m.metrics.population as { kind?: string }).kind;
+        return m;
+      },
+    ],
+    [
+      'a published metric marked as derived',
+      (m) => {
+        (m.metrics.population as { derived?: boolean }).derived = true;
+        return m;
+      },
+    ],
+    [
+      'a derived metric not marked as derived',
+      (m) => {
+        delete (m.metrics.price_change as { derived?: boolean }).derived;
+        return m;
+      },
+    ],
+    [
+      'a reference file outside data/r/',
+      (m) => {
+        m.metrics.price_m2.series['price_m2-flat2'].reference =
+          'data/m/price_m2-flat2.11112222.json';
+        return m;
+      },
+    ],
+    [
+      'a percentile file of another series',
+      (m) => {
+        m.metrics.price_m2.series['price_m2-flat2'].percentiles['2025'] =
+          'data/p/price_m2-row-2025.55556666.json';
+        return m;
+      },
+    ],
+    [
+      'percentiles for fewer years than the values',
+      (m) => {
+        delete (m.metrics.price_m2.series['price_m2-flat2'].percentiles as Record<string, string>)[
+          '2024'
+        ];
         return m;
       },
     ],

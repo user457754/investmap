@@ -4,7 +4,8 @@ Project tooling run through npm scripts, not part of the ETL or the app.
 
 - `test.ts` – runs every `*.test.ts` under `etl/`, `scripts/` and `src/` with the Node test runner, and fails when it finds none (`npm test`).
 - `build-data.ts` – run by `npm run build` after `vite build`. Checks the geometry and statistics assets against their lock files, runs the data tests on the statistics, and writes the published map data into `dist/` (below).
-- `value-files.ts` – writes the value files of the map metrics; used by `build-data.ts`.
+- `derive.ts` – calculates the derived figures (below) from the checked statistics bundle and runs their data tests; used by `build-data.ts`.
+- `value-files.ts` – writes the value, reference and percentile files of the map metrics; used by `build-data.ts`.
 - `check-sizes.ts` – checks `dist/` against the size budgets and hosting limits (`npm run check:sizes`).
 - `headers.ts`, `csp.ts` – the security headers of the site and of the local preview server.
 
@@ -23,10 +24,51 @@ served with immutable caching.
   `3` missing. Years without any value get no file. The map metrics and their series are listed in
   `src/core/map-metrics.ts`; price per m² and number of transactions have one series per dwelling
   type (`studio`, `flat2`, `flat3`, `row`). Quarterly series are not published here.
+- `data/r/<series>.<hash>.json` – reference values of one series:
+  `{ "years": [...], "national": [...], "municipalities": { "<code>": [...] } }`, the median of the
+  areas with a value per year, nationally and per municipality code. A municipal median needs at
+  least 3 areas with a value and is `null` otherwise.
+- `data/p/<series>-<year>.<hash>.json` – each area's national percentile in that year, as an array
+  in area index order, `null` for an area without a value.
 - `data-manifest.json` – version 2. Names the area index and the tiles, lists each map metric with
-  its unit, source table, dwelling types and, per series, the years and value files, and gives the
-  default selection (two-room flat prices in their latest year). The app rejects a manifest of
-  another version or with a value file outside `data/m/`.
+  its unit, kind (`level`, `change` or `share`), `derived: true` for derived metrics, source table,
+  dwelling types and, per series, the years, value files, reference file and percentile files, and
+  gives the default selection (two-room flat prices in their latest year). The app rejects a
+  manifest of another version or with a file outside `data/m/`, `data/r/` or `data/p/`. The app
+  loads the reference and percentile files only on demand, never at start-up.
+
+## Derived figures
+
+The build calculates these from the checked statistics bundle; they are not part of the release.
+Definitions are in `derive.ts` and the map metrics in `src/core/map-metrics.ts`.
+
+- **Change %** from the calendar year before: price per m² of each dwelling type
+  (`price_change-<type>`) and population (`population_change`):
+  `(value(y) / value(y − 1) − 1) × 100`. The first year of a series, and a year whose previous year
+  is not in the series, have no change.
+- **Shares in %** of counts of the same area and year:
+  - households: single, with children, adults only, pensioners, owner-occupied and rented
+    (`households_*_share`), of all households;
+  - dwellings in blocks of flats (`dwellings_blocks_share`), of all dwellings;
+  - population aged 0–15, 16–24, 25–64 and 65+ (`age_*_share`), the sum of the published age bands
+    within the group, of the population. The groups follow the published band edges.
+- Change % and shares are rounded once, to one decimal.
+- **State rule:** a derived value has a value only when every input has one. Otherwise it is
+  suppressed (state `2`) if any input is suppressed, else missing (`3`). A zero denominator or a
+  zero previous-year value also gives missing. Nothing is interpolated or carried over.
+- **Reference values and percentiles** are written for every map series, published and derived,
+  over the areas with a value only. Medians of whole-number series are rounded to whole numbers,
+  others to one decimal. The percentile is `(lower + 0.5 × equal) / (n − 1) × 100`, rounded, where
+  `n` is the number of areas with a value and `lower` and `equal` count the other areas; with fewer
+  than two such areas there are no percentiles.
+- **Data tests:** the build fails, naming the series, the year and the postal code or
+  municipality, on a non-finite value, a share outside 0–100, a change outside −100–1,000 %, a
+  percentile outside 0–100 or for an area without a value, a median outside the range of its
+  values, or a municipality code that is not in `data/areas.csv`. Nothing is written then.
+- On the map, change metrics are coloured with a diverging palette: the middle class holds the
+  smallest changes in either direction (about a fifth of the areas, always including 0), and falls
+  and rises beyond it get two classes each in their own hues. The legend of a derived metric says
+  it is calculated from Statistics Finland data.
 
 ## Size budgets
 

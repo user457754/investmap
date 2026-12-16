@@ -1,17 +1,20 @@
 // data-manifest.json: written by the data build, read first by the app. It names the current
-// content-hashed data files: the area index, the tiles and one value file per map metric series
-// and year. The app validates it, since it arrives over the network.
+// content-hashed data files: the area index, the tiles, one value file per map metric series and
+// year, and per series its reference values (medians) and percentile files for the area panel.
+// The app validates it, since it arrives over the network.
 
 import type { AreaIndex } from './area-index.ts';
 import {
   allSeries,
   isDwellingType,
   isMetricId,
+  isMetricKind,
   isUnit,
   mapMetric,
   seriesId,
   type DwellingType,
   type MetricId,
+  type MetricKind,
   type Unit,
 } from './map-metrics.ts';
 
@@ -23,10 +26,17 @@ export interface SeriesFiles {
   years: number[];
   /** Year → path relative to the site root, e.g. `data/m/price_m2-flat2-2025.0123abcd.json`. */
   files: Record<string, string>;
+  /** National and municipal medians per year, e.g. `data/r/price_m2-flat2.0123abcd.json`. */
+  reference?: string;
+  /** Year → each area's national percentile, e.g. `data/p/price_m2-flat2-2025.0123abcd.json`. */
+  percentiles?: Record<string, string>;
 }
 
 export interface ManifestMetric {
   unit: Unit;
+  kind: MetricKind;
+  /** Present for metrics calculated by the data build. */
+  derived?: true;
   /** Statistics Finland table id. */
   source: string;
   /** Present for metrics with a dwelling type. */
@@ -65,6 +75,8 @@ export interface ValueFile {
 const AREAS_PATH = /^data\/areas\.[0-9a-f]{8}\.json$/;
 const TILES_PATH = /^t\/[0-9a-f]{8}\/\{z\}\/\{x\}\/\{y\}\.pbf$/;
 export const VALUE_PATH = /^data\/m\/[a-z0-9_]+(-[a-z0-9]+)?-\d{4}\.[0-9a-f]{8}\.json$/;
+export const REFERENCE_PATH = /^data\/r\/[a-z0-9_]+(-[a-z0-9]+)?\.[0-9a-f]{8}\.json$/;
+export const PERCENTILE_PATH = /^data\/p\/[a-z0-9_]+(-[a-z0-9]+)?-\d{4}\.[0-9a-f]{8}\.json$/;
 const SOURCE = /^[0-9a-z]{2,8}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -88,12 +100,31 @@ function parseSeriesFiles(id: string, json: unknown): SeriesFiles {
     if (typeof path !== 'string' || !VALUE_PATH.test(path)) invalid();
     if (!path.startsWith(`data/m/${id}-${year}.`)) invalid();
   }
-  return { years: years as number[], files: files as Record<string, string> };
+  const out: SeriesFiles = { years: years as number[], files: files as Record<string, string> };
+  const reference = json['reference'];
+  if (reference !== undefined) {
+    if (typeof reference !== 'string' || !REFERENCE_PATH.test(reference)) invalid();
+    if (!reference.startsWith(`data/r/${id}.`)) invalid();
+    out.reference = reference;
+  }
+  const percentiles = json['percentiles'];
+  if (percentiles !== undefined) {
+    if (!isObject(percentiles) || Object.keys(percentiles).length !== years.length) invalid();
+    for (const year of years as number[]) {
+      const path = percentiles[String(year)];
+      if (typeof path !== 'string' || !PERCENTILE_PATH.test(path)) invalid();
+      if (!path.startsWith(`data/p/${id}-${year}.`)) invalid();
+    }
+    out.percentiles = percentiles as Record<string, string>;
+  }
+  return out;
 }
 
 function parseMetric(id: MetricId, json: unknown): ManifestMetric {
   const metric = mapMetric(id);
   if (!isObject(json) || !isUnit(json['unit']) || json['unit'] !== metric.unit) invalid();
+  if (!isMetricKind(json['kind']) || json['kind'] !== metric.kind) invalid();
+  if (json['derived'] !== (metric.derived ? true : undefined)) invalid();
   const source = json['source'];
   if (typeof source !== 'string' || !SOURCE.test(source)) invalid();
   const dwellingTypes: unknown = json['dwellingTypes'];
@@ -112,6 +143,8 @@ function parseMetric(id: MetricId, json: unknown): ManifestMetric {
   }
   return {
     unit: metric.unit,
+    kind: metric.kind,
+    ...(metric.derived ? { derived: true as const } : {}),
     source,
     ...(dwellingTypes ? { dwellingTypes } : {}),
     series,

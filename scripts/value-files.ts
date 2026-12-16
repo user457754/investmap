@@ -1,7 +1,9 @@
-// Writes the map's value files from the checked statistics bundle: one file per map metric series
-// and year with at least one value, `data/m/<series>-<year>.<hash8>.json` holding
-// `{ "v": [...], "s": [...] }` in area index order. Returns the manifest's metric entries and the
-// default selection.
+// Writes the map's value files from the checked statistics bundle (with the derived series added):
+// one file per map metric series and year with at least one value,
+// `data/m/<series>-<year>.<hash8>.json` holding `{ "v": [...], "s": [...] }` in area index order.
+// Given the reference values and percentiles of a series, it also writes
+// `data/r/<series>.<hash8>.json` and `data/p/<series>-<year>.<hash8>.json` for the area panel.
+// Returns the manifest's metric entries and the default selection.
 
 import { createHash } from 'node:crypto';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -9,6 +11,7 @@ import { join } from 'node:path';
 
 import type { Bundle } from '../etl/normalise/bundle.ts';
 import type { SeriesData } from '../etl/normalise/select.ts';
+import type { PanelFigures } from './derive.ts';
 import type {
   DefaultSelection,
   ManifestMetric,
@@ -71,6 +74,14 @@ export function valueFile(series: SeriesData, period: number, areaCount: number)
   return any ? { v, s } : null;
 }
 
+/** Writes `json` under `distDir` as `<prefix>.<hash8>.json` and returns its path. */
+function writeHashed(distDir: string, prefix: string, json: string): string {
+  const hash = createHash('sha256').update(json).digest('hex').slice(0, 8);
+  const path = `${prefix}.${hash}.json`;
+  writeFileSync(join(distDir, path), json);
+  return path;
+}
+
 export interface PublishedValues {
   metrics: Partial<Record<MetricId, ManifestMetric>>;
   default: DefaultSelection;
@@ -79,24 +90,29 @@ export interface PublishedValues {
 }
 
 /**
- * Writes the value files of `metrics` into `distDir/data/m/` (replacing earlier ones) and returns
- * the manifest entries. Fails when a metric's series is missing from the bundle or the bundle's
- * areas are not the area index in the same order.
+ * Writes the value files of `metrics` into `distDir/data/m/` (replacing earlier ones), and the
+ * reference and percentile files of the series in `panel` into `data/r/` and `data/p/`, and
+ * returns the manifest entries. Fails when a metric's series is missing from the bundle, the
+ * bundle's areas are not the area index in the same order, or a series' panel figures cover other
+ * years than its value files.
  */
 export function writeValueFiles(
   bundle: Bundle,
   indexCodes: readonly string[],
   distDir: string,
   metrics: readonly MapMetric[] = MAP_METRICS,
+  panel: ReadonlyMap<string, PanelFigures> = new Map(),
 ): PublishedValues {
   checkAreaOrder(bundle.areas, indexCodes);
   const A = bundle.areas.length;
   const yearly = new Map<string, SeriesData>();
   for (const s of bundle.series) if (isYearlyAreaSeries(s)) yearly.set(s.id, s);
 
-  const dir = join(distDir, 'data', 'm');
-  rmSync(dir, { recursive: true, force: true });
-  mkdirSync(dir, { recursive: true });
+  for (const sub of ['m', 'r', 'p']) {
+    const dir = join(distDir, 'data', sub);
+    rmSync(dir, { recursive: true, force: true });
+    mkdirSync(dir, { recursive: true });
+  }
 
   const files: string[] = [];
   const out: Partial<Record<MetricId, ManifestMetric>> = {};
@@ -112,18 +128,32 @@ export function writeValueFiles(
         }
         const content = valueFile(data, p, A);
         if (!content) return;
-        const json = JSON.stringify(content);
-        const hash = createHash('sha256').update(json).digest('hex').slice(0, 8);
-        const path = `data/m/${id}-${period}.${hash}.json`;
-        writeFileSync(join(distDir, path), json);
+        const path = writeHashed(distDir, `data/m/${id}-${period}`, JSON.stringify(content));
         files.push(path);
         entry.years.push(Number(period));
         entry.files[period] = path;
       });
+      const figures = panel.get(id);
+      if (figures && entry.years.length > 0) {
+        if (figures.reference.years.join() !== entry.years.join()) {
+          throw new Error(`map metric ${metric.id}: ${id} reference years differ from its values`);
+        }
+        entry.reference = writeHashed(distDir, `data/r/${id}`, JSON.stringify(figures.reference));
+        files.push(entry.reference);
+        entry.percentiles = {};
+        for (const year of entry.years) {
+          const ranks = figures.percentiles.get(year) ?? [];
+          const path = writeHashed(distDir, `data/p/${id}-${year}`, JSON.stringify(ranks));
+          files.push(path);
+          entry.percentiles[String(year)] = path;
+        }
+      }
       if (entry.years.length > 0) series[id] = entry;
     }
     out[metric.id] = {
       unit: metric.unit,
+      kind: metric.kind,
+      ...(metric.derived ? { derived: true as const } : {}),
       source: metric.source,
       ...(hasDwellingTypes(metric) ? { dwellingTypes: [...DWELLING_TYPES] } : {}),
       series,

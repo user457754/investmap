@@ -5,7 +5,7 @@ import './app.css';
 
 import type { Area } from '../core/area-index.ts';
 import { createAreaLookup } from '../core/area-index.ts';
-import { classify } from '../core/classify.ts';
+import { classifyFor } from '../core/classify.ts';
 import { valueFilePath, type ValueFile } from '../core/data-manifest.ts';
 import { mapMetric } from '../core/map-metrics.ts';
 import { changeSelection, type Selection } from '../core/selection.ts';
@@ -75,7 +75,8 @@ async function start(): Promise<void> {
   const lookup = createAreaLookup(index);
   const position = new Map(index.codes.map((code, i) => [code, i]));
   const ids = index.codes.map(Number);
-  const colours = () => colouring(classify(values.v, values.s), ids);
+  const classes = () => classifyFor(mapMetric(selection.metric).kind, values.v, values.s);
+  const colours = () => colouring(classes(), ids);
   const timing = { lastApplyMs: 0 };
 
   let shown: Area | null = null;
@@ -119,7 +120,9 @@ async function start(): Promise<void> {
 
   function showLegend(): void {
     const metric = mapMetric(selection.metric);
-    renderLegend(legendModel(selection, metric.unit, metric.source, classify(values.v, values.s)));
+    renderLegend(
+      legendModel(selection, metric.unit, metric.source, classes(), metric.derived === true),
+    );
   }
 
   let applySeq = 0;
