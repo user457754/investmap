@@ -4,7 +4,9 @@
 //   dist/data-manifest.json            tells the app the current file names
 //
 // The geometry comes only from the GitHub Release asset named in data/geometry.lock.json, checked
-// against its SHA-256 and size. The build never contacts Statistics Finland.
+// against its SHA-256 and size. The statistics bundle named in data/stats.lock.json is downloaded
+// and checked the same way, and must pass the data tests; it is not published yet. The build never
+// contacts Statistics Finland.
 
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -19,11 +21,16 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs';
-import { basename, join, relative, sep } from 'node:path';
+import { join, relative, sep } from 'node:path';
 import { promisify } from 'node:util';
 import { gunzipSync } from 'node:zlib';
 
 import { parseAreasCsv } from '../etl/geometry/areas-csv.ts';
+import { ensureLockedAsset } from '../etl/locked-asset.ts';
+import { parseBundle } from '../etl/normalise/bundle.ts';
+import { CATALOGUE, type Catalogue } from '../etl/normalise/catalogue.ts';
+import { checkSeries } from '../etl/normalise/check.ts';
+import { parseLock, type StatsLock } from '../etl/normalise/lock.ts';
 import type { AreaIndex } from '../src/core/area-index.ts';
 import type { DataManifest } from '../src/core/data-manifest.ts';
 import type { AreaRecord } from '../etl/geometry/validate.ts';
@@ -53,35 +60,6 @@ export function readLock(path: string): GeometryLock {
     typeof lock.layer === 'string';
   if (!ok) throw new Error(`${path}: needs url, sha256, bytes, vintage and layer`);
   return lock as GeometryLock;
-}
-
-/** Returns the path of the verified asset, downloading it into `cacheDir` unless a verified copy is there. */
-export async function ensureAsset(
-  lock: GeometryLock,
-  cacheDir: string,
-  doFetch: typeof fetch = fetch,
-): Promise<string> {
-  const path = join(cacheDir, basename(new URL(lock.url).pathname));
-  if (existsSync(path) && sha256(readFileSync(path)) === lock.sha256) return path;
-
-  const res = await doFetch(lock.url, { signal: AbortSignal.timeout(120_000) });
-  if (!res.ok) throw new Error(`HTTP ${res.status} for ${lock.url}`);
-  const bytes = new Uint8Array(await res.arrayBuffer());
-  const actual = sha256(bytes);
-  if (actual !== lock.sha256) {
-    throw new Error(
-      `geometry asset does not match the lock file: expected sha256 ${lock.sha256}, got ${actual}`,
-    );
-  }
-  if (bytes.byteLength !== lock.bytes) {
-    throw new Error(
-      `geometry asset is ${bytes.byteLength} bytes, the lock file says ${lock.bytes}`,
-    );
-  }
-  mkdirSync(cacheDir, { recursive: true });
-  writeFileSync(`${path}.part`, bytes);
-  renameSync(`${path}.part`, path);
-  return path;
 }
 
 /** Fails when the snapshot's postal codes and the area list differ, naming the codes. */
@@ -186,6 +164,54 @@ export interface BuildOptions {
   fetch?: typeof fetch;
   run?: Run;
   now?: () => Date;
+  /** The statistics catalogue the bundle is checked against. */
+  catalogue?: Catalogue;
+}
+
+/**
+ * Downloads the statistics bundle named in data/stats.lock.json, verifies it against the lock
+ * file and the geometry, and runs the data tests on it. Fails listing every problem.
+ */
+export async function checkStatistics(
+  root: string,
+  geometryVintage: number,
+  areas: readonly string[],
+  catalogue: Catalogue,
+  doFetch?: typeof fetch,
+): Promise<StatsLock> {
+  const lockPath = join(root, 'data', 'stats.lock.json');
+  if (!existsSync(lockPath)) {
+    throw new Error(
+      'data/stats.lock.json not found: run npm run etl:normalise and publish the release',
+    );
+  }
+  const lock = parseLock(JSON.parse(readFileSync(lockPath, 'utf8')), 'data/stats.lock.json');
+  const path = await ensureLockedAsset(
+    lock,
+    join(root, '.cache', 'stats'),
+    'statistics bundle',
+    doFetch,
+  );
+  const content = gunzipSync(readFileSync(path));
+  const contentSha = sha256(content);
+  if (contentSha !== lock.contentSha256) {
+    throw new Error(
+      `statistics bundle content does not match the lock file: expected sha256 ${lock.contentSha256}, got ${contentSha}`,
+    );
+  }
+  const bundle = parseBundle(content.toString('utf8'));
+  if (bundle.vintage !== lock.vintage || bundle.vintage !== geometryVintage) {
+    throw new Error(
+      `statistics vintage ${bundle.vintage} (lock ${lock.vintage}) differs from the geometry vintage ${geometryVintage}`,
+    );
+  }
+  const problems = checkSeries(bundle.series, bundle.areas, areas, catalogue);
+  if (problems.length > 0) {
+    throw new Error(
+      `statistics bundle ${lock.tag} fails ${problems.length} data tests:\n- ${problems.join('\n- ')}`,
+    );
+  }
+  return lock;
 }
 
 export async function buildData(options: BuildOptions): Promise<DataManifest> {
@@ -197,7 +223,12 @@ export async function buildData(options: BuildOptions): Promise<DataManifest> {
   const areas = parseAreasCsv(readFileSync(join(root, 'data', 'areas.csv'), 'utf8'));
   await checkTippecanoe(run);
 
-  const assetPath = await ensureAsset(lock, join(root, '.cache', 'geometry'), options.fetch);
+  const assetPath = await ensureLockedAsset(
+    lock,
+    join(root, '.cache', 'geometry'),
+    'geometry asset',
+    options.fetch,
+  );
   const raw = gunzipSync(readFileSync(assetPath));
   const layer = JSON.parse(raw.toString('utf8')) as {
     features: { properties: { posti_alue?: unknown } | null }[];
@@ -205,6 +236,13 @@ export async function buildData(options: BuildOptions): Promise<DataManifest> {
   checkCodesMatch(
     layer.features.map((f) => String(f.properties?.posti_alue)),
     areas,
+  );
+  await checkStatistics(
+    root,
+    lock.vintage,
+    areas.map((a) => a.code),
+    options.catalogue ?? CATALOGUE,
+    options.fetch,
   );
 
   mkdirSync(join(root, '.cache'), { recursive: true });

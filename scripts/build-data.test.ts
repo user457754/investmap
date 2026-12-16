@@ -10,6 +10,9 @@ import { formatAreasCsv } from '../etl/geometry/areas-csv.ts';
 import type { AreaRecord } from '../etl/geometry/validate.ts';
 import type { AreaIndex } from '../src/core/area-index.ts';
 import type { DataManifest } from '../src/core/data-manifest.ts';
+import { encodeBundle, type EncodedBundle } from '../etl/normalise/bundle.ts';
+import type { Catalogue } from '../etl/normalise/catalogue.ts';
+import type { StatsLock } from '../etl/normalise/lock.ts';
 import { buildData, checkTippecanoe, type Run } from './build-data.ts';
 
 const AREAS: AreaRecord[] = [
@@ -50,12 +53,65 @@ function layerGz(codes: string[]): Buffer {
 
 const ASSET_URL = 'https://github.com/o/r/releases/download/geometry-2026/pno_2026.test.geojson.gz';
 
+// A one-series statistics bundle for the two test areas, and the catalogue it is checked against.
+const STATS_URL =
+  'https://github.com/o/r/releases/download/stats-2026-12-13-00000000/stats.00000000.json.gz';
+const STATS_CATALOGUE: Catalogue = {
+  tables: [],
+  series: [
+    {
+      id: 'population',
+      unit: 'persons',
+      table: '12ey',
+      select: {},
+      bounds: [0, 100_000],
+      coverage: [2, 2],
+    },
+  ],
+  acknowledged: [],
+};
+
+function statsBundle(values = [18_000, 13_000], states = [0, 0], vintage = 2026): EncodedBundle {
+  return encodeBundle({
+    vintage,
+    areas: ['00100', '40100'],
+    series: [
+      {
+        id: 'population',
+        unit: 'persons',
+        table: '12ey',
+        periods: ['2024'],
+        values: Float64Array.from(values),
+        states: Uint8Array.from(states),
+      },
+    ],
+  });
+}
+const STATS = statsBundle();
+
+function statsLock(stats: EncodedBundle, vintage = 2026): StatsLock {
+  return {
+    tag: 'stats-2026-12-13-00000000',
+    url: STATS_URL,
+    sha256: stats.sha256,
+    bytes: stats.gz.length,
+    contentSha256: stats.contentSha256,
+    vintage,
+    sources: [],
+    series: [],
+  };
+}
+
 const base = mkdtempSync(join(tmpdir(), 'investmap-build-data-'));
 after(() => rmSync(base, { recursive: true, force: true }));
 let n = 0;
 
 /** A project root with data/ for the given asset and area list, and an empty dist/. */
-function project(asset: Buffer, areas: AreaRecord[] = AREAS) {
+function project(
+  asset: Buffer,
+  areas: AreaRecord[] = AREAS,
+  stats: StatsLock | null = statsLock(STATS),
+) {
   const root = join(base, `p${n++}`);
   mkdirSync(join(root, 'data'), { recursive: true });
   mkdirSync(join(root, 'dist'), { recursive: true });
@@ -70,13 +126,16 @@ function project(asset: Buffer, areas: AreaRecord[] = AREAS) {
   };
   writeFileSync(join(root, 'data', 'geometry.lock.json'), JSON.stringify(lock));
   writeFileSync(join(root, 'data', 'areas.csv'), formatAreasCsv(areas));
+  if (stats) writeFileSync(join(root, 'data', 'stats.lock.json'), JSON.stringify(stats));
   return { root, distDir: join(root, 'dist') };
 }
 
-function serving(bytes: Buffer, calls: string[] = []): typeof fetch {
+/** Serves `bytes` as the geometry asset and `stats` as the statistics bundle. */
+function serving(bytes: Buffer, calls: string[] = [], stats: Uint8Array = STATS.gz): typeof fetch {
   return (input) => {
-    calls.push(input instanceof Request ? input.url : input.toString());
-    return Promise.resolve(new Response(new Uint8Array(bytes)));
+    const url = input instanceof Request ? input.url : input.toString();
+    calls.push(url);
+    return Promise.resolve(new Response(new Uint8Array(url === STATS_URL ? stats : bytes)));
   };
 }
 
@@ -107,6 +166,7 @@ describe('build-data', () => {
     const asset = layerGz(['00100', '40100']);
     const { root, distDir } = project(asset);
     const manifest = await buildData({
+      catalogue: STATS_CATALOGUE,
       root,
       distDir,
       fetch: serving(asset),
@@ -127,7 +187,13 @@ describe('build-data', () => {
   test('looking up an area: 40100 is Jyväskylä Keskus in Jyväskylä', async () => {
     const asset = layerGz(['00100', '40100']);
     const { root, distDir } = project(asset);
-    const manifest = await buildData({ root, distDir, fetch: serving(asset), run: fakeTools() });
+    const manifest = await buildData({
+      catalogue: STATS_CATALOGUE,
+      root,
+      distDir,
+      fetch: serving(asset),
+      run: fakeTools(),
+    });
     const index = readJson<AreaIndex>(join(distDir, manifest.areas));
     const i = index.codes.indexOf('40100');
     assert.equal(index.names[i], 'Jyväskylä Keskus');
@@ -143,14 +209,25 @@ describe('build-data', () => {
       r.code === '40100' ? { ...r, nameFi: 'Jyväskylä keskusta' } : r,
     );
     const b = project(asset, renamed);
-    const ma = await buildData({ ...a, fetch: serving(asset), run: fakeTools() });
-    const mb = await buildData({ ...b, fetch: serving(asset), run: fakeTools() });
+    const ma = await buildData({
+      catalogue: STATS_CATALOGUE,
+      ...a,
+      fetch: serving(asset),
+      run: fakeTools(),
+    });
+    const mb = await buildData({
+      catalogue: STATS_CATALOGUE,
+      ...b,
+      fetch: serving(asset),
+      run: fakeTools(),
+    });
     assert.notEqual(ma.areas, mb.areas);
     assert.ok(existsSync(join(b.distDir, mb.areas)));
     assert.equal(ma.tiles, mb.tiles, 'unchanged tiles keep their hash');
 
     const c = project(asset);
     const mc = await buildData({
+      catalogue: STATS_CATALOGUE,
       ...c,
       fetch: serving(asset),
       run: fakeTools('tippecanoe v2.53.0', 'other tile'),
@@ -165,7 +242,13 @@ describe('build-data', () => {
     const expected = createHash('sha256').update(asset).digest('hex');
     const actual = createHash('sha256').update(replaced).digest('hex');
     await assert.rejects(
-      buildData({ root, distDir, fetch: serving(replaced), run: fakeTools() }),
+      buildData({
+        catalogue: STATS_CATALOGUE,
+        root,
+        distDir,
+        fetch: serving(replaced),
+        run: fakeTools(),
+      }),
       (e: Error) => {
         assert.match(e.message, new RegExp(`expected sha256 ${expected}, got ${actual}`));
         return true;
@@ -178,14 +261,20 @@ describe('build-data', () => {
     const asset = layerGz(['00100', '40100', '40200']);
     const { root, distDir } = project(asset);
     await assert.rejects(
-      buildData({ root, distDir, fetch: serving(asset), run: fakeTools() }),
+      buildData({
+        catalogue: STATS_CATALOGUE,
+        root,
+        distDir,
+        fetch: serving(asset),
+        run: fakeTools(),
+      }),
       /in the snapshot but not in data\/areas\.csv: 40200/,
     );
 
     const asset2 = layerGz(['00100']);
     const p2 = project(asset2);
     await assert.rejects(
-      buildData({ ...p2, fetch: serving(asset2), run: fakeTools() }),
+      buildData({ catalogue: STATS_CATALOGUE, ...p2, fetch: serving(asset2), run: fakeTools() }),
       /in data\/areas\.csv but not in the snapshot: 40100/,
     );
   });
@@ -194,9 +283,87 @@ describe('build-data', () => {
     const asset = layerGz(['00100', '40100']);
     const { root, distDir } = project(asset);
     const calls: string[] = [];
-    await buildData({ root, distDir, fetch: serving(asset, calls), run: fakeTools() });
-    await buildData({ root, distDir, fetch: serving(asset, calls), run: fakeTools() });
-    assert.deepEqual(calls, [ASSET_URL]);
+    await buildData({
+      catalogue: STATS_CATALOGUE,
+      root,
+      distDir,
+      fetch: serving(asset, calls),
+      run: fakeTools(),
+    });
+    await buildData({
+      catalogue: STATS_CATALOGUE,
+      root,
+      distDir,
+      fetch: serving(asset, calls),
+      run: fakeTools(),
+    });
+    assert.deepEqual(calls, [ASSET_URL, STATS_URL]);
+  });
+
+  test('Tampered asset: a statistics bundle that differs from the lock fails with both checksums', async () => {
+    const asset = layerGz(['00100', '40100']);
+    const { root, distDir } = project(asset);
+    const other = statsBundle([18_001, 13_000]);
+    await assert.rejects(
+      buildData({
+        catalogue: STATS_CATALOGUE,
+        root,
+        distDir,
+        fetch: serving(asset, [], other.gz),
+        run: fakeTools(),
+      }),
+      new RegExp(
+        `statistics bundle does not match the lock file: expected sha256 ${STATS.sha256}, got ${other.sha256}`,
+      ),
+    );
+    assert.ok(!existsSync(join(distDir, 'data-manifest.json')));
+  });
+
+  test('Asset that fails the data tests: the build names the series', async () => {
+    const asset = layerGz(['00100', '40100']);
+    const thin = statsBundle([18_000, NaN], [0, 3]);
+    const { root, distDir } = project(asset, AREAS, statsLock(thin));
+    await assert.rejects(
+      buildData({
+        catalogue: STATS_CATALOGUE,
+        root,
+        distDir,
+        fetch: serving(asset, [], thin.gz),
+        run: fakeTools(),
+      }),
+      /statistics bundle stats-2026-12-13-00000000 fails 1 data tests:\n- population: 1 areas with a value in 2024, expected 2–2/,
+    );
+  });
+
+  test('statistics of another vintage than the geometry stop the build', async () => {
+    const asset = layerGz(['00100', '40100']);
+    const old = statsBundle(undefined, undefined, 2025);
+    const { root, distDir } = project(asset, AREAS, statsLock(old, 2025));
+    await assert.rejects(
+      buildData({
+        catalogue: STATS_CATALOGUE,
+        root,
+        distDir,
+        fetch: serving(asset, [], old.gz),
+        run: fakeTools(),
+      }),
+      /statistics vintage 2025 \(lock 2025\) differs from the geometry vintage 2026/,
+    );
+  });
+
+  test('without a statistics lock file the build stops and says what to do', async () => {
+    const asset = layerGz(['00100', '40100']);
+    const { root, distDir } = project(asset, AREAS, null);
+    await assert.rejects(
+      buildData({
+        catalogue: STATS_CATALOGUE,
+        root,
+        distDir,
+        fetch: serving(asset),
+        run: fakeTools(),
+      }),
+      /data\/stats\.lock\.json not found: run npm run etl:normalise and publish the release/,
+    );
   });
 
   test('a different tippecanoe version stops the build', async () => {

@@ -1,0 +1,47 @@
+CHARSET="ANSI";
+CODEPAGE="utf-8";
+LANGUAGE="fi";
+TABLEID="13mu";
+DESCRIPTION="13mu -- Test sample of yearly prices by postal code";
+STUB="Vuosi","Postinumero","Talotyyppi";
+HEADING="Tiedot";
+VARIABLECODE("Vuosi")="timeperiod_y";
+VARIABLECODE("Postinumero")="postinumeroalue_4_20220101";
+VARIABLECODE("Talotyyppi")="talotyyppi_6_20131021";
+VARIABLECODE("Tiedot")="contentscode";
+VALUES("Vuosi")="2023","2024","2025";
+VALUES("Postinumero")="00100  Helsinki keskusta","00120  Punavuori","00130  Kaartinkaupunki",
+"99999  Not a current area";
+VALUES("Talotyyppi")="Kerrostalo yksiöt","Kerrostalo kaksiot";
+VALUES("Tiedot")="Neliöhinta (EUR/m2)","Kauppojen lukumäärä";
+TIMEVAL("Vuosi")=TLIST(A1),"2023","2024","2025";
+CODES("Vuosi")="2023","2024","2025";
+CODES("Postinumero")="00100","00120","00130","99999";
+CODES("Talotyyppi")="1","2";
+CODES("Tiedot")="keskihinta_aritm_nw","lkm_julk20";
+DATA=
+5000 10
+6000 20
+"..." 2
+5500 15
+"." "."
+4000 5
+"." 1
+"." "."
+5100 11
+6100 21
+"..." 3
+5600 16
+"." "."
+4100 6
+"." 2
+"." "."
+5200 12
+6200 22
+"..." 1
+5700 17
+"." "."
+4200 7
+"." 3
+"." "."
+;

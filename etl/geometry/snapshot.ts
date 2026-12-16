@@ -6,7 +6,6 @@
 //
 // Usage: npm run etl:geometry -- --year 2026 [--repo owner/name]
 
-import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
@@ -14,6 +13,7 @@ import { parseArgs } from 'node:util';
 import { gzipSync } from 'node:zlib';
 
 import { USER_AGENT } from '../http.ts';
+import { originRepo } from '../repo.ts';
 import { formatAreasCsv } from './areas-csv.ts';
 import { validateLayer, type AreaRecord, type LayerFeature } from './validate.ts';
 const WFS = 'https://geo.stat.fi/geoserver/postialue/wfs';
@@ -174,14 +174,6 @@ async function get(doFetch: typeof fetch, url: string): Promise<Uint8Array> {
 
 function text(bytes: Uint8Array): string {
   return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-}
-
-/** `owner/name` of the GitHub `origin` remote. */
-function originRepo(): string {
-  const url = execFileSync('git', ['remote', 'get-url', 'origin'], { encoding: 'utf8' }).trim();
-  const m = /github\.com[:/]([\w.-]+\/[\w.-]+?)(?:\.git)?$/.exec(url);
-  if (!m?.[1]) throw new Error(`origin is not a GitHub repository: ${url}`);
-  return m[1];
 }
 
 async function main(): Promise<void> {

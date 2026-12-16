@@ -1,0 +1,77 @@
+// Compares a new bundle with the current release's bundle, for review in the data PR.
+
+import type { Bundle } from './bundle.ts';
+
+export interface SeriesChange {
+  id: string;
+  /** Areas whose value or state differs in any period both bundles have, plus new areas. */
+  changedAreas: number;
+  addedPeriods: string[];
+  removedPeriods: string[];
+}
+
+export interface ChangeReport {
+  /** True when there was no current release to compare with. */
+  first: boolean;
+  addedSeries: string[];
+  removedSeries: string[];
+  /** One entry per series present in both bundles, in the new bundle's order. */
+  series: SeriesChange[];
+}
+
+export function compareBundles(previous: Bundle | undefined, next: Bundle): ChangeReport {
+  if (!previous) {
+    return {
+      first: true,
+      addedSeries: next.series.map((s) => s.id),
+      removedSeries: [],
+      series: [],
+    };
+  }
+  const oldById = new Map(previous.series.map((s) => [s.id, s]));
+  const newIds = new Set(next.series.map((s) => s.id));
+  const oldArea = new Map(previous.areas.map((a, i) => [a, i]));
+  const A = next.areas.length;
+  const OA = previous.areas.length;
+
+  const report: ChangeReport = {
+    first: false,
+    addedSeries: next.series.filter((s) => !oldById.has(s.id)).map((s) => s.id),
+    removedSeries: previous.series.filter((s) => !newIds.has(s.id)).map((s) => s.id),
+    series: [],
+  };
+
+  for (const s of next.series) {
+    const old = oldById.get(s.id);
+    if (!old) continue;
+    const oldPeriod = new Map(old.periods.map((p, i) => [p, i]));
+    const common = s.periods.flatMap((p, i) => {
+      const j = oldPeriod.get(p);
+      return j === undefined ? [] : [[i, j] as const];
+    });
+    let changedAreas = 0;
+    for (let a = 0; a < A; a++) {
+      const oa = oldArea.get(next.areas[a] ?? '');
+      if (oa === undefined) {
+        changedAreas++;
+        continue;
+      }
+      const differs = common.some(([p, op]) => {
+        const k = p * A + a;
+        const ok = op * OA + oa;
+        if (s.states[k] !== old.states[ok]) return true;
+        const v = s.values[k] ?? NaN;
+        const ov = old.values[ok] ?? NaN;
+        return !(v === ov || (Number.isNaN(v) && Number.isNaN(ov)));
+      });
+      if (differs) changedAreas++;
+    }
+    report.series.push({
+      id: s.id,
+      changedAreas,
+      addedPeriods: s.periods.filter((p) => !oldPeriod.has(p)),
+      removedPeriods: old.periods.filter((p) => !s.periods.includes(p)),
+    });
+  }
+  return report;
+}
