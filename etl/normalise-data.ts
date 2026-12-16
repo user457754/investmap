@@ -1,0 +1,315 @@
+// Normalisation command: turns the tables cached by `npm run etl:fetch` into a statistics release.
+//
+//   .cache/stats/<tag>/stats.<sha8>.json.gz   every catalogued series (see normalise/bundle.ts)
+//   .cache/stats/<tag>/<file>.px              the source tables, byte-identical to the download
+//   data/stats.lock.json                      names the release and summarises it; written last
+//
+// Nothing is written when a check fails or when the data equals the current release. The command
+// never contacts Statistics Finland; it downloads only the current release's bundle from GitHub,
+// to report what changed.
+//
+// Usage: npm run etl:normalise [-- --repo owner/name]
+
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import { parseArgs } from 'node:util';
+import { gunzipSync } from 'node:zlib';
+
+import { parseAreasCsv } from './geometry/areas-csv.ts';
+import { ensureLockedAsset } from './locked-asset.ts';
+import { encodeBundle, parseBundle, sha256, type Bundle } from './normalise/bundle.ts';
+import { CATALOGUE, type Catalogue } from './normalise/catalogue.ts';
+import { checkSeries } from './normalise/check.ts';
+import { joinSelection, type JoinReport } from './normalise/join.ts';
+import {
+  formatLock,
+  mergeSources,
+  parseLock,
+  sourceFile,
+  summarise,
+  type StatsLock,
+} from './normalise/lock.ts';
+import {
+  bundleFileName,
+  releaseAssetUrl,
+  releaseCommand,
+  releaseTag,
+} from './normalise/release.ts';
+import { compareBundles, type ChangeReport } from './normalise/report.ts';
+import { selectSeries, type SeriesData } from './normalise/select.ts';
+import { parsePx } from './px/parse-px.ts';
+import { originRepo } from './repo.ts';
+import type { SourceEntry } from './statfin/download.ts';
+
+export interface NormaliseOptions {
+  root: string;
+  /** `owner/name` of the GitHub repository that holds the releases. */
+  repo: string;
+  now: () => Date;
+  /** Used only to download the current release's bundle from GitHub. */
+  fetch: typeof fetch;
+  catalogue?: Catalogue;
+}
+
+export type NormaliseResult =
+  | { status: 'unchanged'; lines: string[] }
+  | {
+      status: 'released';
+      lock: StatsLock;
+      releaseDir: string;
+      command: string;
+      lines: string[];
+    };
+
+const LOCK = join('data', 'stats.lock.json');
+
+export async function normalise(options: NormaliseOptions): Promise<NormaliseResult> {
+  const { root } = options;
+  const catalogue = options.catalogue ?? CATALOGUE;
+  const statfinDir = join(root, '.cache', 'statfin');
+  const statsDir = join(root, '.cache', 'stats');
+
+  const areas = parseAreasCsv(readFileSync(join(root, 'data', 'areas.csv'), 'utf8')).map(
+    (a) => a.code as string,
+  );
+  const vintage = geometryVintage(join(root, 'data', 'geometry.lock.json'));
+  const sources = readSources(join(statfinDir, 'sources.json'));
+
+  // Every fetched table goes into the release, also those no series uses yet, so a release can be
+  // rerun on its own. Each cached file must match its source entry.
+  const used: { entry: SourceEntry; bytes: Uint8Array; shown: string }[] = sources.map((entry) => {
+    const path = join(
+      statfinDir,
+      ...new URL(entry.url).pathname.replace(/^\/database\//, '').split('/'),
+    );
+    const shown = relative(root, path);
+    if (!existsSync(path)) {
+      throw new Error(`${entry.table}: cached file ${shown} is missing; run npm run etl:fetch`);
+    }
+    const bytes = readFileSync(path);
+    if (sha256(bytes) !== entry.sha256) {
+      throw new Error(
+        `${entry.table}: cached file ${shown} does not match the SHA-256 of its source entry; run npm run etl:fetch`,
+      );
+    }
+    return { entry, bytes, shown };
+  });
+
+  const selected: SeriesData[] = [];
+  const reports: JoinReport[] = [];
+  const problems: string[] = [];
+  for (const table of catalogue.tables) {
+    const specs = catalogue.series.filter((s) => s.table === table.id);
+    if (specs.length === 0) continue;
+    const source = used.find((u) => u.entry.table === table.id);
+    if (!source) {
+      throw new Error(
+        `${table.id}: no source entry in .cache/statfin/sources.json; run npm run etl:fetch`,
+      );
+    }
+    const { bytes, shown } = source;
+    let px;
+    try {
+      px = parsePx(bytes);
+    } catch (error) {
+      throw new Error(`${table.id}: ${shown}: ${(error as Error).message}`, { cause: error });
+    }
+    const selection = selectSeries(px, table, specs, areas);
+    const joined = joinSelection(selection, table, catalogue, areas, vintage);
+    selected.push(...selection.series);
+    problems.push(...joined.problems);
+    reports.push(joined.report);
+  }
+
+  const series = catalogue.series.flatMap((spec) => selected.filter((s) => s.id === spec.id));
+  problems.push(...checkSeries(series, areas, areas, catalogue));
+  if (problems.length > 0) {
+    throw new Error(
+      `normalisation failed; nothing was written. ${problems.length} problems:\n- ${problems.join('\n- ')}`,
+    );
+  }
+
+  const bundle: Bundle = { vintage, areas, series };
+  const encoded = encodeBundle(bundle);
+  const lockPath = join(root, LOCK);
+  const previous = existsSync(lockPath)
+    ? parseLock(JSON.parse(readFileSync(lockPath, 'utf8')), LOCK)
+    : undefined;
+
+  if (
+    previous &&
+    previous.contentSha256 === encoded.contentSha256 &&
+    previous.sources.length === used.length &&
+    used.every(({ entry }) =>
+      previous.sources.some((s) => s.table === entry.table && s.sha256 === entry.sha256),
+    )
+  ) {
+    return {
+      status: 'unchanged',
+      lines: [
+        ...seriesLines(series, areas.length, catalogue, undefined),
+        ...joinLines(reports),
+        '',
+        `No change since ${previous.tag}: nothing was written.`,
+      ],
+    };
+  }
+
+  let previousBundle: Bundle | undefined;
+  if (previous) {
+    const path = await ensureLockedAsset(previous, statsDir, 'statistics bundle', options.fetch);
+    const content = gunzipSync(readFileSync(path));
+    if (sha256(content) !== previous.contentSha256) {
+      throw new Error(`statistics bundle of ${previous.tag}: content does not match the lock file`);
+    }
+    previousBundle = parseBundle(content.toString('utf8'));
+  }
+  const changes = compareBundles(previousBundle, bundle);
+
+  const tag = releaseTag(options.now(), encoded.contentSha256);
+  const bundleName = bundleFileName(encoded.contentSha256);
+  const releaseUrl = (file: string): string => releaseAssetUrl(options.repo, tag, file);
+  const lock: StatsLock = {
+    tag,
+    url: releaseUrl(bundleName),
+    sha256: encoded.sha256,
+    bytes: encoded.gz.length,
+    contentSha256: encoded.contentSha256,
+    vintage,
+    sources: mergeSources(
+      used.map((u) => u.entry),
+      previous,
+      releaseUrl,
+    ),
+    series: series.map((s, i) => summarise(s, areas.length, encoded.seriesSha256[i] ?? '')),
+  };
+
+  const releaseDir = join(statsDir, tag);
+  rmSync(releaseDir, { recursive: true, force: true });
+  mkdirSync(releaseDir, { recursive: true });
+  const paths = [join(releaseDir, bundleName)];
+  writeFileSync(paths[0]!, encoded.gz);
+  for (const { entry, bytes } of used) {
+    const path = join(releaseDir, sourceFile(entry.url));
+    writeFileSync(path, bytes);
+    paths.push(path);
+  }
+  mkdirSync(join(root, 'data'), { recursive: true });
+  writeFileSync(`${lockPath}.part`, formatLock(lock));
+  renameSync(`${lockPath}.part`, lockPath);
+
+  const command = releaseCommand({
+    repo: options.repo,
+    tag,
+    paths: paths.map((p) => relative(root, p)),
+    tables: used.map((u) => u.entry.table),
+    bundleSha256: encoded.sha256,
+  });
+  return {
+    status: 'released',
+    lock,
+    releaseDir,
+    command,
+    lines: [
+      ...seriesLines(series, areas.length, catalogue, changes),
+      ...joinLines(reports),
+      '',
+      ...changeLines(changes, previous),
+      '',
+      `Release ${tag}: ${paths.length} files in ${relative(root, releaseDir)}, ` +
+        `bundle ${(encoded.gz.length / 1e6).toFixed(2)} MB (SHA-256 ${encoded.sha256}).`,
+      `Wrote ${LOCK}. Publish the release, verify it, then commit the lock file:`,
+      '',
+      `  ${command}`,
+      `  curl -sL ${lock.url} | sha256sum   # expect ${encoded.sha256}`,
+    ],
+  };
+}
+
+function seriesLines(
+  series: readonly SeriesData[],
+  areaCount: number,
+  catalogue: Catalogue,
+  changes: ChangeReport | undefined,
+): string[] {
+  const lines = ['Series: latest period, areas with a value (expected range), changes'];
+  for (const s of series) {
+    const summary = summarise(s, areaCount, '');
+    const [low, high] = catalogue.series.find((c) => c.id === s.id)?.coverage ?? [0, 0];
+    const change = changes?.series.find((c) => c.id === s.id);
+    const changed = change
+      ? `  ${change.changedAreas} areas changed` +
+        (change.addedPeriods.length ? `, +${change.addedPeriods.join(' +')}` : '') +
+        (change.removedPeriods.length ? `, -${change.removedPeriods.join(' -')}` : '')
+      : '';
+    lines.push(
+      `  ${s.id.padEnd(24)} ${summary.periods.join('–')}  ${summary.periods[1]}: ` +
+        `${String(summary.latestOk).padStart(4)} (${low}–${high})${changed}`,
+    );
+  }
+  return lines;
+}
+
+function joinLines(reports: readonly JoinReport[]): string[] {
+  const lines: string[] = [];
+  const excluded = reports.flatMap((r) => r.excluded.map((e) => `${e.table} ${e.code}`));
+  if (excluded.length) lines.push(`Excluded rows: ${excluded.join(', ')}`);
+  for (const u of reports.flatMap((r) => r.unmapped)) {
+    lines.push(
+      `Not a current area: ${u.table} ${u.code}, latest data ${u.latestOk ?? 'none'}` +
+        (u.acknowledged ? ` – acknowledged: ${u.acknowledged}` : ''),
+    );
+  }
+  for (const a of reports.flatMap((r) => r.removable)) {
+    lines.push(
+      `Acknowledged code no longer needed, remove it from the catalogue: ${a.table} ${a.code}`,
+    );
+  }
+  return lines;
+}
+
+function changeLines(changes: ChangeReport, previous: StatsLock | undefined): string[] {
+  if (changes.first) return [`First release: ${changes.addedSeries.length} series added.`];
+  const lines = [`Compared with ${previous?.tag}:`];
+  if (changes.addedSeries.length) lines.push(`  added series: ${changes.addedSeries.join(', ')}`);
+  if (changes.removedSeries.length)
+    lines.push(`  removed series: ${changes.removedSeries.join(', ')}`);
+  const changed = changes.series.filter(
+    (c) => c.changedAreas > 0 || c.addedPeriods.length > 0 || c.removedPeriods.length > 0,
+  );
+  lines.push(`  ${changed.length} of ${changes.series.length} series changed`);
+  return lines;
+}
+
+function geometryVintage(path: string): number {
+  const vintage = (JSON.parse(readFileSync(path, 'utf8')) as { vintage?: unknown }).vintage;
+  if (!Number.isInteger(vintage)) throw new Error(`${path}: no integer vintage`);
+  return vintage as number;
+}
+
+function readSources(path: string): SourceEntry[] {
+  if (!existsSync(path)) {
+    throw new Error('.cache/statfin/sources.json not found: run npm run etl:fetch first');
+  }
+  const json: unknown = JSON.parse(readFileSync(path, 'utf8'));
+  if (!Array.isArray(json)) throw new Error(`${path}: not a list of source entries`);
+  return json as SourceEntry[];
+}
+
+async function main(): Promise<void> {
+  const { values } = parseArgs({ options: { repo: { type: 'string' } } });
+  const result = await normalise({
+    root: join(import.meta.dirname, '..'),
+    repo: values.repo ?? originRepo(),
+    now: () => new Date(),
+    fetch: globalThis.fetch,
+  });
+  console.log(result.lines.join('\n'));
+}
+
+if (import.meta.main) {
+  main().catch((error: unknown) => {
+    console.error(error instanceof Error ? error.message : error);
+    process.exitCode = 1;
+  });
+}

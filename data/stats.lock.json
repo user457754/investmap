@@ -1,0 +1,455 @@
+{
+  "tag": "stats-2026-12-13-c109fb6f",
+  "url": "https://github.com/user457754/investmap/releases/download/stats-2026-12-13-c109fb6f/stats.c109fb6f.json.gz",
+  "sha256": "a6d939d707da0443036be576290b0760cee47cff8bbb0a1f42776459d01a72af",
+  "bytes": 2248333,
+  "contentSha256": "c109fb6f0aac3ab7b5c3cd115c72b388af688bbd203a19810ba4b355e1599b24",
+  "vintage": 2026,
+  "sources": [
+    {
+      "table": "13mu",
+      "url": "https://pxdata.stat.fi/database/StatFin/ashi/13mu.px",
+      "updated": "2026-07-01T17:44:10",
+      "bytes": 1391475,
+      "sha256": "c69760b241d9eef3c146c0e5819269331a60a7701d1f2d5187c0cad08c0db9a9",
+      "fetchedAt": "2026-12-13T20:29:48.796Z",
+      "file": "13mu.px",
+      "releaseUrl": "https://github.com/user457754/investmap/releases/download/stats-2026-12-13-c109fb6f/13mu.px"
+    },
+    {
+      "table": "15is",
+      "url": "https://pxdata.stat.fi/database/StatFin/ashi/15is.px",
+      "updated": "2026-10-26T14:38:10",
+      "bytes": 354043,
+      "sha256": "6c804b5225bcb36c0217633b330f6b8d353ff6dbe7467a524027621498e8ee1f",
+      "fetchedAt": "2026-12-13T20:29:49.137Z",
+      "file": "15is.px",
+      "releaseUrl": "https://github.com/user457754/investmap/releases/download/stats-2026-12-13-c109fb6f/15is.px"
+    },
+    {
+      "table": "15fa",
+      "url": "https://pxdata.stat.fi/database/StatFin/asvu/15fa.px",
+      "updated": "2026-10-13T14:18:23",
+      "bytes": 277335,
+      "sha256": "c9fc57584bfa46598650e10f7a78356361656773c37eecdec68cecb037cacae8",
+      "fetchedAt": "2026-12-13T20:29:49.271Z",
+      "file": "15fa.px",
+      "releaseUrl": "https://github.com/user457754/investmap/releases/download/stats-2026-12-13-c109fb6f/15fa.px"
+    },
+    {
+      "table": "12ey",
+      "url": "https://pxdata.stat.fi/database/Postinumeroalueittainen_avoin_tieto/2026/12ey_ja2026.px",
+      "updated": "2026-11-03T14:49:44",
+      "bytes": 3959187,
+      "sha256": "f538e04d19d4fb78f26b04648149b5b83977cca7406ad2366c16c9a40fce07c2",
+      "fetchedAt": "2026-12-13T20:29:49.624Z",
+      "file": "12ey_ja2026.px",
+      "releaseUrl": "https://github.com/user457754/investmap/releases/download/stats-2026-12-13-c109fb6f/12ey_ja2026.px",
+      "publicationYear": 2026
+    },
+    {
+      "table": "12f1",
+      "url": "https://pxdata.stat.fi/database/Postinumeroalueittainen_avoin_tieto/2026/12f1_ja2026.px",
+      "updated": "2026-11-03T14:50:22",
+      "bytes": 2049594,
+      "sha256": "6d399b0e4ea5ea6da010b03677ba337d430e9c7434ae78373b0eba94f7012a29",
+      "fetchedAt": "2026-12-13T20:29:50.334Z",
+      "file": "12f1_ja2026.px",
+      "releaseUrl": "https://github.com/user457754/investmap/releases/download/stats-2026-12-13-c109fb6f/12f1_ja2026.px",
+      "publicationYear": 2026
+    },
+    {
+      "table": "12f2",
+      "url": "https://pxdata.stat.fi/database/Postinumeroalueittainen_avoin_tieto/2026/12f2_ja2026.px",
+      "updated": "2026-11-03T14:50:36",
+      "bytes": 3117478,
+      "sha256": "fa9a305823e524e7450d162f89592a5b372a7a6dad777985d0b73c0775c1e684",
+      "fetchedAt": "2026-12-13T20:29:50.801Z",
+      "file": "12f2_ja2026.px",
+      "releaseUrl": "https://github.com/user457754/investmap/releases/download/stats-2026-12-13-c109fb6f/12f2_ja2026.px",
+      "publicationYear": 2026
+    },
+    {
+      "table": "12f4",
+      "url": "https://pxdata.stat.fi/database/Postinumeroalueittainen_avoin_tieto/2026/12f4_ja2026.px",
+      "updated": "2026-11-03T14:52:45",
+      "bytes": 1919989,
+      "sha256": "23dff46e4569e1e606fe23c7d0f0dbb460ad6ddd8c4c81fd65e12d8d2de56bcb",
+      "fetchedAt": "2026-12-13T20:29:51.303Z",
+      "file": "12f4_ja2026.px",
+      "releaseUrl": "https://github.com/user457754/investmap/releases/download/stats-2026-12-13-c109fb6f/12f4_ja2026.px",
+      "publicationYear": 2026
+    }
+  ],
+  "series": [
+    {
+      "id": "price_m2-studio",
+      "periods": [
+        "2009",
+        "2025"
+      ],
+      "latestOk": 332,
+      "sha256": "42104a99193d163b0139d342d9fd4ed270e9cf08a4299c3c33dc6d59e88f6637"
+    },
+    {
+      "id": "price_m2-flat2",
+      "periods": [
+        "2009",
+        "2025"
+      ],
+      "latestOk": 455,
+      "sha256": "ac6b8033bf97f29fa1b594d20e9fc83741adeaf0ec6b467533c63136007fd03a"
+    },
+    {
+      "id": "price_m2-flat3",
+      "periods": [
+        "2009",
+        "2025"
+      ],
+      "latestOk": 402,
+      "sha256": "8e37966fdcf2830371b51e25781e3a1c50e29a622b3aa2b739f84d592767fac9"
+    },
+    {
+      "id": "price_m2-row",
+      "periods": [
+        "2009",
+        "2025"
+      ],
+      "latestOk": 670,
+      "sha256": "1f0fb8390b8031f2e2037c974d0a5e93ebf5b5c5a65faa6eaa059bd2b30d75df"
+    },
+    {
+      "id": "transactions-studio",
+      "periods": [
+        "2009",
+        "2025"
+      ],
+      "latestOk": 718,
+      "sha256": "0ac5e5bc5c5ed8e428fe13058583ecf6a8a1afcce17a487021e72c391ecb26f8"
+    },
+    {
+      "id": "transactions-flat2",
+      "periods": [
+        "2009",
+        "2025"
+      ],
+      "latestOk": 830,
+      "sha256": "912dcfd960be24c3e0fda385d1ee47c4b67968fce5fdd74ea8148ae37eb2a437"
+    },
+    {
+      "id": "transactions-flat3",
+      "periods": [
+        "2009",
+        "2025"
+      ],
+      "latestOk": 766,
+      "sha256": "147927515c31085289c0c6f37a627e33f29875402ae6bd55e9c525e14c07b73a"
+    },
+    {
+      "id": "transactions-row",
+      "periods": [
+        "2009",
+        "2025"
+      ],
+      "latestOk": 1233,
+      "sha256": "da18b2480b91e73669fb800ad538f4dd101159527510658d4a1e4ef9a55459da"
+    },
+    {
+      "id": "population",
+      "periods": [
+        "2010",
+        "2024"
+      ],
+      "latestOk": 3018,
+      "sha256": "f4f49396b06fff70c953c9453a364999f0d0e462e8bc255f3312fa101daaed8f"
+    },
+    {
+      "id": "age_0_2",
+      "periods": [
+        "2010",
+        "2024"
+      ],
+      "latestOk": 2954,
+      "sha256": "421eaf9586f93e1c7c48e4f159904c669a0fd7ca977f4168e01c5fa4b20b017e"
+    },
+    {
+      "id": "age_3_6",
+      "periods": [
+        "2010",
+        "2024"
+      ],
+      "latestOk": 2954,
+      "sha256": "8aa8936cdf8cb7797810e9f7a30fa1622b64eea1b8bdf669184b14f4af6c4a99"
+    },
+    {
+      "id": "age_7_12",
+      "periods": [
+        "2010",
+        "2024"
+      ],
+      "latestOk": 2954,
+      "sha256": "b37959c17eeb3dcf28264faf28d3b88e5d37ea5026526323fc7d06522ba276f7"
+    },
+    {
+      "id": "age_13_15",
+      "periods": [
+        "2010",
+        "2024"
+      ],
+      "latestOk": 2954,
+      "sha256": "7e2d2c86c70a814c78382a191b4d45a2948f93fd0facfaa8997d98fc65b0ecc4"
+    },
+    {
+      "id": "age_16_17",
+      "periods": [
+        "2010",
+        "2024"
+      ],
+      "latestOk": 2954,
+      "sha256": "bf49433ab572114d44084608112a5e0e774794884d137aaba3e9df2b1b271b8d"
+    },
+    {
+      "id": "age_18_19",
+      "periods": [
+        "2010",
+        "2024"
+      ],
+      "latestOk": 2954,
+      "sha256": "c126a067a8b6b0fe1be514f02919b019c4ab29351b192096a1fee7ea78a6e42f"
+    },
+    {
+      "id": "age_20_24",
+      "periods": [
+        "2010",
+        "2024"
+      ],
+      "latestOk": 2954,
+      "sha256": "1ace5c9f909a2e6663e5cae4e3b795aa629b14ef1c9530c3aaa1fbc83a8dbcc2"
+    },
+    {
+      "id": "age_25_29",
+      "periods": [
+        "2010",
+        "2024"
+      ],
+      "latestOk": 2954,
+      "sha256": "6d6c59e8057f9f29afc5894bfe2d8e83b0084e0ce2101003bd8346441aea13af"
+    },
+    {
+      "id": "age_30_34",
+      "periods": [
+        "2010",
+        "2024"
+      ],
+      "latestOk": 2954,
+      "sha256": "dfe7e626952e046e732da5c624401a514119f5427c75d2de7864876a1a05dcca"
+    },
+    {
+      "id": "age_35_39",
+      "periods": [
+        "2010",
+        "2024"
+      ],
+      "latestOk": 2954,
+      "sha256": "136f68010c089e16572529f74a9b7249f0259fe9741b9a93eedd3f98e36e073d"
+    },
+    {
+      "id": "age_40_44",
+      "periods": [
+        "2010",
+        "2024"
+      ],
+      "latestOk": 2954,
+      "sha256": "1175cae6666f9258eb10ed80b0e7d4405261b5b384cef269e4ae71975a8b40e3"
+    },
+    {
+      "id": "age_45_49",
+      "periods": [
+        "2010",
+        "2024"
+      ],
+      "latestOk": 2954,
+      "sha256": "ce4c4eaaf96d53bcc1e18b87d7044bb4ef0009b5ec72455bdc6c391a77eb1221"
+    },
+    {
+      "id": "age_50_54",
+      "periods": [
+        "2010",
+        "2024"
+      ],
+      "latestOk": 2954,
+      "sha256": "6772b6f6339c07ff78433432c408e37f660d1a7dc72abdf007de59d8d0abcef5"
+    },
+    {
+      "id": "age_55_59",
+      "periods": [
+        "2010",
+        "2024"
+      ],
+      "latestOk": 2954,
+      "sha256": "23e5e058889e6c519dd810a5ef69323c682f00b20a0bd7e5ab2b291dd45fd2a9"
+    },
+    {
+      "id": "age_60_64",
+      "periods": [
+        "2010",
+        "2024"
+      ],
+      "latestOk": 2954,
+      "sha256": "3c0591b82e22963b8b8b43e519bcc5919b1369601cbf0a2910991383e3042891"
+    },
+    {
+      "id": "age_65_69",
+      "periods": [
+        "2010",
+        "2024"
+      ],
+      "latestOk": 2954,
+      "sha256": "192b1ba8e3d202ce69e2564c1526fe29fb5a1ca9450ef44aacddcc4957889467"
+    },
+    {
+      "id": "age_70_74",
+      "periods": [
+        "2010",
+        "2024"
+      ],
+      "latestOk": 2954,
+      "sha256": "89304f2523d33c0de8e29798813a995c43e4c984cadaf9999d0f3a53e5f4b83b"
+    },
+    {
+      "id": "age_75_79",
+      "periods": [
+        "2010",
+        "2024"
+      ],
+      "latestOk": 2954,
+      "sha256": "cc7a937bbdcd779dbba0d162c0b8ca1c32cc0f64382b8428fc31058cb98953f4"
+    },
+    {
+      "id": "age_80_84",
+      "periods": [
+        "2010",
+        "2024"
+      ],
+      "latestOk": 2954,
+      "sha256": "268e0e94d61b3f6f6c0e0fccc8e72de305786b993f25a0a340a417f9b96017ad"
+    },
+    {
+      "id": "age_85_plus",
+      "periods": [
+        "2010",
+        "2024"
+      ],
+      "latestOk": 2954,
+      "sha256": "7b3dd53e5daaad072c98babb2697ede806438693c2613ed5e6c03e754724963c"
+    },
+    {
+      "id": "income_mean",
+      "periods": [
+        "2010",
+        "2024"
+      ],
+      "latestOk": 2944,
+      "sha256": "8d455f018b260e99c8870ea34c2a60e919d2b95bad344802c7af5d144e9f0bae"
+    },
+    {
+      "id": "income_median",
+      "periods": [
+        "2010",
+        "2024"
+      ],
+      "latestOk": 2944,
+      "sha256": "295f56637581007faacad5cbd50cc2cdcc66ac9ec05a006554eac1d290a19b3a"
+    },
+    {
+      "id": "households",
+      "periods": [
+        "2010",
+        "2024"
+      ],
+      "latestOk": 3018,
+      "sha256": "7520373c21b1ea4ad851db5feffdc635e09aa6855a22d6e1dd3719a064a74fd6"
+    },
+    {
+      "id": "household_size",
+      "periods": [
+        "2010",
+        "2024"
+      ],
+      "latestOk": 2830,
+      "sha256": "9e89c94e968a0d869f389533a671d026cb1d461ff36e28a5d9731f61b6941ef1"
+    },
+    {
+      "id": "households_single",
+      "periods": [
+        "2010",
+        "2024"
+      ],
+      "latestOk": 2830,
+      "sha256": "fcd8b568a193345ff02d5ec6ff61ded2fc58a82cb32f626f99563c6dc7426930"
+    },
+    {
+      "id": "households_children",
+      "periods": [
+        "2010",
+        "2024"
+      ],
+      "latestOk": 2830,
+      "sha256": "4d5b932651d4678e606279deed595288835d6366278d9bf0d08dc2f121f77f7f"
+    },
+    {
+      "id": "households_adults",
+      "periods": [
+        "2010",
+        "2024"
+      ],
+      "latestOk": 2830,
+      "sha256": "234d2e74dc6c4d203637cc5dc66b4397c2e43e0dd687625c7a0cbf7b1e8f0c20"
+    },
+    {
+      "id": "households_pensioners",
+      "periods": [
+        "2010",
+        "2024"
+      ],
+      "latestOk": 2830,
+      "sha256": "ab4d9e6df3dc15605447aa095ec14065a6ccbc49a203fe859cc506766bb7704f"
+    },
+    {
+      "id": "households_owner",
+      "periods": [
+        "2010",
+        "2024"
+      ],
+      "latestOk": 2830,
+      "sha256": "e15855f72f40195e10a3e6207b7485aef6ecf7885519af0c8c4c6563f794131a"
+    },
+    {
+      "id": "households_rented",
+      "periods": [
+        "2010",
+        "2024"
+      ],
+      "latestOk": 2830,
+      "sha256": "a659e72f476cd5aabe84a0b07b35d5d85485c0c2c9219adb0dcf14c1a65adb10"
+    },
+    {
+      "id": "dwellings",
+      "periods": [
+        "2010",
+        "2024"
+      ],
+      "latestOk": 2995,
+      "sha256": "e2ffb3eb0e8cc012d8d2ae24f3be9ac2ebcd209d34ee6bc40948649f7b01933c"
+    },
+    {
+      "id": "dwellings_blocks",
+      "periods": [
+        "2010",
+        "2024"
+      ],
+      "latestOk": 2995,
+      "sha256": "7d7b824ae30726bed4e68efabdd6a228f6d4b6e6ad7cb252c471a6a047b770ab"
+    }
+  ]
+}

@@ -1,0 +1,30 @@
+CHARSET="ANSI";
+CODEPAGE="utf-8";
+LANGUAGE="fi";
+TABLEID="12ey";
+DESCRIPTION="12ey -- Test sample of a Paavo table";
+STUB="Postinumeroalue","Tiedot";
+HEADING="Vuosi";
+VARIABLECODE("Postinumeroalue")="postinumeroalue_4_20260101";
+VARIABLECODE("Tiedot")="contentscode";
+VARIABLECODE("Vuosi")="timeperiod_y";
+VALUES("Postinumeroalue")="KOKO MAA","00100 Helsinki keskusta","00120 Punavuori",
+"00130 Kaartinkaupunki","00140 Kaivopuisto - Ullanlinna";
+VALUES("Tiedot")="Asukkaat yhteensä (HE)","Talouksien keskikoko (TE)";
+VALUES("Vuosi")="2023","2024";
+TIMEVAL("Vuosi")=TLIST(A1),"2023","2024";
+CODES("Postinumeroalue")="SSS","00100","00120","00130","00140";
+CODES("Tiedot")="he_vakiy","te_takk";
+CODES("Vuosi")="2023","2024";
+DATA=
+5600000 5610000
+1.9 1.9
+18000 18200
+1.6 1.6
+0 0
+"..." "..."
+950 960
+2.1 2.0
+5000 5100
+1.8 1.9
+;
