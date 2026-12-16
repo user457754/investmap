@@ -41,7 +41,10 @@ export function joinSelection(
     const year = /(\d{4})\d{4}$/.exec(selection.areaVariable)?.[1];
     problems.push(
       table.postalVariable === VINTAGE
-        ? `${id}: postal code classification ${year ?? selection.areaVariable} differs from the geometry vintage ${vintage}`
+        ? `${id}: postal code classification ${year ?? selection.areaVariable} differs from the geometry vintage ${vintage}` +
+            (year !== undefined && Number(year) > vintage
+              ? `; update the geometry first (npm run etl:geometry -- --year ${year})`
+              : '')
         : `${id}: postal code variable ${selection.areaVariable}, expected ${expected}`,
     );
   }

@@ -10,10 +10,13 @@
 // never contacts Statistics Finland; it downloads only the current release's bundle from GitHub,
 // to report what changed.
 //
-// Usage: npm run etl:normalise [-- --repo owner/name]
+// Usage: npm run etl:normalise [-- --repo owner/name] [--result <file>]
+//
+// With --result, the outcome is also written to <file> as JSON (see ResultFile), after the lock
+// file, for the scheduled update workflow.
 
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { basename, join, relative } from 'node:path';
 import { parseArgs } from 'node:util';
 import { gunzipSync } from 'node:zlib';
 
@@ -37,7 +40,9 @@ import {
   bundleFileName,
   releaseAssetUrl,
   releaseCommand,
+  releaseNotes,
   releaseTag,
+  releaseTitle,
 } from './normalise/release.ts';
 import { compareBundles, type ChangeReport } from './normalise/report.ts';
 import { selectSeries, type SeriesData } from './normalise/select.ts';
@@ -54,14 +59,34 @@ export interface NormaliseOptions {
   /** Used only to download the current release's bundle from GitHub. */
   fetch: typeof fetch;
   catalogue?: Catalogue;
+  /** When set, the outcome is also written to this file as JSON, after the lock file. */
+  resultFile?: string;
 }
 
+/** The JSON written by `--result`. Paths are relative to the project root. */
+export type ResultFile =
+  | { status: 'unchanged'; tag: string | undefined; report: string }
+  | {
+      status: 'released';
+      tag: string;
+      releaseDir: string;
+      files: string[];
+      lockPath: string;
+      /** Title and notes of the GitHub release, as in the printed command. */
+      title: string;
+      notes: string;
+      report: string;
+    };
+
 export type NormaliseResult =
-  | { status: 'unchanged'; lines: string[] }
+  | { status: 'unchanged'; tag: string | undefined; lines: string[] }
   | {
       status: 'released';
       lock: StatsLock;
       releaseDir: string;
+      files: string[];
+      title: string;
+      notes: string;
       command: string;
       lines: string[];
     };
@@ -69,6 +94,32 @@ export type NormaliseResult =
 const LOCK = join('data', 'stats.lock.json');
 
 export async function normalise(options: NormaliseOptions): Promise<NormaliseResult> {
+  const result = await run(options);
+  if (options.resultFile !== undefined) {
+    const file = resultFile(result, options.root);
+    writeFileSync(`${options.resultFile}.part`, `${JSON.stringify(file, null, 2)}\n`);
+    renameSync(`${options.resultFile}.part`, options.resultFile);
+  }
+  return result;
+}
+
+/** The `--result` content of a run. */
+export function resultFile(result: NormaliseResult, root: string): ResultFile {
+  const report = result.lines.join('\n');
+  if (result.status === 'unchanged') return { status: 'unchanged', tag: result.tag, report };
+  return {
+    status: 'released',
+    tag: result.lock.tag,
+    releaseDir: relative(root, result.releaseDir),
+    files: result.files,
+    lockPath: LOCK,
+    title: result.title,
+    notes: result.notes,
+    report,
+  };
+}
+
+async function run(options: NormaliseOptions): Promise<NormaliseResult> {
   const { root } = options;
   const catalogue = options.catalogue ?? CATALOGUE;
   const statfinDir = join(root, '.cache', 'statfin');
@@ -182,6 +233,7 @@ export async function normalise(options: NormaliseOptions): Promise<NormaliseRes
   ) {
     return {
       status: 'unchanged',
+      tag: previous.tag,
       lines: [
         ...seriesLines(series, areas.length, catalogue, undefined),
         ...joinLines(reports),
@@ -235,7 +287,7 @@ export async function normalise(options: NormaliseOptions): Promise<NormaliseRes
   writeFileSync(`${lockPath}.part`, formatLock(lock));
   renameSync(`${lockPath}.part`, lockPath);
 
-  const command = releaseCommand({
+  const release = {
     repo: options.repo,
     tag,
     paths: paths.map((p) => relative(root, p)),
@@ -244,11 +296,15 @@ export async function normalise(options: NormaliseOptions): Promise<NormaliseRes
       .filter((u) => u.entry.kind === 'classification')
       .map((u) => u.entry.table),
     bundleSha256: encoded.sha256,
-  });
+  };
+  const command = releaseCommand(release);
   return {
     status: 'released',
     lock,
     releaseDir,
+    files: paths.map((p) => basename(p)),
+    title: releaseTitle(tag),
+    notes: releaseNotes(release),
     command,
     lines: [
       ...seriesLines(series, areas.length, catalogue, changes),
@@ -262,7 +318,7 @@ export async function normalise(options: NormaliseOptions): Promise<NormaliseRes
       `Wrote ${LOCK}. Publish the release, verify it, then commit the lock file:`,
       '',
       `  ${command}`,
-      `  curl -sL ${lock.url} | sha256sum   # expect ${encoded.sha256}`,
+      `  npm run etl:verify-release   # checks every published asset against the lock file`,
     ],
   };
 }
@@ -364,12 +420,15 @@ function readSources(path: string): SourceEntry[] {
 }
 
 async function main(): Promise<void> {
-  const { values } = parseArgs({ options: { repo: { type: 'string' } } });
+  const { values } = parseArgs({
+    options: { repo: { type: 'string' }, result: { type: 'string' } },
+  });
   const result = await normalise({
     root: join(import.meta.dirname, '..'),
     repo: values.repo ?? originRepo(),
     now: () => new Date(),
     fetch: globalThis.fetch,
+    ...(values.result !== undefined ? { resultFile: values.result } : {}),
   });
   console.log(result.lines.join('\n'));
 }

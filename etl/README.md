@@ -6,7 +6,7 @@ The data pipeline. TypeScript scripts, run by Node directly, that:
 2. **normalise** the postal code level tables into series joined to the current postal code areas, check them with data tests (area counts, coverage, value ranges, no suppression markers as values, leading zeros kept) and package them as a GitHub Release asset;
 3. compute **derived figures** (change percentages, percentiles, reference values, rent areas).
 
-Derived figures and the scheduled job arrive in later changes.
+A monthly workflow keeps the statistics current (see *Monthly update workflow* below). Derived figures arrive in a later change.
 
 ## PC-Axis parser (`px/`)
 
@@ -50,6 +50,8 @@ Each series names its source table, the cells it selects, its value bounds and t
 
 ### Updating the statistics
 
+The monthly workflow below does this on its own. By hand:
+
 1. Fetch the tables, then normalise them:
 
    ```sh
@@ -59,17 +61,40 @@ Each series names its source table, the cells it selects, its value bounds and t
 
    The command checks every fetched file against `sources.json`, selects the catalogued series, joins them to `data/areas.csv` (zone tables through their area classification, below) and runs the data tests. On any problem it writes nothing. If the series are identical to the release named in the lock file, it says so and writes nothing.
 
-2. Otherwise it writes the release files to `.cache/stats/<tag>/` (the bundle, the source `.px` files and the classification responses, all as downloaded), writes `data/stats.lock.json` and prints a report: per series the latest count of areas with a value and its preliminary periods; the area assignment counts per zone table and the acknowledged codes; and against the previous release the added and removed series, and per series the changed areas and added or removed periods. For zone series, changed areas are counted per postal code area, so a revised price area value counts each of its areas.
+2. Otherwise it writes the release files to `.cache/stats/<tag>/` (the bundle, and the source `.px` files and classification responses as downloaded; only the municipality → region correspondence is stored with its map URLs sorted, because the service lists them in a different order on every request), writes `data/stats.lock.json` and prints a report: per series the latest count of areas with a value and its preliminary periods; the area assignment counts per zone table and the acknowledged codes; and against the previous release the added and removed series, and per series the changed areas and added or removed periods. For zone series, changed areas are counted per postal code area, so a revised price area value counts each of its areas.
 
 3. Publish the release with the `gh release create stats-<date>-<sha8> …` command it prints.
 
-4. Check that the published asset matches the lock file:
+4. Check that every published asset (the bundle and each source file) matches the lock file:
 
    ```sh
-   curl -sL "$(node -p "require('./data/stats.lock.json').url")" | sha256sum
+   npm run etl:verify-release
    ```
 
+   It downloads each asset into an empty temporary directory, prints one line per asset and exits with 0 only if every size and SHA-256 matches; otherwise it names every missing or different asset.
+
 5. Commit `data/stats.lock.json` on a branch and open a pull request with the change report. The build downloads the asset, checks its SHA-256, size, content and vintage, and runs the data tests on it.
+
+`npm run etl:normalise -- --result <file>` also writes the outcome as JSON for automation: `{"status": "unchanged", "tag", "report"}`, or `{"status": "released", "tag", "releaseDir", "files", "lockPath", "title", "notes", "report"}` with paths relative to the project root. Nothing is written when the run fails.
+
+### Monthly update workflow (`.github/workflows/update-stats.yml`)
+
+The workflow runs on day 3 of every month at 05:17 UTC, and by hand from the Actions tab (*Statistics update* → *Run workflow*). Runs never overlap: a run started during another waits for it.
+
+- **No new data:** the run ends green and creates nothing.
+- **New data:** the `update` job fetches and normalises with a read-only token. The `publish` job then creates the release with the files of that run (or, on a rerun, checks the existing release of the same tag; it never replaces or deletes a release), runs `npm run etl:verify-release`, and commits the new lock file on the branch `etl/stats-update`, rebuilt from `main` each time. It opens one pull request *Update statistics to &lt;tag&gt;*, or updates the open one, with the release link and the change report (shortened if very long; the full report is in the run's `update-logs` artifact). Finally it starts CI and CodeQL on the branch, because pull requests opened by the workflow token start no workflows themselves.
+- **Dry run:** *Run workflow* with *dry_run* ticked fetches and normalises only. When the data changed, the release files, the new lock file and `result.json` are kept as the run's `stats-release` artifact for two days; nothing is published.
+- A manual start on any branch other than `main` never publishes.
+
+**Reviewing the update pull request:** it changes only `data/stats.lock.json`, and the site keeps the current statistics until it is merged. Check the coverage counts and the changed series in the report against what Statistics Finland published, look at new unmapped or no longer needed acknowledged codes, and wait for every required check. If the checks did not start (for example after a failed dispatch), close and reopen the pull request to start them.
+
+**Failures:** a failed run opens one issue labelled `stats-update` with the failed step, the last 40 lines of its output and a link to the run, or comments on the issue that is already open. The next successful run closes it. Typical causes: a table moved to the archive, a changed table or classification (a new pinned classification id needs a code change), failing data tests, or a Statistics Finland outage (rerun later).
+
+**January:** when Paavo of the new year is out but the geometry is not updated, normalisation fails with *update the geometry first (npm run etl:geometry -- --year &lt;year&gt;)*. Update the geometry by hand (below), merge it, then start the workflow again.
+
+**Repository setting:** *Settings → Actions → General → Allow GitHub Actions to create and approve pull requests* must be on, or opening the pull request fails (and the failure issue says so).
+
+**Disabled schedule:** GitHub disables scheduled workflows after 60 days without repository activity. Re-enable it in the Actions tab (*Statistics update* → *Enable workflow*).
 
 ### Bundle format
 
