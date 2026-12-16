@@ -60,8 +60,20 @@ export interface DownloadedClassification {
 }
 
 /**
+ * A correspondence response lists its map URLs in a different order on every request. It is
+ * stored sorted, so that an unchanged correspondence keeps its SHA-256 between runs.
+ */
+export function canonicalMaps(json: unknown[]): Uint8Array {
+  if (!json.every((x) => typeof x === 'string')) {
+    throw new Error('the correspondence is not a list of map URLs');
+  }
+  return Buffer.from(JSON.stringify([...json].sort()), 'utf8');
+}
+
+/**
  * Download one classification into `<cacheDir>/classifications/`. The response must be a
  * non-empty JSON list; it is written to `<file>.part` and renamed only after that check.
+ * Item lists are stored as downloaded, correspondences sorted (see `canonicalMaps`).
  */
 export async function downloadClassification(
   entry: ClassificationEntry,
@@ -90,6 +102,7 @@ export async function downloadClassification(
       throw new Error('the response is not a non-empty JSON list');
     }
     items = json.length;
+    if (entry.kind === 'correspondence') body = canonicalMaps(json);
     mkdirSync(join(path, '..'), { recursive: true });
     writeFileSync(part, body);
     renameSync(part, path);

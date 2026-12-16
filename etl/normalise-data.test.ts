@@ -331,6 +331,54 @@ describe('etl:normalise', () => {
     assert.ok(!existsSync(join(root, '.cache', 'stats')));
   });
 
+  test('Result file after a change: tag, release directory, files, lock path and report', async () => {
+    const root = project();
+    const resultPath = join(root, 'result.json');
+    const result = await normalise({ ...options(root), resultFile: resultPath });
+    assert.ok(result.status === 'released');
+    const file = JSON.parse(readFileSync(resultPath, 'utf8')) as Record<string, unknown>;
+    const tag = result.lock.tag;
+    assert.deepEqual(file, {
+      status: 'released',
+      tag,
+      releaseDir: join('.cache', 'stats', tag),
+      files: [
+        `stats.${result.lock.contentSha256.slice(0, 8)}.json.gz`,
+        '13mu.px',
+        '12ey_ja2026.px',
+      ],
+      lockPath: join('data', 'stats.lock.json'),
+      title: 'Statistics 2026-12-13',
+      notes:
+        'Statistics Finland tables 13mu, 12ey, CC BY 4.0. Normalised bundle and the source files ' +
+        `as downloaded. Bundle SHA-256 ${result.lock.sha256}.`,
+      report: result.lines.join('\n'),
+    });
+    assert.ok(result.command.includes(`--notes "${String(file['notes'])}"`));
+    assert.ok(!existsSync(`${resultPath}.part`));
+  });
+
+  test('Result file without change: unchanged and the current release tag', async () => {
+    const root = project();
+    const first = await normalise(options(root));
+    assert.ok(first.status === 'released');
+    const resultPath = join(root, 'result.json');
+    const second = await normalise({ ...options(root), resultFile: resultPath });
+    assert.equal(second.status, 'unchanged');
+    assert.deepEqual(JSON.parse(readFileSync(resultPath, 'utf8')), {
+      status: 'unchanged',
+      tag: first.lock.tag,
+      report: second.lines.join('\n'),
+    });
+  });
+
+  test('a failed run writes no result file', async () => {
+    const root = project(fixtureText('prices-sample.px').replace('"00100"', '"0010"'));
+    const resultPath = join(root, 'result.json');
+    await assert.rejects(normalise({ ...options(root), resultFile: resultPath }));
+    assert.ok(!existsSync(resultPath));
+  });
+
   test('revised data: a new release, the change report, unchanged sources keep their fetch time', async () => {
     const root = project();
     const published = new Map<string, Uint8Array>();

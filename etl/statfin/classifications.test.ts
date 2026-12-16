@@ -57,6 +57,36 @@ describe('classifications', () => {
     });
   });
 
+  test('a correspondence is stored sorted, so a reordered response keeps its checksum', async () => {
+    const maps = ['…/maps/091/01', '…/maps/005/14', '…/maps/049/01'];
+    const correspondence = classificationsFor(2026)[2]!;
+    const download = async (list: string[]) => {
+      const { fetch } = fakeFetch(() => new Response(JSON.stringify(list)));
+      return downloadClassification(correspondence, options(fetch));
+    };
+    const first = await download(maps);
+    const second = await download([...maps].reverse());
+
+    assert.equal(first.items, 3);
+    assert.deepEqual(JSON.parse(readFileSync(first.path, 'utf8')), [...maps].sort());
+    assert.equal(first.source.sha256, second.source.sha256);
+    assert.equal(first.source.bytes, readFileSync(first.path).length);
+    assert.equal(
+      first.source.sha256,
+      createHash('sha256').update(readFileSync(first.path)).digest('hex'),
+    );
+  });
+
+  test('a correspondence that is not a list of map URLs is rejected and leaves no file', async () => {
+    const { fetch } = fakeFetch(() => new Response('[1, 2]'));
+    const opts = options(fetch);
+    await assert.rejects(
+      downloadClassification(classificationsFor(2026)[2]!, opts),
+      /not a list of map URLs/,
+    );
+    assert.equal(existsSync(join(opts.cacheDir, 'classifications')), false);
+  });
+
   test('Correspondence of the geometry vintage', () => {
     assert.deepEqual(
       classificationsFor(2026).map((c) => `${c.kind} ${c.id}`),

@@ -41,6 +41,14 @@ test('New geometry before new Paavo: both years are named', () => {
   ]);
 });
 
+test('New Paavo before new geometry: the error says to update the geometry first', () => {
+  const { problems } = joinPaavo(AREAS, 2025);
+  assert.deepEqual(problems, [
+    '12ey: postal code classification 2026 differs from the geometry vintage 2025; ' +
+      'update the geometry first (npm run etl:geometry -- --year 2026)',
+  ]);
+});
+
 test('Acknowledged merged code: no problem, reported with its reason', () => {
   const { problems, report } = joinPrices();
   assert.deepEqual(problems, []);

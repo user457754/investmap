@@ -23,18 +23,31 @@ export interface ReleaseCommandInput {
   bundleSha256: string;
 }
 
+/** `Statistics <YYYY-MM-DD>`, the date of the tag. */
+export function releaseTitle(tag: string): string {
+  const date = /^stats-(\d{4}-\d{2}-\d{2})-/.exec(tag)?.[1] ?? tag;
+  return `Statistics ${date}`;
+}
+
+export function releaseNotes(
+  input: Pick<ReleaseCommandInput, 'tables' | 'classifications' | 'bundleSha256'>,
+): string {
+  const classifications = input.classifications?.length
+    ? ` and classifications ${input.classifications.join(', ')}`
+    : '';
+  return (
+    `Statistics Finland tables ${input.tables.join(', ')}${classifications}, CC BY 4.0. ` +
+    `Normalised bundle and the source files as downloaded. Bundle SHA-256 ${input.bundleSha256}.`
+  );
+}
+
 export function releaseCommand(input: ReleaseCommandInput): string {
-  const date = /^stats-(\d{4}-\d{2}-\d{2})-/.exec(input.tag)?.[1] ?? input.tag;
   return [
     'gh release create',
     input.tag,
     ...input.paths.map((p) => JSON.stringify(p)),
     `--repo ${input.repo}`,
-    `--title "Statistics ${date}"`,
-    `--notes "Statistics Finland tables ${input.tables.join(', ')}${
-      input.classifications?.length
-        ? ` and classifications ${input.classifications.join(', ')}`
-        : ''
-    }, CC BY 4.0. Normalised bundle and the source files as downloaded. Bundle SHA-256 ${input.bundleSha256}."`,
+    `--title "${releaseTitle(input.tag)}"`,
+    `--notes "${releaseNotes(input)}"`,
   ].join(' ');
 }

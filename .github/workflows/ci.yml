@@ -1,5 +1,7 @@
 # PR pipeline and deploy. Required checks for the main ruleset: `checks`, `secrets`, `build`, `e2e`.
 # A push to main (only possible through a merged PR) deploys the site once every check has passed.
+# A manual start on a branch (also used by the statistics update workflow for its pull request,
+# whose events do not trigger workflows) runs the checks on the branch head and never deploys.
 name: CI
 
 on:
@@ -7,6 +9,7 @@ on:
     branches: [main]
   push:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
