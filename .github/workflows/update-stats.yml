@@ -236,12 +236,22 @@ jobs:
       UPDATE: ${{ needs.update.result }}
       PUBLISH: ${{ needs.publish.result }}
     steps:
-      - name: Download the logs
+      # Each job's logs by name into their own directory: with a pattern, a single matching
+      # artifact would be unpacked straight into the target directory instead.
+      - name: Download the update logs
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         continue-on-error: true
         with:
-          pattern: '*-logs'
-          path: ${{ runner.temp }}/logs
+          name: update-logs
+          path: ${{ runner.temp }}/logs/update-logs
+
+      - name: Download the publish logs
+        if: needs.publish.result == 'failure'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          name: publish-logs
+          path: ${{ runner.temp }}/logs/publish-logs
 
       - name: Open, comment on or close the issue
         run: |
