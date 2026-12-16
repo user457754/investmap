@@ -3,5 +3,32 @@
 Project tooling run through npm scripts, not part of the ETL or the app.
 
 - `test.ts` – runs every `*.test.ts` under `etl/`, `scripts/` and `src/` with the Node test runner, and fails when it finds none (`npm test`).
+- `build-data.ts` – run by `npm run build` after `vite build`. Checks the geometry and statistics assets against their lock files, runs the data tests on the statistics, and writes the published map data into `dist/` (below).
+- `value-files.ts` – writes the value files of the map metrics; used by `build-data.ts`.
+- `check-sizes.ts` – checks `dist/` against the size budgets and hosting limits (`npm run check:sizes`).
+- `headers.ts`, `csp.ts` – the security headers of the site and of the local preview server.
 
-Later: `build-data`, which turns `data/` into the published JSON files and tiles.
+## Published map data
+
+All file names except the manifest contain the start of the SHA-256 of their content, so they are
+served with immutable caching.
+
+- `t/<hash>/{z}/{x}/{y}.pbf` – postal code area tiles, layer `pno`, zoom 4–10. Each feature's id is
+  its postal code as a number.
+- `data/areas.<hash>.json` – the area index: postal codes, Finnish names and municipalities as
+  parallel arrays, in postal code order.
+- `data/m/<series>-<year>.<hash>.json` – the values of one map metric series and year:
+  `{ "v": [...], "s": [...] }`, one entry per area in area index order. `v` holds the value, or
+  `null` when `s` is not `0`; `s` is the state: `0` value, `2` suppressed by Statistics Finland,
+  `3` missing. Years without any value get no file. The map metrics and their series are listed in
+  `src/core/map-metrics.ts`; price per m² and number of transactions have one series per dwelling
+  type (`studio`, `flat2`, `flat3`, `row`). Quarterly series are not published here.
+- `data-manifest.json` – version 2. Names the area index and the tiles, lists each map metric with
+  its unit, source table, dwelling types and, per series, the years and value files, and gives the
+  default selection (two-room flat prices in their latest year). The app rejects a manifest of
+  another version or with a value file outside `data/m/`.
+
+## Size budgets
+
+Start-up data is the manifest, the area index and the default metric's value file; together they
+must stay under 150 KB gzipped. The other budgets are listed in `check-sizes.ts`.

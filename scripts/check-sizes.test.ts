@@ -26,6 +26,9 @@ interface FixtureOptions {
   bigFile?: number;
 }
 
+const DEFAULT_VALUES = 'data/m/price_m2-flat2-2025.0a0b0c0d.json';
+const OLDER_VALUES = 'data/m/price_m2-flat2-2024.1a1b1c1d.json';
+
 let fixtures = 0;
 function fixture(options: FixtureOptions = {}): string {
   const dir = join(root, String(fixtures++));
@@ -48,13 +51,29 @@ function fixture(options: FixtureOptions = {}): string {
     'assets/maplibre-c.css': incompressible(3_000, 6),
     'maplibre/maplibre-gl-worker.6.22.0.mjs': incompressible(120_000, 7),
     'data-manifest.json': JSON.stringify({
-      version: 1,
+      version: 2,
       generated: '2026-12-13',
       areaVintage: 2026,
       areas: 'data/areas.0123abcd.json',
       tiles: 't/89abcdef/{z}/{x}/{y}.pbf',
+      metrics: {
+        price_m2: {
+          unit: 'EUR/m2',
+          source: '13mu',
+          dwellingTypes: ['studio', 'flat2', 'flat3', 'row'],
+          series: {
+            'price_m2-flat2': {
+              years: [2024, 2025],
+              files: { '2024': OLDER_VALUES, '2025': DEFAULT_VALUES },
+            },
+          },
+        },
+      },
+      default: { metric: 'price_m2', dwellingType: 'flat2', year: 2025 },
     }),
     'data/areas.0123abcd.json': incompressible(30_000, 8),
+    [DEFAULT_VALUES]: incompressible(4_000, 11),
+    [OLDER_VALUES]: incompressible(4_000, 12),
     't/89abcdef/4/9/4.pbf': incompressible(options.tileBytes ?? 50_000, 9),
     't/89abcdef/10/582/284.pbf': incompressible(1_000, 10),
     'index.html': '<!doctype html>',
@@ -88,11 +107,13 @@ describe('measure', () => {
     assert.deepEqual(m.get('css')?.files, ['assets/index-a.css', 'assets/maplibre-c.css']);
   });
 
-  it('counts the data manifest and the area index as start-up data', () => {
+  it('Default metric file counted: start-up data is the manifest, the area index and the default value file', () => {
     assert.deepEqual(m.get('startupData')?.files, [
       'data-manifest.json',
       'data/areas.0123abcd.json',
+      DEFAULT_VALUES,
     ]);
+    assert.ok(Math.abs((m.get('startupData')?.bytes ?? 0) - 34_300) < 300);
   });
 
   it('reports the largest tile', () => {
@@ -115,7 +136,7 @@ describe('budgets', () => {
   });
 
   it('fails at 20,000 files', () => {
-    const report = measure(fixture({ extraFiles: 20_000 - 13 }));
+    const report = measure(fixture({ extraFiles: 20_000 - 15 }));
     assert.equal(report.fileCount, 20_000);
     assert.ok(report.problems.some((p) => /20000 files/.test(p)));
   });
@@ -132,7 +153,7 @@ describe('formatReport', () => {
     for (const name of Object.keys(BUDGETS)) assert.match(text, new RegExp(`^${name} `, 'm'));
     assert.match(text, /^tile +104\.\d\d KB +100\.00 KB +OVER/m);
     assert.match(text, /^mapEngine +200\.\d\d KB +300\.00 KB +ok/m);
-    assert.match(text, /^files +13 /m);
+    assert.match(text, /^files +15 /m);
     assert.match(text, /^largest file /m);
     assert.match(text, /^FAIL: tile /m);
   });

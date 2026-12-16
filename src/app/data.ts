@@ -1,7 +1,14 @@
-// Loading of the site's own data files: the manifest first, the area index on first use.
+// Loading of the site's own data files: the manifest first, then the area index and the value
+// files of the selected metrics. Value files are cached by path; a failed load is retried next time.
 
-import { createAreaLookup, type AreaLookup } from '../core/area-index.ts';
-import { parseAreaIndex, parseManifest, type DataManifest } from '../core/data-manifest.ts';
+import type { AreaIndex } from '../core/area-index.ts';
+import {
+  parseAreaIndex,
+  parseManifest,
+  parseValueFile,
+  type DataManifest,
+  type ValueFile,
+} from '../core/data-manifest.ts';
 
 async function getJson(path: string, cache: RequestCache = 'default'): Promise<unknown> {
   const res = await fetch(new URL(path, location.origin), { cache });
@@ -18,15 +25,31 @@ export function tilesUrl(manifest: DataManifest): string {
   return `${location.origin}/${manifest.tiles}`;
 }
 
-let lookup: Promise<AreaLookup> | undefined;
+export async function loadAreaIndex(manifest: DataManifest): Promise<AreaIndex> {
+  return parseAreaIndex(await getJson(`/${manifest.areas}`));
+}
 
-/** Loads the area index once; later calls share the same promise. A failed load is retried next time. */
-export function areaLookup(manifest: DataManifest): Promise<AreaLookup> {
-  lookup ??= getJson(`/${manifest.areas}`)
-    .then((json) => createAreaLookup(parseAreaIndex(json)))
-    .catch((e: unknown) => {
-      lookup = undefined;
+const values = new Map<string, Promise<unknown>>();
+
+/** Loads a value file once; later calls share it. A failed load is removed from the cache. */
+function valueJson(path: string): Promise<unknown> {
+  let pending = values.get(path);
+  if (!pending) {
+    pending = getJson(`/${path}`).catch((e: unknown) => {
+      values.delete(path);
       throw e;
     });
-  return lookup;
+    values.set(path, pending);
+  }
+  return pending;
+}
+
+/** Loads and checks a value file for `areaCount` areas. */
+export async function loadValues(path: string, areaCount: number): Promise<ValueFile> {
+  return parseValueFile(await valueJson(path), areaCount);
+}
+
+/** Starts loading a value file before the area count is known, so both load in parallel. */
+export function prefetchValues(path: string): void {
+  valueJson(path).catch(() => undefined);
 }

@@ -1,17 +1,21 @@
-// MapLibre setup: style with or without the basemap, area selection and highlight.
+// MapLibre setup: style with or without the basemap, area colours, selection and highlight.
 
 import * as maplibregl from 'maplibre-gl';
 import type { StyleSpecification } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 
+import { HATCH_COLOUR } from '../core/classify.ts';
 import {
   BASEMAP_STYLE_URL,
   FILL_LAYER,
+  HATCH_IMAGE,
+  NO_DATA_LAYER,
   SOURCE_ID,
   SOURCE_LAYER,
   areaSource,
   fallbackStyle,
   withAreas,
+  type Colouring,
 } from '../map/style.ts';
 
 /** The MapLibre worker is served from this site, so the CSP only needs `worker-src 'self'`. */
@@ -36,6 +40,24 @@ export interface AreaMap {
   map: maplibregl.Map;
   /** Highlights the area with this feature id, or clears the highlight with null. */
   select(featureId: number | null): void;
+  /** Recolours the areas; tiles are not loaded again and the view does not move. */
+  recolour(colours: Colouring): void;
+}
+
+const HATCH_SIZE = 8;
+
+/** The no-data hatch: a diagonal grey line on a transparent 8×8 tile, made without a canvas. */
+function hatchImage(): { width: number; height: number; data: Uint8Array } {
+  const data = new Uint8Array(HATCH_SIZE * HATCH_SIZE * 4);
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(HATCH_COLOUR.slice(i, i + 2), 16));
+  for (let y = 0; y < HATCH_SIZE; y++) {
+    for (let x = 0; x < HATCH_SIZE; x++) {
+      if ((x + y) % HATCH_SIZE !== 0 && (x + y + 1) % HATCH_SIZE !== 0) continue;
+      const k = (y * HATCH_SIZE + x) * 4;
+      data.set([r ?? 0, g ?? 0, b ?? 0, 255], k);
+    }
+  }
+  return { width: HATCH_SIZE, height: HATCH_SIZE, data };
 }
 
 export function createMap(options: {
@@ -43,10 +65,13 @@ export function createMap(options: {
   basemap: StyleSpecification | null;
   tilesUrl: string;
   vintage: number;
+  colours: Colouring;
   onAreaClick: (code: string | null, featureId: number | null) => void;
 }): AreaMap {
   const source = areaSource(options.tilesUrl, options.vintage);
-  const style = options.basemap ? withAreas(options.basemap, source) : fallbackStyle(source);
+  const style = options.basemap
+    ? withAreas(options.basemap, source, options.colours)
+    : fallbackStyle(source, options.colours);
   const map = new maplibregl.Map({
     container: options.container,
     style,
@@ -55,6 +80,10 @@ export function createMap(options: {
     minZoom: 3.5,
     maxZoom: 14,
     attributionControl: false,
+  });
+  // The hatch is added when the style first asks for it, so no sprite is requested.
+  map.on('styleimagemissing', (e: { id: string }) => {
+    if (e.id === HATCH_IMAGE && !map.hasImage(HATCH_IMAGE)) map.addImage(HATCH_IMAGE, hatchImage());
   });
   map.addControl(new maplibregl.NavigationControl({ showCompass: false }));
   map.addControl(new maplibregl.AttributionControl({ compact: false }));
@@ -85,5 +114,10 @@ export function createMap(options: {
   map.on('mouseenter', FILL_LAYER, () => (map.getCanvas().style.cursor = 'pointer'));
   map.on('mouseleave', FILL_LAYER, () => (map.getCanvas().style.cursor = ''));
 
-  return { map, select };
+  function recolour(colours: Colouring): void {
+    map.setPaintProperty(FILL_LAYER, 'fill-color', colours.colour);
+    map.setFilter(NO_DATA_LAYER, colours.noData);
+  }
+
+  return { map, select, recolour };
 }

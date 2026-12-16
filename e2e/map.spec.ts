@@ -4,7 +4,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { chromium, expect, test, type Page } from '@playwright/test';
 
-import { FILL_LAYER, SOURCE_ID, SOURCE_LAYER } from '../src/map/style.ts';
+import { FILL_LAYER, NO_DATA_LAYER, SOURCE_ID, SOURCE_LAYER } from '../src/map/style.ts';
 
 const JYVASKYLA_KESKUS: [number, number] = [25.7473, 62.2416];
 const HELSINKI_KESKUSTA: [number, number] = [24.9414, 60.1719];
@@ -20,11 +20,14 @@ interface MapHandle {
   getFeatureState(feature: { source: string; sourceLayer: string; id: number }): {
     selected?: boolean;
   };
+  getCenter(): { lng: number; lat: number };
+  getZoom(): number;
+  getPaintProperty(layer: string, name: string): unknown;
 }
 
 declare global {
   interface Window {
-    __investmap?: { map: MapHandle; basemap: boolean };
+    __investmap?: { map: MapHandle; basemap: boolean; timing: { lastApplyMs: number } };
     __cspViolations: string[];
   }
 }
@@ -70,7 +73,7 @@ function waitForIdle(page: Page): Promise<unknown> {
   );
 }
 
-async function renderedAreaCount(page: Page): Promise<number> {
+async function renderedAreaCount(page: Page, layer = FILL_LAYER): Promise<number> {
   return page.evaluate(
     (layer) =>
       new Set(
@@ -78,9 +81,27 @@ async function renderedAreaCount(page: Page): Promise<number> {
           .queryRenderedFeatures({ layers: [layer] })
           .map((f) => f.properties.posti_alue),
       ).size,
-    FILL_LAYER,
+    layer,
   );
 }
+
+/** Rendered areas with a value colour: every rendered area minus those with the no-data hatch.
+ * At the country view a few small areas are not drawn, so this is a little below the total. */
+async function renderedValueAreaCount(page: Page): Promise<number> {
+  return (await renderedAreaCount(page)) - (await renderedAreaCount(page, NO_DATA_LAYER));
+}
+
+/** Areas given a value colour by the fill layer's colour expression. */
+function valueAreaCount(page: Page): Promise<number> {
+  return page.evaluate((layer) => {
+    const colour = window.__investmap?.map.getPaintProperty(layer, 'fill-color');
+    if (!Array.isArray(colour)) return 0;
+    const labels = colour.slice(2, -1).filter((_, i) => i % 2 === 0) as unknown[][];
+    return labels.reduce((n, ids) => n + ids.length, 0);
+  }, FILL_LAYER);
+}
+
+const legendHeading = (page: Page) => page.locator('#legend-heading');
 
 /** MapLibre reads two taps at the same spot within 500 ms as a double-tap zoom, and tapAt always
  * taps the centre of the map, so taps on one page are kept further apart than that. */
@@ -214,4 +235,128 @@ test('without WebGL the page explains that the map is unavailable', async ({ bas
   } finally {
     await browser.close();
   }
+});
+
+test('First view in December 2026: two-room flat prices in 2025 colour 455 areas', async ({
+  page,
+}) => {
+  const session = await openMap(page);
+  await expect(page.locator('#metric')).toHaveValue('price_m2');
+  await expect(page.locator('#dwelling')).toHaveValue('flat2');
+  await expect(page.locator('#year')).toHaveValue('2025');
+  expect(await renderedAreaCount(page)).toBeGreaterThanOrEqual(2900);
+  expect(await valueAreaCount(page)).toBe(455);
+  expect(await renderedValueAreaCount(page)).toBeGreaterThan(400);
+  await expect(legendHeading(page)).toHaveText('Neliöhinta, kerrostalokaksiot, 2025');
+  const items = page.locator('#legend-classes li');
+  await expect(items).toHaveCount(6);
+  await expect(items.first()).toContainText('€/m²');
+  await expect(items.last()).toHaveText(/^Ei tietoa \(2\s563 aluetta\)$/);
+  await expect(page.locator('#legend-source')).toContainText('Tilastokeskus');
+  await expect(page.locator('#legend-source')).toContainText('CC BY 4.0');
+  expect(session.errors).toEqual([]);
+});
+
+test('Switch after the map has loaded: recolours in under 300 ms without tiles or moving', async ({
+  page,
+}) => {
+  await openMap(page);
+  const view = () =>
+    page.evaluate(() => {
+      const map = window.__investmap?.map;
+      return { center: map?.getCenter(), zoom: map?.getZoom() };
+    });
+  const before = await view();
+  const tiles: string[] = [];
+  page.on('request', (r) => {
+    if (/\/t\/[0-9a-f]{8}\//.test(r.url())) tiles.push(r.url());
+  });
+  await page.locator('#metric').selectOption('transactions');
+  await expect(legendHeading(page)).toHaveText('Kauppojen määrä, kerrostalokaksiot, 2025');
+  await expect(page.locator('#legend-classes li').first()).toContainText('kpl');
+  await waitForIdle(page);
+  expect(await page.evaluate(() => window.__investmap?.timing.lastApplyMs)).toBeLessThan(300);
+  expect(tiles).toEqual([]);
+  expect(await view()).toEqual(before);
+});
+
+test('Dwelling type kept: row houses stay when switching to the number of transactions', async ({
+  page,
+}) => {
+  await openMap(page);
+  await page.locator('#dwelling').selectOption('row');
+  await expect(legendHeading(page)).toHaveText('Neliöhinta, rivitalot, 2025');
+  await page.locator('#metric').selectOption('transactions');
+  await expect(page.locator('#dwelling')).toHaveValue('row');
+  await expect(legendHeading(page)).toHaveText('Kauppojen määrä, rivitalot, 2025');
+});
+
+test('Year not available: population ends in 2024, and the dwelling type is hidden', async ({
+  page,
+}) => {
+  await openMap(page);
+  await page.locator('#metric').selectOption('population');
+  await expect(page.locator('#year')).toHaveValue('2024');
+  await expect(legendHeading(page)).toHaveText('Asukkaat, 2024');
+  await expect(page.locator('#dwelling')).toBeHidden();
+  await expect(page.locator('#legend-classes li').first()).toContainText('hlö');
+});
+
+test('Jyväskylä city centre: the details show the 2025 price of two-room flats', async ({
+  page,
+}) => {
+  await openMap(page);
+  await tapAt(page, JYVASKYLA_KESKUS);
+  const list = page.locator('#details-list');
+  await expect(list).toContainText('Neliöhinta, kerrostalokaksiot, 2025');
+  await expect(list).toHaveText(/Neliöhinta, kerrostalokaksiot, 2025\s*[\d\s]+ €\/m²/);
+  await page.locator('#metric').selectOption('population');
+  await expect(list).toHaveText(/Asukkaat, 2024\s*[\d\s]+ hlö/);
+});
+
+test('Keyboard use: choosing 2019 with the keyboard shows and announces 2019', async ({ page }) => {
+  await openMap(page);
+  await page.locator('body').focus();
+  for (let i = 0; i < 20; i++) {
+    await page.keyboard.press('Tab');
+    if (await page.evaluate(() => document.activeElement?.id === 'year')) break;
+  }
+  await expect(page.locator('#year')).toBeFocused();
+  for (let i = 0; i < 6; i++) await page.keyboard.press('ArrowDown');
+  await expect(page.locator('#year')).toHaveValue('2019');
+  await expect(legendHeading(page)).toHaveText('Neliöhinta, kerrostalokaksiot, 2019');
+  await expect(page.locator('#announce')).toHaveText('Neliöhinta, kerrostalokaksiot, 2019');
+});
+
+test('Value file unavailable: the previous metric stays, a note is shown, and choosing again works', async ({
+  page,
+}) => {
+  const session = await openMap(page);
+  await page.route('**/data/m/transactions-*', (route) => route.fulfill({ status: 500 }));
+  await page.locator('#metric').selectOption('transactions');
+  await expect(page.locator('#controls-error')).toBeVisible();
+  await expect(page.locator('#controls-error')).toContainText('epäonnistui');
+  await expect(page.locator('#metric')).toHaveValue('price_m2');
+  await expect(legendHeading(page)).toHaveText('Neliöhinta, kerrostalokaksiot, 2025');
+  expect(await valueAreaCount(page)).toBe(455);
+
+  await page.locator('#metric').selectOption('population');
+  await expect(legendHeading(page)).toHaveText('Asukkaat, 2024');
+  await expect(page.locator('#controls-error')).toBeHidden();
+  expect(session.errors).toEqual([]);
+});
+
+test('the selectors and legend pass the accessibility scan for every kind of metric', async ({
+  page,
+}) => {
+  await openMap(page);
+  await expect(page.locator('#controls')).toBeVisible();
+  await expect(page.locator('#legend')).toBeVisible();
+  for (const metric of ['price_m2', 'population']) {
+    await page.locator('#metric').selectOption(metric);
+    await waitForIdle(page);
+    const scan = await new AxeBuilder({ page }).analyze();
+    expect(scan.violations.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
+  }
+  expect(await page.evaluate(() => window.__cspViolations)).toEqual([]);
 });

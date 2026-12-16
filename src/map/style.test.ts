@@ -3,19 +3,23 @@ import { describe, test } from 'node:test';
 
 import type { StyleSpecification } from 'maplibre-gl';
 
+import { NO_DATA_COLOUR, classify } from '../core/classify.ts';
 import {
   FILL_LAYER,
+  HATCH_IMAGE,
   LINE_LAYER,
+  NO_DATA_LAYER,
   SELECTED_LAYER,
   SOURCE_ID,
   areaAttribution,
   areaSource,
+  colouring,
   fallbackStyle,
   withAreas,
 } from './style.ts';
 
 const SOURCE = areaSource('https://example.test/t/abcd1234/{z}/{x}/{y}.pbf', 2026);
-const AREA_LAYERS = [FILL_LAYER, LINE_LAYER, SELECTED_LAYER];
+const AREA_LAYERS = [FILL_LAYER, NO_DATA_LAYER, LINE_LAYER, SELECTED_LAYER];
 
 function basemap(): StyleSpecification {
   return {
@@ -90,5 +94,57 @@ describe('map style', () => {
       assert.ok('source' in layer && layer.source === SOURCE_ID, layer.id);
       assert.ok('source-layer' in layer && layer['source-layer'] === 'pno', layer.id);
     }
+  });
+});
+
+describe('colouring', () => {
+  const ids = [100, 120, 130, 140, 150, 160, 40100];
+  const values = [10, 20, 30, 40, 50, null, null];
+  const states = [0, 0, 0, 0, 0, 3, 2];
+  const c = colouring(classify(values, states), ids);
+
+  test('every area id is in exactly one match branch, and areas without a value fall through', () => {
+    assert.ok(Array.isArray(c.colour));
+    const expr = c.colour as unknown[];
+    assert.deepEqual(expr.slice(0, 2), ['match', ['id']]);
+    assert.equal(expr.at(-1), NO_DATA_COLOUR);
+    const labels = expr.slice(2, -1).filter((_, i) => i % 2 === 0) as number[][];
+    const listed = labels.flat();
+    assert.deepEqual(
+      [...listed].sort((a, b) => a - b),
+      [100, 120, 130, 140, 150],
+    );
+    assert.equal(new Set(listed).size, listed.length);
+  });
+
+  test('areas without a value get the hatch, the others do not', () => {
+    assert.deepEqual(c.noData, ['match', ['id'], [160, 40100], true, false]);
+  });
+
+  test('no values: every area is no data', () => {
+    const none = colouring(classify([null, null], [3, 3]), [100, 120]);
+    assert.equal(none.colour, NO_DATA_COLOUR);
+    assert.equal(none.noData, true);
+  });
+
+  test('all values: no hatch', () => {
+    const all = colouring(classify([1, 2], [0, 0]), [100, 120]);
+    assert.equal(all.noData, false);
+  });
+
+  test('the fallback style has the coloured fill and the hatch layer', () => {
+    const style = fallbackStyle(SOURCE, c);
+    const fill = style.layers.find((l) => l.id === FILL_LAYER);
+    const hatch = style.layers.find((l) => l.id === NO_DATA_LAYER);
+    assert.ok(fill && 'paint' in fill);
+    assert.deepEqual((fill.paint as Record<string, unknown>)['fill-color'], c.colour);
+    assert.ok(hatch && 'filter' in hatch);
+    assert.deepEqual(hatch.filter, c.noData);
+    assert.equal((hatch.paint as Record<string, unknown>)['fill-pattern'], HATCH_IMAGE);
+  });
+
+  test('the selected area is not filled with another colour', () => {
+    const fill = fallbackStyle(SOURCE, c).layers.find((l) => l.id === FILL_LAYER);
+    assert.ok(!JSON.stringify(fill).includes('selected'));
   });
 });

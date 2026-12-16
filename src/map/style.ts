@@ -3,11 +3,13 @@
 
 import type {
   ExpressionSpecification,
+  FilterSpecification,
   LayerSpecification,
   StyleSpecification,
   VectorSourceSpecification,
 } from 'maplibre-gl';
 
+import { NO_DATA_COLOUR, type Classification } from '../core/classify.ts';
 import { t } from '../i18n/index.ts';
 
 export const BASEMAP_STYLE_URL = 'https://tiles.openfreemap.org/styles/positron';
@@ -15,6 +17,9 @@ export const SOURCE_ID = 'pno';
 /** Layer name inside the tiles. */
 export const SOURCE_LAYER = 'pno';
 export const FILL_LAYER = 'pno-fill';
+/** Hatch over the areas without a value. */
+export const NO_DATA_LAYER = 'pno-nodata';
+export const HATCH_IMAGE = 'nodata-hatch';
 export const LINE_LAYER = 'pno-line';
 export const SELECTED_LAYER = 'pno-selected';
 
@@ -39,17 +44,58 @@ export function areaSource(tilesUrl: string, year: number): VectorSourceSpecific
   };
 }
 
-export function areaLayers(): LayerSpecification[] {
+/** How the areas are coloured: the fill colour by feature id, and which ids get the hatch. */
+export interface Colouring {
+  colour: ExpressionSpecification | string;
+  noData: FilterSpecification;
+}
+
+/** Every area in the no-data style: the colouring before any values are known. */
+export const NO_COLOURING: Colouring = { colour: NO_DATA_COLOUR, noData: true };
+
+/**
+ * Builds the colouring from a classification of the areas in `ids` order (feature id = the
+ * postal code as a number). One `match` branch per class; areas without a value fall through to
+ * the no-data colour and are listed in the hatch filter.
+ */
+export function colouring(classification: Classification, ids: readonly number[]): Colouring {
+  const byClass: number[][] = classification.ranges.map(() => []);
+  const noData: number[] = [];
+  ids.forEach((id, i) => {
+    const c = classification.classOf[i] ?? -1;
+    (c >= 0 ? byClass[c] : noData)?.push(id);
+  });
+  const branches = classification.ranges.flatMap((range, c) =>
+    (byClass[c] ?? []).length > 0 ? [byClass[c] ?? [], range.colour] : [],
+  );
+  const colour: ExpressionSpecification | string =
+    branches.length > 0
+      ? (['match', ['id'], ...branches, NO_DATA_COLOUR] as unknown as ExpressionSpecification)
+      : NO_DATA_COLOUR;
+  const hatch: FilterSpecification =
+    noData.length === 0
+      ? false
+      : noData.length === ids.length
+        ? true
+        : ['match', ['id'], noData, true, false];
+  return { colour, noData: hatch };
+}
+
+export function areaLayers(colours: Colouring = NO_COLOURING): LayerSpecification[] {
   const base = { source: SOURCE_ID, 'source-layer': SOURCE_LAYER } as const;
   return [
     {
       id: FILL_LAYER,
       type: 'fill',
       ...base,
-      paint: {
-        'fill-color': ['case', SELECTED, '#d95f02', '#4c6a88'],
-        'fill-opacity': ['case', SELECTED, 0.4, 0.12],
-      },
+      paint: { 'fill-color': colours.colour, 'fill-opacity': 0.75 },
+    },
+    {
+      id: NO_DATA_LAYER,
+      type: 'fill',
+      ...base,
+      filter: colours.noData,
+      paint: { 'fill-pattern': HATCH_IMAGE, 'fill-opacity': 0.75 },
     },
     {
       id: LINE_LAYER,
@@ -81,15 +127,19 @@ export function areaLayers(): LayerSpecification[] {
 export function withAreas(
   style: StyleSpecification,
   source: VectorSourceSpecification,
+  colours: Colouring = NO_COLOURING,
 ): StyleSpecification {
   const layers = [...style.layers];
   const at = layers.findIndex((l) => l.type === 'symbol');
-  layers.splice(at >= 0 ? at : layers.length, 0, ...areaLayers());
+  layers.splice(at >= 0 ? at : layers.length, 0, ...areaLayers(colours));
   return { ...style, sources: { ...style.sources, [SOURCE_ID]: source }, layers };
 }
 
 /** A style with only a background and the postal code areas, for when the basemap is unavailable. */
-export function fallbackStyle(source: VectorSourceSpecification): StyleSpecification {
+export function fallbackStyle(
+  source: VectorSourceSpecification,
+  colours: Colouring = NO_COLOURING,
+): StyleSpecification {
   return withAreas(
     {
       version: 8,
@@ -97,5 +147,6 @@ export function fallbackStyle(source: VectorSourceSpecification): StyleSpecifica
       layers: [{ id: 'background', type: 'background', paint: { 'background-color': '#eef2f6' } }],
     },
     source,
+    colours,
   );
 }
