@@ -1,12 +1,15 @@
 // Builds the published map data into dist/, after `vite build`:
 //   dist/t/<hash>/{z}/{x}/{y}.pbf      postal code area tiles (layer `pno`, zoom 4-10, uncompressed)
 //   dist/data/areas.<hash>.json        area index: codes, names and municipalities in postal code order
-//   dist/data-manifest.json            tells the app the current file names
+//   dist/data/m/<series>-<year>.<hash>.json
+//                                      values and states of one map metric series and year,
+//                                      in area index order
+//   dist/data-manifest.json            tells the app the current file names, metrics and default
 //
 // The geometry comes only from the GitHub Release asset named in data/geometry.lock.json, checked
 // against its SHA-256 and size. The statistics bundle named in data/stats.lock.json is downloaded
-// and checked the same way, and must pass the data tests; it is not published yet. The build never
-// contacts Statistics Finland.
+// and checked the same way, and must pass the data tests before its map metrics are published. The
+// build never contacts Statistics Finland.
 
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -27,14 +30,16 @@ import { gunzipSync } from 'node:zlib';
 
 import { parseAreasCsv } from '../etl/geometry/areas-csv.ts';
 import { ensureLockedAsset } from '../etl/locked-asset.ts';
-import { parseBundle } from '../etl/normalise/bundle.ts';
+import { parseBundle, type Bundle } from '../etl/normalise/bundle.ts';
 import { CATALOGUE, type Catalogue } from '../etl/normalise/catalogue.ts';
 import { checkSeries } from '../etl/normalise/check.ts';
 import { parseLock, type StatsLock } from '../etl/normalise/lock.ts';
 import type { AreaIndex } from '../src/core/area-index.ts';
-import type { DataManifest } from '../src/core/data-manifest.ts';
+import { MANIFEST_VERSION, type DataManifest } from '../src/core/data-manifest.ts';
+import type { MapMetric } from '../src/core/map-metrics.ts';
 import type { AreaRecord } from '../etl/geometry/validate.ts';
 import type { GeometryLock } from '../etl/geometry/snapshot.ts';
+import { checkAreaOrder, writeValueFiles } from './value-files.ts';
 
 export const TIPPECANOE_VERSION = 'v2.53.0';
 export const TILE_LAYER = 'pno';
@@ -166,11 +171,14 @@ export interface BuildOptions {
   now?: () => Date;
   /** The statistics catalogue the bundle is checked against. */
   catalogue?: Catalogue;
+  /** The map metrics that get value files; all of them by default. */
+  mapMetrics?: readonly MapMetric[];
 }
 
 /**
  * Downloads the statistics bundle named in data/stats.lock.json, verifies it against the lock
- * file and the geometry, and runs the data tests on it. Fails listing every problem.
+ * file and the geometry, and runs the data tests on it. Fails listing every problem. Returns the
+ * lock file and the checked bundle.
  */
 export async function checkStatistics(
   root: string,
@@ -178,7 +186,7 @@ export async function checkStatistics(
   areas: readonly string[],
   catalogue: Catalogue,
   doFetch?: typeof fetch,
-): Promise<StatsLock> {
+): Promise<{ lock: StatsLock; bundle: Bundle }> {
   const lockPath = join(root, 'data', 'stats.lock.json');
   if (!existsSync(lockPath)) {
     throw new Error(
@@ -205,13 +213,14 @@ export async function checkStatistics(
       `statistics vintage ${bundle.vintage} (lock ${lock.vintage}) differs from the geometry vintage ${geometryVintage}`,
     );
   }
+  checkAreaOrder(bundle.areas, areas);
   const problems = checkSeries(bundle.series, bundle.areas, areas, catalogue);
   if (problems.length > 0) {
     throw new Error(
       `statistics bundle ${lock.tag} fails ${problems.length} data tests:\n- ${problems.join('\n- ')}`,
     );
   }
-  return lock;
+  return { lock, bundle };
 }
 
 export async function buildData(options: BuildOptions): Promise<DataManifest> {
@@ -237,7 +246,7 @@ export async function buildData(options: BuildOptions): Promise<DataManifest> {
     layer.features.map((f) => String(f.properties?.posti_alue)),
     areas,
   );
-  await checkStatistics(
+  const { bundle } = await checkStatistics(
     root,
     lock.vintage,
     areas.map((a) => a.code),
@@ -265,13 +274,21 @@ export async function buildData(options: BuildOptions): Promise<DataManifest> {
     const indexName = `data/areas.${sha256(Buffer.from(indexJson)).slice(0, 8)}.json`;
     mkdirSync(join(distDir, 'data'), { recursive: true });
     writeFileSync(join(distDir, indexName), indexJson);
+    const values = writeValueFiles(
+      bundle,
+      areas.map((a) => a.code),
+      distDir,
+      options.mapMetrics,
+    );
 
     const manifest: DataManifest = {
-      version: 1,
+      version: MANIFEST_VERSION,
       generated: now().toISOString().slice(0, 10),
       areaVintage: lock.vintage,
       areas: indexName,
       tiles: `t/${tileHash}/{z}/{x}/{y}.pbf`,
+      metrics: values.metrics,
+      default: values.default,
     };
     writeFileSync(join(distDir, 'data-manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
     return manifest;
@@ -292,5 +309,9 @@ if (import.meta.main) {
   }
   const manifest = await buildData({ root, distDir });
   const tiles = listFiles(join(distDir, manifest.tiles.split('/{z}')[0] ?? 't')).length;
-  console.log(`areas ${manifest.areas}, ${tiles} tiles in ${manifest.tiles}`);
+  const valueFiles = listFiles(join(distDir, 'data', 'm')).length;
+  console.log(
+    `areas ${manifest.areas}, ${tiles} tiles in ${manifest.tiles}, ${valueFiles} value files, ` +
+      `default ${manifest.default.metric} ${manifest.default.dwellingType} ${manifest.default.year}`,
+  );
 }

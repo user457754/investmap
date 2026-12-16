@@ -1,0 +1,94 @@
+// Quantile classes of one metric and year, and their colours. Pure functions.
+
+/** Number of classes when the values have enough distinct values. */
+export const CLASSES = 5;
+
+/** ColorBrewer YlGnBu, light to dark, by number of classes. Colour-blind safe. */
+export const PALETTES: Readonly<Record<number, readonly string[]>> = {
+  1: ['#41b6c4'],
+  2: ['#a1dab4', '#225ea8'],
+  3: ['#edf8b1', '#7fcdbb', '#2c7fb8'],
+  4: ['#ffffcc', '#a1dab4', '#41b6c4', '#225ea8'],
+  5: ['#ffffcc', '#a1dab4', '#41b6c4', '#2c7fb8', '#253494'],
+};
+
+/** Areas without a value: a neutral grey outside the palette's hues, drawn with a hatch. */
+export const NO_DATA_COLOUR = '#d9d9d9';
+export const HATCH_COLOUR = '#8c8c8c';
+
+/** State of a value: 0 value, 2 suppressed, 3 missing (1, coarse, is not used on this map). */
+export const STATE_OK = 0;
+export const STATE_SUPPRESSED = 2;
+
+export interface ClassRange {
+  /** Smallest and largest value in the class. */
+  low: number;
+  high: number;
+  colour: string;
+  count: number;
+}
+
+export interface Classification {
+  ranges: ClassRange[];
+  /** Class of each area, or -1 for an area without a value. */
+  classOf: Int8Array;
+  /** Number of areas without a value. */
+  noData: number;
+}
+
+/**
+ * Upper bounds of the quantile classes, ascending and without repeats: the value at each k/n
+ * quantile of the sorted values. Fewer distinct values give fewer classes.
+ */
+export function quantileBreaks(sorted: readonly number[], n = CLASSES): number[] {
+  const breaks: number[] = [];
+  if (sorted.length === 0) return breaks;
+  for (let k = 1; k <= n; k++) {
+    const value = sorted[Math.ceil((k * sorted.length) / n) - 1] ?? Number.NaN;
+    if (breaks.length === 0 || value > (breaks.at(-1) ?? -Infinity)) breaks.push(value);
+  }
+  return breaks;
+}
+
+/** Index of the first class whose upper bound is at least `value`. */
+export function classIndex(value: number, breaks: readonly number[]): number {
+  const i = breaks.findIndex((b) => value <= b);
+  return i < 0 ? breaks.length - 1 : i;
+}
+
+/** Classifies the areas with a value (`states[i] === 0` and a finite value). */
+export function classify(
+  values: readonly (number | null)[],
+  states: readonly number[],
+  n = CLASSES,
+): Classification {
+  const ok = (i: number) => states[i] === STATE_OK && Number.isFinite(values[i]);
+  const sorted = values
+    .filter((_, i) => ok(i))
+    .map(Number)
+    .sort((a, b) => a - b);
+  const breaks = quantileBreaks(sorted, n);
+  const palette = PALETTES[breaks.length] ?? [];
+  const ranges: ClassRange[] = breaks.map((high, i) => ({
+    low: high,
+    high,
+    colour: palette[i] ?? NO_DATA_COLOUR,
+    count: 0,
+  }));
+  const classOf = new Int8Array(values.length).fill(-1);
+  let noData = 0;
+  values.forEach((v, i) => {
+    if (!ok(i)) {
+      noData++;
+      return;
+    }
+    const c = classIndex(Number(v), breaks);
+    classOf[i] = c;
+    const range = ranges[c];
+    if (range) {
+      range.count++;
+      range.low = Math.min(range.low, Number(v));
+    }
+  });
+  return { ranges, classOf, noData };
+}

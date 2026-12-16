@@ -10,10 +10,14 @@ import { formatAreasCsv } from '../etl/geometry/areas-csv.ts';
 import type { AreaRecord } from '../etl/geometry/validate.ts';
 import type { AreaIndex } from '../src/core/area-index.ts';
 import type { DataManifest } from '../src/core/data-manifest.ts';
-import { encodeBundle, type EncodedBundle } from '../etl/normalise/bundle.ts';
+import { encodeBundle, type Bundle, type EncodedBundle } from '../etl/normalise/bundle.ts';
+import type { SeriesData } from '../etl/normalise/select.ts';
+import { MAP_METRICS, allSeries } from '../src/core/map-metrics.ts';
 import type { Catalogue } from '../etl/normalise/catalogue.ts';
 import type { StatsLock } from '../etl/normalise/lock.ts';
-import { buildData, checkTippecanoe, type Run } from './build-data.ts';
+import { parseManifest } from '../src/core/data-manifest.ts';
+import { buildData, checkTippecanoe, listFiles, type Run } from './build-data.ts';
+import { writeValueFiles } from './value-files.ts';
 
 const AREAS: AreaRecord[] = [
   {
@@ -53,39 +57,56 @@ function layerGz(codes: string[]): Buffer {
 
 const ASSET_URL = 'https://github.com/o/r/releases/download/geometry-2026/pno_2026.test.geojson.gz';
 
-// A one-series statistics bundle for the two test areas, and the catalogue it is checked against.
+// A statistics bundle for the two test areas with every map metric series, and the catalogue it is
+// checked against. Population has one year; the price series two, so the default is 2025.
 const STATS_URL =
   'https://github.com/o/r/releases/download/stats-2026-12-13-00000000/stats.00000000.json.gz';
+const MAP_SERIES = MAP_METRICS.flatMap((m) =>
+  allSeries(m).map((id) => ({ id, unit: m.unit, table: m.source })),
+);
+const yearsOf = (table: string) => (table === '13mu' ? ['2024', '2025'] : ['2024']);
 const STATS_CATALOGUE: Catalogue = {
   tables: [],
-  series: [
-    {
-      id: 'population',
-      unit: 'persons',
-      table: '12ey',
-      select: {},
-      bounds: [0, 100_000],
-      coverage: [2, 2],
-    },
-  ],
+  series: MAP_SERIES.map((s) => ({
+    ...s,
+    select: {},
+    bounds: [0, 100_000] as [number, number],
+    coverage: s.id === 'population' ? [2, 2] : [0, 2],
+  })),
   acknowledged: [],
 };
 
-function statsBundle(values = [18_000, 13_000], states = [0, 0], vintage = 2026): EncodedBundle {
-  return encodeBundle({
-    vintage,
-    areas: ['00100', '40100'],
-    series: [
-      {
-        id: 'population',
-        unit: 'persons',
-        table: '12ey',
-        periods: ['2024'],
-        values: Float64Array.from(values),
-        states: Uint8Array.from(states),
-      },
-    ],
+interface BundleOptions {
+  /** Population values and states of the two areas. */
+  values?: number[];
+  states?: number[];
+  vintage?: number;
+  areas?: string[];
+  /** Extra series objects appended to the bundle, e.g. a quarterly one. */
+  extra?: object[];
+}
+
+function statsBundleData(options: BundleOptions = {}): Bundle {
+  const { values = [18_000, 13_000], states = [0, 0], vintage = 2026 } = options;
+  const areas = options.areas ?? ['00100', '40100'];
+  const series = MAP_SERIES.map((s): SeriesData => {
+    const periods = yearsOf(s.table);
+    if (s.id === 'population') {
+      return { ...s, periods, values: Float64Array.from(values), states: Uint8Array.from(states) };
+    }
+    // price_m2-flat2 2025: a value for 00100 only; 40100 is missing.
+    const v = periods.flatMap((p, i) => [
+      100 + i,
+      s.id === 'price_m2-flat2' && p === '2025' ? NaN : 200 + i,
+    ]);
+    const st = periods.flatMap((p) => [0, s.id === 'price_m2-flat2' && p === '2025' ? 3 : 0]);
+    return { ...s, periods, values: Float64Array.from(v), states: Uint8Array.from(st) };
   });
+  return { vintage, areas, series: [...series, ...((options.extra ?? []) as SeriesData[])] };
+}
+
+function statsBundle(options: BundleOptions = {}): EncodedBundle {
+  return encodeBundle(statsBundleData(options));
 }
 const STATS = statsBundle();
 
@@ -303,7 +324,7 @@ describe('build-data', () => {
   test('Tampered asset: a statistics bundle that differs from the lock fails with both checksums', async () => {
     const asset = layerGz(['00100', '40100']);
     const { root, distDir } = project(asset);
-    const other = statsBundle([18_001, 13_000]);
+    const other = statsBundle({ values: [18_001, 13_000] });
     await assert.rejects(
       buildData({
         catalogue: STATS_CATALOGUE,
@@ -321,7 +342,7 @@ describe('build-data', () => {
 
   test('Asset that fails the data tests: the build names the series', async () => {
     const asset = layerGz(['00100', '40100']);
-    const thin = statsBundle([18_000, NaN], [0, 3]);
+    const thin = statsBundle({ values: [18_000, NaN], states: [0, 3] });
     const { root, distDir } = project(asset, AREAS, statsLock(thin));
     await assert.rejects(
       buildData({
@@ -337,7 +358,7 @@ describe('build-data', () => {
 
   test('statistics of another vintage than the geometry stop the build', async () => {
     const asset = layerGz(['00100', '40100']);
-    const old = statsBundle(undefined, undefined, 2025);
+    const old = statsBundle({ vintage: 2025 });
     const { root, distDir } = project(asset, AREAS, statsLock(old, 2025));
     await assert.rejects(
       buildData({
@@ -364,6 +385,114 @@ describe('build-data', () => {
       }),
       /data\/stats\.lock\.json not found: run npm run etl:normalise and publish the release/,
     );
+  });
+
+  test('Default metric file: the latest year of two-room flat prices is the default', async () => {
+    const asset = layerGz(['00100', '40100']);
+    const { root, distDir } = project(asset);
+    const manifest = await buildData({
+      catalogue: STATS_CATALOGUE,
+      root,
+      distDir,
+      fetch: serving(asset),
+      run: fakeTools(),
+    });
+    assert.equal(manifest.version, 2);
+    assert.deepEqual(manifest.default, { metric: 'price_m2', dwellingType: 'flat2', year: 2025 });
+    const price = manifest.metrics.price_m2;
+    assert.equal(price?.unit, 'EUR/m2');
+    assert.equal(price.source, '13mu');
+    assert.deepEqual(price.dwellingTypes, ['studio', 'flat2', 'flat3', 'row']);
+    const file = price.series['price_m2-flat2']?.files['2025'] ?? '';
+    assert.match(file, /^data\/m\/price_m2-flat2-2025\.[0-9a-f]{8}\.json$/);
+    assert.ok(existsSync(join(distDir, file)));
+    assert.equal(manifest.metrics.population?.dwellingTypes, undefined);
+    assert.deepEqual(manifest.metrics.population?.series['population']?.years, [2024]);
+    assert.deepEqual(readJson<DataManifest>(join(distDir, 'data-manifest.json')), manifest);
+    // The manifest the build writes is one the app accepts.
+    assert.deepEqual(parseManifest(manifest), manifest);
+  });
+
+  test('Area without a price: null value and state 3, in area index order', async () => {
+    const asset = layerGz(['00100', '40100']);
+    const { root, distDir } = project(asset);
+    const manifest = await buildData({
+      catalogue: STATS_CATALOGUE,
+      root,
+      distDir,
+      fetch: serving(asset),
+      run: fakeTools(),
+    });
+    const path = manifest.metrics.price_m2?.series['price_m2-flat2']?.files['2025'] ?? '';
+    assert.deepEqual(readJson(join(distDir, path)), { v: [101, null], s: [0, 3] });
+    const pop = manifest.metrics.population?.series['population']?.files['2024'] ?? '';
+    // Area order: the first entry of every value file belongs to 00100, the first area.
+    assert.deepEqual(readJson(join(distDir, pop)), { v: [18_000, 13_000], s: [0, 0] });
+  });
+
+  test('a year in which no area has a value gets no file and is not listed', () => {
+    const dist = mkdtempSync(join(base, 'empty-year-'));
+    const data = statsBundleData();
+    const flat2 = data.series.find((x) => x.id === 'price_m2-flat2');
+    flat2?.states.fill(3, 0, 2);
+    const out = writeValueFiles(data, ['00100', '40100'], dist);
+    assert.deepEqual(out.metrics.price_m2?.series['price_m2-flat2']?.years, [2025]);
+    assert.ok(!out.files.some((f) => f.startsWith('data/m/price_m2-flat2-2024.')));
+  });
+
+  test('Quarterly series in the bundle: no value file is written and the build does not fail', () => {
+    const dist = mkdtempSync(join(base, 'quarterly-'));
+    const quarterly = {
+      id: 'price_m2_q-flat2',
+      unit: 'EUR/m2',
+      table: '15is',
+      freq: 'quarter',
+      periods: ['2026Q1'],
+      values: Float64Array.from([5000, 4000]),
+      states: Uint8Array.from([1, 1]),
+    };
+    const region = { ...quarterly, id: 'price_m2_q-flat2-region', by: 'zone' };
+    const out = writeValueFiles(
+      statsBundleData({ extra: [quarterly, region] }),
+      ['00100', '40100'],
+      dist,
+    );
+    assert.ok(out.files.every((f) => !f.includes('_q-')));
+    assert.equal(listFiles(join(dist, 'data', 'm')).length, out.files.length);
+  });
+
+  test('a quarterly series never stands in for a yearly map series of the same id', () => {
+    const dist = mkdtempSync(join(base, 'same-id-'));
+    const fake = {
+      id: 'population',
+      unit: 'persons',
+      table: '12ey',
+      freq: 'quarter',
+      periods: ['2026Q1'],
+      values: Float64Array.from([1, 1]),
+      states: Uint8Array.from([0, 0]),
+    };
+    const data = statsBundleData();
+    data.series.unshift(fake);
+    const out = writeValueFiles(data, ['00100', '40100'], dist);
+    assert.deepEqual(out.metrics.population?.series['population']?.years, [2024]);
+  });
+
+  test('Different area order: the build fails naming the first differing position', async () => {
+    const asset = layerGz(['00100', '40100']);
+    const swapped = statsBundle({ areas: ['40100', '00100'] });
+    const { root, distDir } = project(asset, AREAS, statsLock(swapped));
+    await assert.rejects(
+      buildData({
+        catalogue: STATS_CATALOGUE,
+        root,
+        distDir,
+        fetch: serving(asset, [], swapped.gz),
+        run: fakeTools(),
+      }),
+      /statistics bundle areas differ from the area index at position 0: bundle 40100, area index 00100/,
+    );
+    assert.ok(!existsSync(join(distDir, 'data-manifest.json')));
   });
 
   test('a different tippecanoe version stops the build', async () => {

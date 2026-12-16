@@ -8,7 +8,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { gzipSync } from 'node:zlib';
 
-import { parseManifest } from '../src/core/data-manifest.ts';
+import { parseManifest, valueFilePath } from '../src/core/data-manifest.ts';
 
 export const BUDGETS = {
   /** Application code loaded at start-up: the entry chunk and its static imports, without MapLibre. */
@@ -19,7 +19,7 @@ export const BUDGETS = {
   mapWorker: 160_000,
   /** All CSS, including MapLibre's. */
   css: 14_000,
-  /** The data manifest plus the area index. */
+  /** The data manifest, the area index and the default metric's value file. */
   startupData: 150_000,
   /** Any single map tile. */
   tile: 100_000,
@@ -101,13 +101,19 @@ export function measure(dir: string): SizeReport {
   );
   const chunks = startupChunks(viteManifest);
   const tilePrefix = dataManifest.tiles.slice(0, dataManifest.tiles.indexOf('{'));
+  const { metric, dwellingType, year } = dataManifest.default;
+  const defaultValues = valueFilePath(dataManifest, metric, dwellingType, year);
 
   const groups: Record<BudgetName, string[]> = {
     appStartup: chunks.app,
     mapEngine: chunks.engine,
     mapWorker: files.filter((f) => WORKER.test(f)),
     css: files.filter((f) => f.endsWith('.css')),
-    startupData: ['data-manifest.json', dataManifest.areas],
+    startupData: [
+      'data-manifest.json',
+      dataManifest.areas,
+      ...(defaultValues ? [defaultValues] : []),
+    ],
     tile: files.filter((f) => f.startsWith(tilePrefix) && f.endsWith('.pbf')),
   };
 
