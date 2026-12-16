@@ -17,6 +17,7 @@ import type { Catalogue } from '../etl/normalise/catalogue.ts';
 import type { StatsLock } from '../etl/normalise/lock.ts';
 import { parseManifest } from '../src/core/data-manifest.ts';
 import { buildData, checkStatistics, checkTippecanoe, listFiles, type Run } from './build-data.ts';
+import { DERIVED, inputsOf } from './derive.ts';
 import { writeValueFiles } from './value-files.ts';
 
 const AREAS: AreaRecord[] = [
@@ -57,13 +58,24 @@ function layerGz(codes: string[]): Buffer {
 
 const ASSET_URL = 'https://github.com/o/r/releases/download/geometry-2026/pno_2026.test.geojson.gz';
 
-// A statistics bundle for the two test areas with every map metric series, and the catalogue it is
-// checked against. Population has one year; the price series two, so the default is 2025.
+// A statistics bundle for the two test areas with every published map metric series and every
+// input of the derived series, and the catalogue it is checked against. Population has one year;
+// the price series two, so the default is 2025.
 const STATS_URL =
   'https://github.com/o/r/releases/download/stats-2026-12-13-00000000/stats.00000000.json.gz';
-const MAP_SERIES = MAP_METRICS.flatMap((m) =>
+const PUBLISHED_METRICS = MAP_METRICS.filter((m) => !m.derived);
+const PUBLISHED_SERIES = PUBLISHED_METRICS.flatMap((m) =>
   allSeries(m).map((id) => ({ id, unit: m.unit, table: m.source })),
 );
+const MAP_SERIES = [
+  ...PUBLISHED_SERIES,
+  ...DERIVED.flatMap((d) =>
+    inputsOf(d).map((id) => ({ id, unit: 'count', table: d.table })),
+  ).filter(
+    (s, i, all) =>
+      !PUBLISHED_SERIES.some((p) => p.id === s.id) && all.findIndex((x) => x.id === s.id) === i,
+  ),
+];
 const yearsOf = (table: string) => (table === '13mu' ? ['2024', '2025'] : ['2024']);
 const STATS_CATALOGUE: Catalogue = {
   tables: [],
@@ -535,7 +547,7 @@ describe('build-data', () => {
     const data = statsBundleData();
     const flat2 = data.series.find((x) => x.id === 'price_m2-flat2');
     flat2?.states.fill(3, 0, 2);
-    const out = writeValueFiles(data, ['00100', '40100'], dist);
+    const out = writeValueFiles(data, ['00100', '40100'], dist, PUBLISHED_METRICS);
     assert.deepEqual(out.metrics.price_m2?.series['price_m2-flat2']?.years, [2025]);
     assert.ok(!out.files.some((f) => f.startsWith('data/m/price_m2-flat2-2024.')));
   });
@@ -556,6 +568,7 @@ describe('build-data', () => {
       statsBundleData({ extra: [quarterly, region] }),
       ['00100', '40100'],
       dist,
+      PUBLISHED_METRICS,
     );
     assert.ok(out.files.every((f) => !f.includes('_q-')));
     assert.equal(listFiles(join(dist, 'data', 'm')).length, out.files.length);
@@ -574,8 +587,127 @@ describe('build-data', () => {
     };
     const data = statsBundleData();
     data.series.unshift(fake);
-    const out = writeValueFiles(data, ['00100', '40100'], dist);
+    const out = writeValueFiles(data, ['00100', '40100'], dist, PUBLISHED_METRICS);
     assert.deepEqual(out.metrics.population?.series['population']?.years, [2024]);
+  });
+
+  test('Build derives from the checked bundle: price change and shares get value files', async () => {
+    const asset = layerGz(['00100', '40100']);
+    const { root, distDir } = project(asset);
+    const manifest = await buildData({
+      catalogue: STATS_CATALOGUE,
+      root,
+      distDir,
+      fetch: serving(asset),
+      run: fakeTools(),
+    });
+    const change = manifest.metrics.price_change;
+    assert.equal(change?.kind, 'change');
+    assert.equal(change.derived, true);
+    assert.equal(change.unit, '%');
+    // 2024 is the first year, so only 2025 has a change: 101 after 100 is +1.0 %; 40100 has no
+    // 2025 two-room price.
+    const flat2 = change.series['price_change-flat2'];
+    assert.deepEqual(flat2?.years, [2025]);
+    assert.deepEqual(readJson(join(distDir, flat2.files['2025'] ?? '')), {
+      v: [1, null],
+      s: [0, 3],
+    });
+    // Each input is 100 + period for 00100 and 200 + period for 40100: owner / households = 100 %.
+    const owner = manifest.metrics.households_owner_share?.series['households_owner_share'];
+    assert.deepEqual(readJson(join(distDir, owner?.files['2024'] ?? '')), {
+      v: [100, 100],
+      s: [0, 0],
+    });
+    assert.equal(manifest.metrics.population?.kind, 'level');
+    assert.equal(manifest.metrics.population.derived, undefined);
+    assert.deepEqual(parseManifest(manifest), manifest);
+  });
+
+  test('Files are listed in the manifest: every reference and percentile file exists', async () => {
+    const asset = layerGz(['00100', '40100']);
+    const { root, distDir } = project(asset);
+    const manifest = await buildData({
+      catalogue: STATS_CATALOGUE,
+      root,
+      distDir,
+      fetch: serving(asset),
+      run: fakeTools(),
+    });
+    const named: string[] = [];
+    for (const metric of Object.values(manifest.metrics)) {
+      for (const entry of Object.values(metric.series)) {
+        assert.ok(entry.reference, 'every series has reference values');
+        named.push(entry.reference, ...Object.values(entry.percentiles ?? {}));
+        assert.deepEqual(Object.keys(entry.percentiles ?? {}), entry.years.map(String));
+      }
+    }
+    for (const path of named) assert.ok(existsSync(join(distDir, path)), path);
+    const written = [
+      ...listFiles(join(distDir, 'data', 'r')),
+      ...listFiles(join(distDir, 'data', 'p')),
+    ];
+    assert.equal(written.length, named.length, 'no unlisted reference or percentile file');
+
+    const pop = manifest.metrics.population?.series['population'];
+    assert.deepEqual(readJson(join(distDir, pop?.reference ?? '')), {
+      years: [2024],
+      national: [15_500],
+      municipalities: { '091': [null], '179': [null] },
+    });
+    assert.deepEqual(readJson(join(distDir, pop?.percentiles?.['2024'] ?? '')), [100, 0]);
+  });
+
+  test('two builds of the same bundle give identical file names', async () => {
+    const asset = layerGz(['00100', '40100']);
+    const a = project(asset);
+    const b = project(asset);
+    const build = (p: { root: string; distDir: string }) =>
+      buildData({ catalogue: STATS_CATALOGUE, ...p, fetch: serving(asset), run: fakeTools() });
+    const [ma, mb] = [await build(a), await build(b)];
+    assert.deepEqual(ma.metrics, mb.metrics);
+    assert.deepEqual(
+      listFiles(join(a.distDir, 'data')).map((f) => f.slice(a.distDir.length)),
+      listFiles(join(b.distDir, 'data')).map((f) => f.slice(b.distDir.length)),
+    );
+  });
+
+  test('Failed statistics check stops before deriving: nothing is written', async () => {
+    const asset = layerGz(['00100', '40100']);
+    const bad = statsBundle({ values: [999_999, 13_000] });
+    const { root, distDir } = project(asset, AREAS, statsLock(bad));
+    await assert.rejects(
+      buildData({
+        catalogue: STATS_CATALOGUE,
+        root,
+        distDir,
+        fetch: serving(asset, [], bad.gz),
+        run: fakeTools(),
+      }),
+      /fails 1 data tests/,
+    );
+    assert.ok(!existsSync(join(distDir, 'data')));
+    assert.ok(!existsSync(join(distDir, 'data-manifest.json')));
+  });
+
+  test('Share above 100: the build fails naming the series, the year and the postal code', async () => {
+    const asset = layerGz(['00100', '40100']);
+    const data = statsBundleData();
+    const rented = data.series.find((x) => x.id === 'households_rented');
+    if (rented) rented.values[1] = 450; // 40100: 450 rented of 200 households
+    const bad = encodeBundle(data);
+    const { root, distDir } = project(asset, AREAS, statsLock(bad));
+    await assert.rejects(
+      buildData({
+        catalogue: STATS_CATALOGUE,
+        root,
+        distDir,
+        fetch: serving(asset, [], bad.gz),
+        run: fakeTools(),
+      }),
+      /derived figures fail 1 data tests:\n- households_rented_share 2024 40100: 225 is outside 0–100/,
+    );
+    assert.ok(!existsSync(join(distDir, 'data-manifest.json')));
   });
 
   test('Different area order: the build fails naming the first differing position', async () => {

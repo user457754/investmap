@@ -1,6 +1,6 @@
 // Finnish number, unit and metric texts. Pure, so they can be tested without a DOM.
 
-import type { DwellingType, MetricId, Unit } from '../core/map-metrics.ts';
+import type { DwellingType, MetricGroup, MetricId, Unit } from '../core/map-metrics.ts';
 import { t } from '../i18n/index.ts';
 
 const NUMBER = new Intl.NumberFormat('fi-FI', { maximumFractionDigits: 1 });
@@ -20,6 +20,10 @@ export function formatValue(value: number, unit: Unit): string {
 
 export function metricLabel(metric: MetricId): string {
   return t(`metric.${metric}`);
+}
+
+export function groupLabel(group: MetricGroup): string {
+  return t(`group.${group}`);
 }
 
 export function dwellingLabel(type: DwellingType): string {

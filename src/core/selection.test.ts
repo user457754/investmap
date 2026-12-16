@@ -27,6 +27,7 @@ const MANIFEST: DataManifest = {
   metrics: {
     price_m2: {
       unit: 'EUR/m2',
+      kind: 'level',
       source: '13mu',
       dwellingTypes: ['studio', 'flat2', 'flat3', 'row'],
       series: {
@@ -34,8 +35,20 @@ const MANIFEST: DataManifest = {
         'price_m2-row': files('price_m2-row', PRICE_YEARS),
       },
     },
+    price_change: {
+      unit: '%',
+      kind: 'change',
+      derived: true,
+      source: '13mu',
+      dwellingTypes: ['studio', 'flat2', 'flat3', 'row'],
+      series: {
+        'price_change-flat2': files('price_change-flat2', [2019, 2020, 2025]),
+        'price_change-row': files('price_change-row', [2019, 2020, 2025]),
+      },
+    },
     transactions: {
       unit: 'count',
+      kind: 'level',
       source: '13mu',
       dwellingTypes: ['studio', 'flat2', 'flat3', 'row'],
       series: {
@@ -45,6 +58,7 @@ const MANIFEST: DataManifest = {
     },
     population: {
       unit: 'persons',
+      kind: 'level',
       source: '12ey',
       series: { population: files('population', [2010, 2020, 2024]) },
     },
@@ -60,7 +74,12 @@ describe('selection', () => {
   });
 
   test('metrics and dwelling types are those with values', () => {
-    assert.deepEqual(availableMetrics(MANIFEST), ['price_m2', 'transactions', 'population']);
+    assert.deepEqual(availableMetrics(MANIFEST), [
+      'price_m2',
+      'price_change',
+      'transactions',
+      'population',
+    ]);
     assert.deepEqual(availableDwellingTypes(MANIFEST, 'price_m2'), ['flat2', 'row']);
     assert.deepEqual(availableDwellingTypes(MANIFEST, 'population'), []);
   });
@@ -95,6 +114,14 @@ describe('selection', () => {
     const rows = changeSelection(MANIFEST, DEFAULT, { dwellingType: 'row' }) ?? DEFAULT;
     const pop = changeSelection(MANIFEST, rows, { metric: 'population' }) ?? DEFAULT;
     assert.equal(changeSelection(MANIFEST, pop, { metric: 'price_m2' })?.dwellingType, 'row');
+  });
+
+  test('Selecting price change: two-room flats stay selected, in the same year', () => {
+    assert.deepEqual(changeSelection(MANIFEST, DEFAULT, { metric: 'price_change' }), {
+      metric: 'price_change',
+      dwellingType: 'flat2',
+      year: 2025,
+    });
   });
 
   test('a choice without values gives null', () => {

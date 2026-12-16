@@ -7,9 +7,9 @@ import {
   availableYears,
   type Selection,
 } from '../core/selection.ts';
-import { isDwellingType, isMetricId } from '../core/map-metrics.ts';
+import { isDwellingType, isMetricId, mapMetric, type MetricId } from '../core/map-metrics.ts';
 import { t } from '../i18n/index.ts';
-import { dwellingLabel, metricLabel } from '../map/format.ts';
+import { dwellingLabel, groupLabel, metricLabel } from '../map/format.ts';
 import type { LegendModel } from '../map/legend.ts';
 
 function byId<T extends HTMLElement>(id: string): T {
@@ -18,15 +18,31 @@ function byId<T extends HTMLElement>(id: string): T {
   return el as T;
 }
 
+function option(value: string, label: string): HTMLOptionElement {
+  const el = document.createElement('option');
+  el.value = value;
+  el.textContent = label;
+  return el;
+}
+
 function setOptions(select: HTMLSelectElement, options: [value: string, label: string][]): void {
-  select.replaceChildren(
-    ...options.map(([value, label]) => {
-      const option = document.createElement('option');
-      option.value = value;
-      option.textContent = label;
-      return option;
-    }),
-  );
+  select.replaceChildren(...options.map(([value, label]) => option(value, label)));
+}
+
+/** The metric options in one labelled group per subject (prices, population, …). */
+function setMetricOptions(select: HTMLSelectElement, metrics: readonly MetricId[]): void {
+  const groups: HTMLOptGroupElement[] = [];
+  for (const id of metrics) {
+    const label = groupLabel(mapMetric(id).group);
+    let group = groups.at(-1);
+    if (group?.label !== label) {
+      group = document.createElement('optgroup');
+      group.label = label;
+      groups.push(group);
+    }
+    group.append(option(id, metricLabel(id)));
+  }
+  select.replaceChildren(...groups);
 }
 
 export interface Controls {
@@ -57,10 +73,7 @@ export function createControls(
     if (label) label.textContent = text;
   }
   error.textContent = t('controls.loadError');
-  setOptions(
-    metric,
-    availableMetrics(manifest).map((id) => [id, metricLabel(id)]),
-  );
+  setMetricOptions(metric, availableMetrics(manifest));
   form.addEventListener('submit', (e) => {
     e.preventDefault();
   });

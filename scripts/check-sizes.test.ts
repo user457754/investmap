@@ -59,6 +59,7 @@ function fixture(options: FixtureOptions = {}): string {
       metrics: {
         price_m2: {
           unit: 'EUR/m2',
+          kind: 'level',
           source: '13mu',
           dwellingTypes: ['studio', 'flat2', 'flat3', 'row'],
           series: {

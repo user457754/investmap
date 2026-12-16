@@ -4,12 +4,16 @@
 //   dist/data/m/<series>-<year>.<hash>.json
 //                                      values and states of one map metric series and year,
 //                                      in area index order
+//   dist/data/r/<series>.<hash>.json   national and municipal medians of a series per year
+//   dist/data/p/<series>-<year>.<hash>.json
+//                                      national percentile of each area, in area index order
 //   dist/data-manifest.json            tells the app the current file names, metrics and default
 //
 // The geometry comes only from the GitHub Release asset named in data/geometry.lock.json, checked
 // against its SHA-256 and size. The statistics bundle named in data/stats.lock.json is downloaded
-// and checked the same way, and must pass the data tests before its map metrics are published. The
-// build never contacts Statistics Finland.
+// and checked the same way, and must pass the data tests before its map metrics are published.
+// The derived figures (change % and shares) are then calculated from that bundle and must pass
+// their own data tests before anything is written. The build never contacts Statistics Finland.
 
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -36,7 +40,8 @@ import { checkSeries } from '../etl/normalise/check.ts';
 import { parseLock, type StatsLock } from '../etl/normalise/lock.ts';
 import type { AreaIndex } from '../src/core/area-index.ts';
 import { MANIFEST_VERSION, type DataManifest } from '../src/core/data-manifest.ts';
-import type { MapMetric } from '../src/core/map-metrics.ts';
+import { MAP_METRICS, type MapMetric } from '../src/core/map-metrics.ts';
+import { deriveForMap } from './derive.ts';
 import type { AreaRecord } from '../etl/geometry/validate.ts';
 import type { GeometryLock } from '../etl/geometry/snapshot.ts';
 import { checkAreaOrder, writeValueFiles } from './value-files.ts';
@@ -246,12 +251,20 @@ export async function buildData(options: BuildOptions): Promise<DataManifest> {
     layer.features.map((f) => String(f.properties?.posti_alue)),
     areas,
   );
+  const codes = areas.map((a) => a.code);
   const { bundle } = await checkStatistics(
     root,
     lock.vintage,
-    areas.map((a) => a.code),
+    codes,
     options.catalogue ?? CATALOGUE,
     options.fetch,
+  );
+  const metrics = options.mapMetrics ?? MAP_METRICS;
+  const figures = deriveForMap(
+    bundle,
+    metrics,
+    codes,
+    areas.map((a) => a.municipalityCode),
   );
 
   mkdirSync(join(root, '.cache'), { recursive: true });
@@ -274,12 +287,7 @@ export async function buildData(options: BuildOptions): Promise<DataManifest> {
     const indexName = `data/areas.${sha256(Buffer.from(indexJson)).slice(0, 8)}.json`;
     mkdirSync(join(distDir, 'data'), { recursive: true });
     writeFileSync(join(distDir, indexName), indexJson);
-    const values = writeValueFiles(
-      bundle,
-      areas.map((a) => a.code),
-      distDir,
-      options.mapMetrics,
-    );
+    const values = writeValueFiles(figures.bundle, codes, distDir, metrics, figures.panel);
 
     const manifest: DataManifest = {
       version: MANIFEST_VERSION,
@@ -309,9 +317,10 @@ if (import.meta.main) {
   }
   const manifest = await buildData({ root, distDir });
   const tiles = listFiles(join(distDir, manifest.tiles.split('/{z}')[0] ?? 't')).length;
-  const valueFiles = listFiles(join(distDir, 'data', 'm')).length;
+  const count = (sub: string) => listFiles(join(distDir, 'data', sub)).length;
   console.log(
-    `areas ${manifest.areas}, ${tiles} tiles in ${manifest.tiles}, ${valueFiles} value files, ` +
+    `areas ${manifest.areas}, ${tiles} tiles in ${manifest.tiles}, ${count('m')} value files, ` +
+      `${count('r')} reference files, ${count('p')} percentile files, ` +
       `default ${manifest.default.metric} ${manifest.default.dwellingType} ${manifest.default.year}`,
   );
 }

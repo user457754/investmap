@@ -352,11 +352,50 @@ test('the selectors and legend pass the accessibility scan for every kind of met
   await openMap(page);
   await expect(page.locator('#controls')).toBeVisible();
   await expect(page.locator('#legend')).toBeVisible();
-  for (const metric of ['price_m2', 'population']) {
+  for (const metric of ['price_m2', 'population', 'price_change', 'households_rented_share']) {
     await page.locator('#metric').selectOption(metric);
     await waitForIdle(page);
     const scan = await new AxeBuilder({ page }).analyze();
     expect(scan.violations.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
   }
   expect(await page.evaluate(() => window.__cspViolations)).toEqual([]);
+});
+
+test('Start-up does not load reference data, and population change % recolours the map', async ({
+  page,
+}) => {
+  const requested: string[] = [];
+  page.on('request', (r) => requested.push(new URL(r.url()).pathname));
+  const session = await openMap(page);
+  const panelData = () => requested.filter((path) => /^\/data\/[rp]\//.test(path));
+  expect(panelData()).toEqual([]);
+
+  await page.locator('#metric').selectOption('population_change');
+  await expect(legendHeading(page)).toHaveText('Asukasmäärän muutos, 2024');
+  await expect(page.locator('#legend-source')).toContainText('Laskettu Tilastokeskuksen tiedoista');
+  await expect(page.locator('#legend-classes li').first()).toContainText('%');
+  await waitForIdle(page);
+  expect(await valueAreaCount(page)).toBeGreaterThan(2900);
+  // Falls and rises get the two ends of the diverging palette.
+  const colours = await page.evaluate((layer) => {
+    const colour = window.__investmap?.map.getPaintProperty(layer, 'fill-color');
+    const parts: unknown[] = Array.isArray(colour) ? colour : [];
+    return parts.slice(2, -1).filter((_, i) => i % 2 === 1);
+  }, FILL_LAYER);
+  expect(colours).toContain('#e66101');
+  expect(colours).toContain('#5e3c99');
+  expect(panelData()).toEqual([]);
+  expect(session.errors).toEqual([]);
+});
+
+test('the metric selector groups the metrics by subject, and price change keeps the dwelling type', async ({
+  page,
+}) => {
+  await openMap(page);
+  await expect(page.locator('#metric optgroup')).toHaveCount(5);
+  await expect(page.locator('#metric optgroup').first()).toHaveAttribute('label', 'Asuntokaupat');
+  await page.locator('#dwelling').selectOption('row');
+  await page.locator('#metric').selectOption('price_change');
+  await expect(page.locator('#dwelling')).toHaveValue('row');
+  await expect(legendHeading(page)).toHaveText('Neliöhinnan muutos, rivitalot, 2025');
 });

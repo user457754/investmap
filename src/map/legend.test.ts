@@ -58,3 +58,23 @@ describe('details value', () => {
     assert.equal(valueRow(DEFAULT, 'EUR/m2', null, 2)[1], 'Ei julkaistu');
   });
 });
+
+describe('derived metrics', () => {
+  test('Derived metric is labelled: the source line says it is calculated', () => {
+    const selection: Selection = { metric: 'population_change', dwellingType: 'flat2', year: 2024 };
+    const model = legendModel(selection, '%', '12ey', classify([1, 2], [0, 0]), true);
+    assert.equal(model.title, 'Asukasmäärän muutos, 2024');
+    assert.equal(
+      model.source,
+      'Laskettu Tilastokeskuksen tiedoista, taulukko 12ey, 2024, CC BY 4.0',
+    );
+    assert.match(model.classes[0]?.label ?? '', / %$/);
+  });
+
+  test('Selecting price change: the title keeps the dwelling type', () => {
+    assert.equal(
+      selectionTitle({ metric: 'price_change', dwellingType: 'flat2', year: 2025 }),
+      'Neliöhinnan muutos, kerrostalokaksiot, 2025',
+    );
+  });
+});

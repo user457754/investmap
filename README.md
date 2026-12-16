@@ -3,8 +3,10 @@
 A browser-based map of Finnish postal code areas, in Finnish (Sijoituskartta). The map colours
 every postal code area of the whole country by a statistic: price per m² and number of transactions
 of old dwellings by dwelling type, population, mean and median income, households, average household
-size and dwellings, for every year Statistics Finland publishes. Tapping an area shows its postal
-code, name, municipality and the value of the selected statistic.
+size and dwellings, for every year Statistics Finland publishes. It also shows figures calculated
+from them: the yearly change of prices and population, the age structure, household types, tenure
+and the share of dwellings in blocks of flats. Tapping an area shows its postal code, name,
+municipality and the value of the selected statistic.
 
 InvestMap shows statistics. It is not investment advice.
 
