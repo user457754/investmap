@@ -9,6 +9,11 @@ updates:
     groups:
       minor-and-patch:
         update-types: [minor, patch]
+    ignore:
+      # typescript-eslint supports only TypeScript below 6.1, so TypeScript 7 fails lint.
+      # Remove this rule when typescript-eslint supports TypeScript 7.
+      - dependency-name: typescript
+        versions: ['>=7']
 
   - package-ecosystem: github-actions
     directory: /
