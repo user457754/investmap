@@ -16,7 +16,7 @@
 // file, for the scheduled update workflow.
 
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { basename, join, relative } from 'node:path';
+import { basename, dirname, join, relative } from 'node:path';
 import { parseArgs } from 'node:util';
 import { gunzipSync } from 'node:zlib';
 
@@ -97,6 +97,8 @@ export async function normalise(options: NormaliseOptions): Promise<NormaliseRes
   const result = await run(options);
   if (options.resultFile !== undefined) {
     const file = resultFile(result, options.root);
+    // Without a change nothing else creates the directory (e.g. .cache/stats on a fresh runner).
+    mkdirSync(dirname(options.resultFile), { recursive: true });
     writeFileSync(`${options.resultFile}.part`, `${JSON.stringify(file, null, 2)}\n`);
     renameSync(`${options.resultFile}.part`, options.resultFile);
   }

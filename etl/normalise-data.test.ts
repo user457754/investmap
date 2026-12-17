@@ -362,7 +362,8 @@ describe('etl:normalise', () => {
     const root = project();
     const first = await normalise(options(root));
     assert.ok(first.status === 'released');
-    const resultPath = join(root, 'result.json');
+    // A directory that does not exist yet, like .cache/stats on a fresh runner.
+    const resultPath = join(root, 'out', 'stats', 'result.json');
     const second = await normalise({ ...options(root), resultFile: resultPath });
     assert.equal(second.status, 'unchanged');
     assert.deepEqual(JSON.parse(readFileSync(resultPath, 'utf8')), {
