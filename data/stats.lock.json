@@ -1,6 +1,6 @@
 {
-  "tag": "stats-2026-12-16-f0dbe04d",
-  "url": "https://github.com/user457754/investmap/releases/download/stats-2026-12-16-f0dbe04d/stats.f0dbe04d.json.gz",
+  "tag": "stats-2026-12-17-f0dbe04d",
+  "url": "https://github.com/user457754/investmap/releases/download/stats-2026-12-17-f0dbe04d/stats.f0dbe04d.json.gz",
   "sha256": "23bab7c078402bd9219ff961d359ed3de417cec1faf8e90d553f71bfcb907bd9",
   "bytes": 2375380,
   "contentSha256": "f0dbe04d62a63b9238201ed721903bc64b2f3ecadc0eafd32d24b02b91aa5aae",
@@ -14,7 +14,7 @@
       "sha256": "c69760b241d9eef3c146c0e5819269331a60a7701d1f2d5187c0cad08c0db9a9",
       "fetchedAt": "2026-12-13T20:29:48.796Z",
       "file": "13mu.px",
-      "releaseUrl": "https://github.com/user457754/investmap/releases/download/stats-2026-12-16-f0dbe04d/13mu.px"
+      "releaseUrl": "https://github.com/user457754/investmap/releases/download/stats-2026-12-17-f0dbe04d/13mu.px"
     },
     {
       "table": "15is",
@@ -24,7 +24,7 @@
       "sha256": "6c804b5225bcb36c0217633b330f6b8d353ff6dbe7467a524027621498e8ee1f",
       "fetchedAt": "2026-12-13T20:29:49.137Z",
       "file": "15is.px",
-      "releaseUrl": "https://github.com/user457754/investmap/releases/download/stats-2026-12-16-f0dbe04d/15is.px"
+      "releaseUrl": "https://github.com/user457754/investmap/releases/download/stats-2026-12-17-f0dbe04d/15is.px"
     },
     {
       "table": "15fa",
@@ -34,7 +34,7 @@
       "sha256": "c9fc57584bfa46598650e10f7a78356361656773c37eecdec68cecb037cacae8",
       "fetchedAt": "2026-12-13T20:29:49.271Z",
       "file": "15fa.px",
-      "releaseUrl": "https://github.com/user457754/investmap/releases/download/stats-2026-12-16-f0dbe04d/15fa.px"
+      "releaseUrl": "https://github.com/user457754/investmap/releases/download/stats-2026-12-17-f0dbe04d/15fa.px"
     },
     {
       "table": "12ey",
@@ -44,7 +44,7 @@
       "sha256": "f538e04d19d4fb78f26b04648149b5b83977cca7406ad2366c16c9a40fce07c2",
       "fetchedAt": "2026-12-13T20:29:49.624Z",
       "file": "12ey_ja2026.px",
-      "releaseUrl": "https://github.com/user457754/investmap/releases/download/stats-2026-12-16-f0dbe04d/12ey_ja2026.px",
+      "releaseUrl": "https://github.com/user457754/investmap/releases/download/stats-2026-12-17-f0dbe04d/12ey_ja2026.px",
       "publicationYear": 2026
     },
     {
@@ -55,7 +55,7 @@
       "sha256": "6d399b0e4ea5ea6da010b03677ba337d430e9c7434ae78373b0eba94f7012a29",
       "fetchedAt": "2026-12-13T20:29:50.334Z",
       "file": "12f1_ja2026.px",
-      "releaseUrl": "https://github.com/user457754/investmap/releases/download/stats-2026-12-16-f0dbe04d/12f1_ja2026.px",
+      "releaseUrl": "https://github.com/user457754/investmap/releases/download/stats-2026-12-17-f0dbe04d/12f1_ja2026.px",
       "publicationYear": 2026
     },
     {
@@ -66,7 +66,7 @@
       "sha256": "fa9a305823e524e7450d162f89592a5b372a7a6dad777985d0b73c0775c1e684",
       "fetchedAt": "2026-12-13T20:29:50.801Z",
       "file": "12f2_ja2026.px",
-      "releaseUrl": "https://github.com/user457754/investmap/releases/download/stats-2026-12-16-f0dbe04d/12f2_ja2026.px",
+      "releaseUrl": "https://github.com/user457754/investmap/releases/download/stats-2026-12-17-f0dbe04d/12f2_ja2026.px",
       "publicationYear": 2026
     },
     {
@@ -77,7 +77,7 @@
       "sha256": "23dff46e4569e1e606fe23c7d0f0dbb460ad6ddd8c4c81fd65e12d8d2de56bcb",
       "fetchedAt": "2026-12-13T20:29:51.303Z",
       "file": "12f4_ja2026.px",
-      "releaseUrl": "https://github.com/user457754/investmap/releases/download/stats-2026-12-16-f0dbe04d/12f4_ja2026.px",
+      "releaseUrl": "https://github.com/user457754/investmap/releases/download/stats-2026-12-17-f0dbe04d/12f4_ja2026.px",
       "publicationYear": 2026
     },
     {
@@ -88,7 +88,7 @@
       "sha256": "39b067736bccabe26b0b49b80c642c73141c7f198b82b0b4b2309ec153df27c9",
       "fetchedAt": "2026-12-16T17:28:26.195Z",
       "file": "alue_43_20260625.json",
-      "releaseUrl": "https://github.com/user457754/investmap/releases/download/stats-2026-12-16-f0dbe04d/alue_43_20260625.json"
+      "releaseUrl": "https://github.com/user457754/investmap/releases/download/stats-2026-12-17-f0dbe04d/alue_43_20260625.json"
     },
     {
       "table": "alue_44_20260101",
@@ -98,17 +98,17 @@
       "sha256": "fc428a8320f6a6db525e3ed2df0928369fe6c15dd941d9769570f7d38be38337",
       "fetchedAt": "2026-12-16T17:28:26.518Z",
       "file": "alue_44_20260101.json",
-      "releaseUrl": "https://github.com/user457754/investmap/releases/download/stats-2026-12-16-f0dbe04d/alue_44_20260101.json"
+      "releaseUrl": "https://github.com/user457754/investmap/releases/download/stats-2026-12-17-f0dbe04d/alue_44_20260101.json"
     },
     {
       "table": "kunta_1_20260101#maakunta_1_20260101",
       "kind": "classification",
       "url": "https://api.stat.fi/classificationservice/open/api/classifications/v2/correspondenceTables/kunta_1_20260101%23maakunta_1_20260101/maps?format=json",
       "bytes": 44353,
-      "sha256": "8bc8bf20b686cb038f5e41bf3e7d3b1a54e3921d1a1cca4a6e88618ab37666c3",
-      "fetchedAt": "2026-12-16T17:28:26.739Z",
+      "sha256": "d8b573bb709a5379c6c99c67b7fd12e42e9649b376cb949f73a808232385578d",
+      "fetchedAt": "2026-12-17T05:10:38.945Z",
       "file": "kunta_1_20260101-maakunta_1_20260101.json",
-      "releaseUrl": "https://github.com/user457754/investmap/releases/download/stats-2026-12-16-f0dbe04d/kunta_1_20260101-maakunta_1_20260101.json"
+      "releaseUrl": "https://github.com/user457754/investmap/releases/download/stats-2026-12-17-f0dbe04d/kunta_1_20260101-maakunta_1_20260101.json"
     }
   ],
   "series": [
