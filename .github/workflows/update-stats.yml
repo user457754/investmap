@@ -7,7 +7,7 @@
 # Jobs and their token:
 #   update   read-only; the only job that installs npm dependencies and processes outside data
 #   publish  creates the release, pushes `etl/stats-update`, opens or edits the pull request and
-#            starts CI and CodeQL on it; runs only code from `main` and installs no dependencies
+#            runs only code from `main` and installs no dependencies
 #   report   opens, comments on or closes the failure issue; checks out nothing
 name: Statistics update
 
@@ -119,7 +119,6 @@ jobs:
     permissions:
       contents: write # release and branch
       pull-requests: write # open or edit the update pull request
-      actions: write # start CI and CodeQL on the update branch
     env:
       TAG: ${{ needs.update.outputs.tag }}
       GH_TOKEN: ${{ github.token }}
@@ -201,17 +200,6 @@ jobs:
                 --body-file "$RUNNER_TEMP/body.md"
             fi
           } 2>&1 | tee "$LOGS/pr.log"
-
-      # Pull requests opened with the workflow token start no workflows, so the required checks
-      # are started here on the branch; they report on its head commit, the pull request's.
-      - name: Start the checks
-        run: |
-          LOGS="$RUNNER_TEMP/logs"
-          printf '%s\n%s\n' 'Start the checks' checks.log > "$LOGS/step"
-          {
-            gh workflow run ci.yml --ref "$BRANCH"
-            gh workflow run codeql.yml --ref "$BRANCH"
-          } 2>&1 | tee "$LOGS/checks.log"
 
       - name: Upload the logs
         if: always()
