@@ -30,6 +30,7 @@ test('a normal report: release link, run link, the whole report in a code block,
   const body = prBody({ result: result(report), repo: 'o/r', runUrl: RUN });
   assert.ok(body.includes(`[${TAG}](https://github.com/o/r/releases/tag/${TAG})`));
   assert.ok(body.includes(`Run: ${RUN}`));
+  assert.ok(body.includes('click **Approve and run workflows**'));
   assert.ok(body.includes(`\`\`\`\n${report}\n\`\`\`\n`));
   assert.match(body, /## Review\n\n- \[ \] /);
   assert.ok(!body.includes('shortened'));

@@ -57,6 +57,8 @@ export function prBody({ result, repo, runUrl }: BodyInput): string {
     `Every asset was downloaded again and matched \`${result.lockPath}\` before this pull request was opened.`,
     `This pull request changes only \`${result.lockPath}\`; the site keeps the current statistics until it is merged.`,
     '',
+    'To review: click **Approve and run workflows** so the required checks run, check the report below, then approve and merge.',
+    '',
     `Run: ${runUrl}`,
     '',
     '## Change report',
