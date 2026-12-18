@@ -5,15 +5,33 @@ import './app.css';
 
 import type { Area } from '../core/area-index.ts';
 import { createAreaLookup } from '../core/area-index.ts';
-import { classifyFor } from '../core/classify.ts';
-import { valueFilePath, type ValueFile } from '../core/data-manifest.ts';
+import { classifyFor, classifyZones } from '../core/classify.ts';
+import {
+  periodFrequency,
+  seriesFiles,
+  valueFilePath,
+  type ValueFile,
+  type ZoneFile,
+} from '../core/data-manifest.ts';
 import { mapMetric } from '../core/map-metrics.ts';
-import { changeSelection, type Selection } from '../core/selection.ts';
+import {
+  changeSelection,
+  isPreliminary,
+  type Selection,
+  type SelectionChange,
+} from '../core/selection.ts';
 import { LANG, t } from '../i18n/index.ts';
-import { legendModel, selectionTitle, valueRow } from '../map/legend.ts';
+import { legendModel, selectionTitle, valueRows } from '../map/legend.ts';
 import { colouring } from '../map/style.ts';
 import { createControls, renderLegend } from './controls.ts';
-import { loadAreaIndex, loadManifest, loadValues, prefetchValues, tilesUrl } from './data.ts';
+import {
+  loadAreaIndex,
+  loadManifest,
+  loadValues,
+  loadZones,
+  prefetchValues,
+  tilesUrl,
+} from './data.ts';
 import { createDetailsPanel } from './details.ts';
 import { createMap, loadBasemapStyle } from './map.ts';
 
@@ -60,7 +78,7 @@ async function start(): Promise<void> {
   // The area index and the default value file load in parallel; the map is created only when
   // both are here, so its first frame is already coloured.
   let selection: Selection = { ...manifest.default };
-  const pathOf = (s: Selection) => valueFilePath(manifest, s.metric, s.dwellingType, s.year);
+  const pathOf = (s: Selection) => valueFilePath(manifest, s);
   const defaultPath = pathOf(selection) ?? '';
   prefetchValues(defaultPath);
   const loaded = await loadAreaIndex(manifest)
@@ -72,10 +90,17 @@ async function start(): Promise<void> {
   }
   const { index } = loaded;
   let values: ValueFile = loaded.values;
+  // Quarterly data: the price or rent area of each postal code area.
+  let zones: ZoneFile | null = null;
   const lookup = createAreaLookup(index);
   const position = new Map(index.codes.map((code, i) => [code, i]));
   const ids = index.codes.map(Number);
-  const classes = () => classifyFor(mapMetric(selection.metric).kind, values.v, values.s);
+  const classes = () => {
+    const kind = mapMetric(selection.metric).kind;
+    return zones
+      ? classifyZones(kind, values.v, values.s, zones.z)
+      : classifyFor(kind, values.v, values.s);
+  };
   const colours = () => colouring(classes(), ids);
   const timing = { lastApplyMs: 0 };
 
@@ -85,14 +110,24 @@ async function start(): Promise<void> {
     areaMap.select(null);
     details.hide();
   });
-  const valueOf = (area: Area): [string, string] => {
+  const valueOf = (area: Area): [string, string][] => {
     const i = position.get(area.code);
-    const unit = mapMetric(selection.metric).unit;
-    return valueRow(
+    const metric = mapMetric(selection.metric);
+    const zone = zones && i !== undefined ? (zones.z[i] ?? -1) : -1;
+    return valueRows(
       selection,
-      unit,
+      metric.unit,
       i === undefined ? null : values.v[i],
       i === undefined ? undefined : values.s[i],
+      zones
+        ? {
+            area: {
+              kind: metric.group === 'rents' ? 'rent' : 'price',
+              name: zones.areas[zone]?.name ?? null,
+            },
+            preliminary: isPreliminary(manifest, selection),
+          }
+        : undefined,
     );
   };
 
@@ -120,8 +155,13 @@ async function start(): Promise<void> {
 
   function showLegend(): void {
     const metric = mapMetric(selection.metric);
+    const frequency = periodFrequency(selection.period) ?? 'year';
     renderLegend(
-      legendModel(selection, metric.unit, metric.source, classes(), metric.derived === true),
+      legendModel(selection, metric.unit, metric.sources[frequency] ?? '', classes(), {
+        // Quarterly price change is published, not derived.
+        derived: metric.derived === true && frequency === 'year',
+        preliminary: isPreliminary(manifest, selection),
+      }),
     );
   }
 
@@ -131,7 +171,7 @@ async function start(): Promise<void> {
   });
 
   /** The single path for every selection change: load, classify, recolour, legend, details. */
-  async function apply(change: Partial<Selection>): Promise<void> {
+  async function apply(change: SelectionChange): Promise<void> {
     const next = changeSelection(manifest, selection, change);
     const path = next && pathOf(next);
     if (!next || !path) {
@@ -139,9 +179,15 @@ async function start(): Promise<void> {
       return;
     }
     const seq = ++applySeq;
+    // Quarterly data: the table's assignment file loads with the value file, once per table.
+    const zonesPath = seriesFiles(manifest, next)?.zones;
     let file: ValueFile;
+    let nextZones: ZoneFile | null;
     try {
-      file = await loadValues(path, index.codes.length);
+      [file, nextZones] = await Promise.all([
+        loadValues(path, index.codes.length),
+        zonesPath ? loadZones(zonesPath, index.codes.length) : null,
+      ]);
     } catch {
       if (seq === applySeq) {
         controls.render(selection);
@@ -153,12 +199,13 @@ async function start(): Promise<void> {
     const started = performance.now();
     selection = next;
     values = file;
+    zones = nextZones;
     controls.showError(false);
     controls.render(selection);
     areaMap.recolour(colours());
     showLegend();
     if (shown) details.update(shown, valueOf(shown));
-    live.textContent = selectionTitle(selection);
+    live.textContent = selectionTitle(selection, isPreliminary(manifest, selection));
     timing.lastApplyMs = performance.now() - started;
   }
 

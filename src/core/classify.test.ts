@@ -4,10 +4,13 @@ import { describe, test } from 'node:test';
 import {
   DIVERGING_PALETTE,
   NO_DATA_COLOUR,
+  OUTSIDE,
+  OUTSIDE_COLOUR,
   PALETTES,
   classify,
   classifyChange,
   classifyFor,
+  classifyZones,
   quantileBreaks,
 } from './classify.ts';
 
@@ -136,5 +139,78 @@ describe('change classes', () => {
     const states = values.map(() => 0);
     assert.deepEqual(classifyFor('share', values, states), classify(values, states));
     assert.deepEqual(classifyFor('change', values, states), classifyChange(values, states));
+  });
+});
+
+describe('classes over price areas', () => {
+  test('Large city does not dominate: a price area of 60 postal code areas counts once', () => {
+    // Price area 0 (value 9000) covers 60 postal code areas, areas 1–4 two each.
+    const z = [...Array<number>(60).fill(0), 1, 1, 2, 2, 3, 3, 4, 4];
+    const zoneValues = [9000, 1000, 2000, 3000, 4000];
+    const values = z.map((k) => zoneValues[k] ?? null);
+    const c = classifyZones(
+      'level',
+      values,
+      values.map(() => 1),
+      z,
+    );
+    // Five areas, five classes: the city's value is one of five, not 60 of 68.
+    assert.equal(c.ranges.length, 5);
+    assert.deepEqual(
+      c.ranges.map((r) => [r.low, r.high]),
+      [
+        [1000, 1000],
+        [2000, 2000],
+        [3000, 3000],
+        [4000, 4000],
+        [9000, 9000],
+      ],
+    );
+    // Counts are postal code areas, every one of an area in the same class.
+    assert.deepEqual(
+      c.ranges.map((r) => r.count),
+      [2, 2, 2, 2, 60],
+    );
+    assert.ok(z.every((k, i) => c.classOf[i] === (k === 0 ? 4 : k - 1)));
+  });
+
+  test('areas outside every price area and suppressed areas are counted apart', () => {
+    const c = classifyZones(
+      'level',
+      [5000, 5000, null, null, null],
+      [1, 1, 2, 2, 3],
+      [0, 0, 1, 1, -1],
+    );
+    assert.equal(c.outside, 1);
+    assert.equal(c.noData, 2);
+    assert.deepEqual([...c.classOf], [0, 0, -1, -1, OUTSIDE]);
+    assert.equal(c.ranges[0]?.count, 2);
+  });
+
+  test('a quarterly change uses the diverging classes centred on 0', () => {
+    const z = [0, 0, 1, 2, 3, 4];
+    const zoneValues = [-6, -2, 0.5, 3, 8];
+    const values = z.map((k) => zoneValues[k] ?? null);
+    const c = classifyZones(
+      'change',
+      values,
+      values.map(() => 1),
+      z,
+    );
+    assert.ok(c.ranges.every((r) => DIVERGING_PALETTE.includes(r.colour)));
+    const zoneOnly = classifyChange(
+      zoneValues,
+      zoneValues.map(() => 0),
+    );
+    assert.deepEqual(
+      c.ranges.map((r) => [r.low, r.high, r.colour]),
+      zoneOnly.ranges.map((r) => [r.low, r.high, r.colour]),
+    );
+    assert.equal(c.classOf[0], c.classOf[1]);
+  });
+
+  test('the outside colour is neither a palette colour nor the no-data colour', () => {
+    const all = [...Object.values(PALETTES).flat(), ...DIVERGING_PALETTE, NO_DATA_COLOUR];
+    assert.ok(!all.includes(OUTSIDE_COLOUR));
   });
 });

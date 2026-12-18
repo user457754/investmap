@@ -21,6 +21,11 @@
             <label for="dwelling"></label>
             <select id="dwelling"></select>
           </div>
+          <fieldset id="frequency-field" hidden>
+            <legend></legend>
+            <label><input type="radio" name="frequency" value="year" /><span></span></label>
+            <label><input type="radio" name="frequency" value="quarter" /><span></span></label>
+          </fieldset>
           <div class="field">
             <label for="year"></label>
             <select id="year"></select>
@@ -30,6 +35,7 @@
         <section id="legend" aria-labelledby="legend-heading" hidden>
           <h2 id="legend-heading"></h2>
           <ul id="legend-classes"></ul>
+          <p id="legend-note" hidden></p>
           <p id="legend-source"></p>
         </section>
       </div>

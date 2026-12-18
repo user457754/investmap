@@ -9,7 +9,7 @@ import type {
   VectorSourceSpecification,
 } from 'maplibre-gl';
 
-import { NO_DATA_COLOUR, type Classification } from '../core/classify.ts';
+import { NO_DATA_COLOUR, OUTSIDE, OUTSIDE_COLOUR, type Classification } from '../core/classify.ts';
 import { t } from '../i18n/index.ts';
 
 export const BASEMAP_STYLE_URL = 'https://tiles.openfreemap.org/styles/positron';
@@ -55,19 +55,24 @@ export const NO_COLOURING: Colouring = { colour: NO_DATA_COLOUR, noData: true };
 
 /**
  * Builds the colouring from a classification of the areas in `ids` order (feature id = the
- * postal code as a number). One `match` branch per class; areas without a value fall through to
- * the no-data colour and are listed in the hatch filter.
+ * postal code as a number). One `match` branch per class, and one for the areas outside every
+ * price or rent area (flat, without hatch); areas without a value fall through to the no-data
+ * colour and are listed in the hatch filter.
  */
 export function colouring(classification: Classification, ids: readonly number[]): Colouring {
   const byClass: number[][] = classification.ranges.map(() => []);
   const noData: number[] = [];
+  const outside: number[] = [];
   ids.forEach((id, i) => {
     const c = classification.classOf[i] ?? -1;
-    (c >= 0 ? byClass[c] : noData)?.push(id);
+    (c >= 0 ? byClass[c] : c === OUTSIDE ? outside : noData)?.push(id);
   });
-  const branches = classification.ranges.flatMap((range, c) =>
-    (byClass[c] ?? []).length > 0 ? [byClass[c] ?? [], range.colour] : [],
-  );
+  const branches = [
+    ...classification.ranges.flatMap((range, c) =>
+      (byClass[c] ?? []).length > 0 ? [byClass[c] ?? [], range.colour] : [],
+    ),
+    ...(outside.length > 0 ? [outside, OUTSIDE_COLOUR] : []),
+  ];
   const colour: ExpressionSpecification | string =
     branches.length > 0
       ? (['match', ['id'], ...branches, NO_DATA_COLOUR] as unknown as ExpressionSpecification)

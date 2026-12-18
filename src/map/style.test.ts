@@ -3,7 +3,7 @@ import { describe, test } from 'node:test';
 
 import type { StyleSpecification } from 'maplibre-gl';
 
-import { NO_DATA_COLOUR, classify } from '../core/classify.ts';
+import { NO_DATA_COLOUR, OUTSIDE_COLOUR, classify, classifyZones } from '../core/classify.ts';
 import {
   FILL_LAYER,
   HATCH_IMAGE,
@@ -146,5 +146,36 @@ describe('colouring', () => {
   test('the selected area is not filled with another colour', () => {
     const fill = fallbackStyle(SOURCE, c).layers.find((l) => l.id === FILL_LAYER);
     assert.ok(!JSON.stringify(fill).includes('selected'));
+  });
+});
+
+describe('colouring of quarterly data', () => {
+  // 100 and 120 lie in price area 0, 130 in price area 1 (suppressed), 140 in none.
+  const ids = [100, 120, 130, 140];
+  const c = colouring(
+    classifyZones('level', [5000, 5000, null, null], [1, 1, 2, 3], [0, 0, 1, -1]),
+    ids,
+  );
+  const expr = c.colour as unknown[];
+  const colourOf = (id: number) => {
+    for (let i = 2; i < expr.length - 1; i += 2) {
+      if ((expr[i] as number[]).includes(id)) return expr[i + 1];
+    }
+    return expr.at(-1);
+  };
+
+  test('an area outside every price area is light grey, without hatch', () => {
+    assert.equal(colourOf(140), OUTSIDE_COLOUR);
+  });
+
+  test('an area in a price area has the colour of its class', () => {
+    assert.notEqual(colourOf(100), NO_DATA_COLOUR);
+    assert.notEqual(colourOf(100), OUTSIDE_COLOUR);
+    assert.equal(colourOf(100), colourOf(120));
+  });
+
+  test('a suppressed area inside a price area gets the no-data colour and the hatch', () => {
+    assert.equal(colourOf(130), NO_DATA_COLOUR);
+    assert.deepEqual(c.noData, ['match', ['id'], [130], true, false]);
   });
 });

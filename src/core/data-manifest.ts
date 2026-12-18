@@ -1,6 +1,8 @@
 // data-manifest.json: written by the data build, read first by the app. It names the current
 // content-hashed data files: the area index, the tiles, one value file per map metric series and
-// year, and per series its reference values (medians) and percentile files for the area panel.
+// period (a year, or a quarter for the quarterly series of price and rent areas), per quarterly
+// table the file that assigns each postal code area to its price or rent area, and per yearly
+// series its reference values (medians) and percentile files for the area panel.
 // The app validates it, since it arrives over the network.
 
 import type { AreaIndex } from './area-index.ts';
@@ -13,19 +15,35 @@ import {
   mapMetric,
   seriesId,
   type DwellingType,
+  type Frequency,
   type MetricId,
   type MetricKind,
   type Unit,
 } from './map-metrics.ts';
 
-export const MANIFEST_VERSION = 2;
+export const MANIFEST_VERSION = 3;
 
-/** The years with values of one series and the value file of each year. */
+/** A year (`2025`) or a quarter (`2026Q3`). */
+export const YEAR = /^\d{4}$/;
+export const QUARTER = /^\d{4}Q[1-4]$/;
+
+/** The frequency a period belongs to, from its form; undefined for anything else. */
+export function periodFrequency(period: string): Frequency | undefined {
+  if (YEAR.test(period)) return 'year';
+  if (QUARTER.test(period)) return 'quarter';
+  return undefined;
+}
+
+/** The periods with values of one series and the value file of each period. */
 export interface SeriesFiles {
-  /** Ascending. */
-  years: number[];
-  /** Year → path relative to the site root, e.g. `data/m/price_m2-flat2-2025.0123abcd.json`. */
+  /** All years or all quarters, ascending. */
+  periods: string[];
+  /** Period → path relative to the site root, e.g. `data/m/price_m2-flat2-2025.0123abcd.json`. */
   files: Record<string, string>;
+  /** Periods Statistics Finland marks as preliminary. */
+  preliminary?: string[];
+  /** Quarterly series: the area-assignment file of the table, e.g. `data/z/15is.0123abcd.json`. */
+  zones?: string;
   /** National and municipal medians per year, e.g. `data/r/price_m2-flat2.0123abcd.json`. */
   reference?: string;
   /** Year → each area's national percentile, e.g. `data/p/price_m2-flat2-2025.0123abcd.json`. */
@@ -35,20 +53,20 @@ export interface SeriesFiles {
 export interface ManifestMetric {
   unit: Unit;
   kind: MetricKind;
-  /** Present for metrics calculated by the data build. */
+  /** Present for metrics whose yearly figures are calculated by the data build. */
   derived?: true;
-  /** Statistics Finland table id. */
-  source: string;
+  /** Statistics Finland table id per frequency. */
+  sources: Partial<Record<Frequency, string>>;
   /** Present for metrics with a dwelling type. */
   dwellingTypes?: DwellingType[];
-  /** Series id → years and files. */
+  /** Series id → periods and files. */
   series: Record<string, SeriesFiles>;
 }
 
 export interface DefaultSelection {
   metric: MetricId;
   dwellingType: DwellingType;
-  year: number;
+  period: string;
 }
 
 export interface DataManifest {
@@ -72,11 +90,20 @@ export interface ValueFile {
   s: number[];
 }
 
+/** The published price or rent areas of a table and each postal code area's index among them. */
+export interface ZoneFile {
+  areas: { id: string; name: string }[];
+  /** Per postal code area, in area index order: an index into `areas`, or -1. */
+  z: number[];
+}
+
 const AREAS_PATH = /^data\/areas\.[0-9a-f]{8}\.json$/;
 const TILES_PATH = /^t\/[0-9a-f]{8}\/\{z\}\/\{x\}\/\{y\}\.pbf$/;
-export const VALUE_PATH = /^data\/m\/[a-z0-9_]+(-[a-z0-9]+)?-\d{4}\.[0-9a-f]{8}\.json$/;
+export const VALUE_PATH =
+  /^data\/m\/[a-z0-9_]+(-[a-z0-9]+)?-(\d{4}|\d{4}Q[1-4])\.[0-9a-f]{8}\.json$/;
 export const REFERENCE_PATH = /^data\/r\/[a-z0-9_]+(-[a-z0-9]+)?\.[0-9a-f]{8}\.json$/;
 export const PERCENTILE_PATH = /^data\/p\/[a-z0-9_]+(-[a-z0-9]+)?-\d{4}\.[0-9a-f]{8}\.json$/;
+export const ZONES_PATH = /^data\/z\/[0-9a-z]{2,8}\.[0-9a-f]{8}\.json$/;
 const SOURCE = /^[0-9a-z]{2,8}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -87,31 +114,57 @@ function invalid(): never {
   throw new Error('data manifest is not valid');
 }
 
-function parseSeriesFiles(id: string, json: unknown): SeriesFiles {
-  if (!isObject(json) || !Array.isArray(json['years']) || !isObject(json['files'])) invalid();
-  const years: unknown[] = json['years'];
+/**
+ * Parses the files of series `id`, whose periods must all be of `frequency`. A quarterly series
+ * must name the assignment file of `table`; percentile files exist only for yearly series.
+ */
+function parseSeriesFiles(
+  id: string,
+  frequency: Frequency,
+  table: string,
+  json: unknown,
+): SeriesFiles {
+  if (!isObject(json) || !Array.isArray(json['periods']) || !isObject(json['files'])) invalid();
+  const periods: unknown[] = json['periods'];
   const files = json['files'];
-  if (years.length === 0 || Object.keys(files).length !== years.length) invalid();
-  let previous = -Infinity;
-  for (const year of years) {
-    if (typeof year !== 'number' || !Number.isInteger(year) || year <= previous) invalid();
-    previous = year;
-    const path = files[String(year)];
+  if (periods.length === 0 || Object.keys(files).length !== periods.length) invalid();
+  let previous = '';
+  for (const period of periods) {
+    if (typeof period !== 'string' || periodFrequency(period) !== frequency) invalid();
+    if (period <= previous) invalid();
+    previous = period;
+    const path = files[period];
     if (typeof path !== 'string' || !VALUE_PATH.test(path)) invalid();
-    if (!path.startsWith(`data/m/${id}-${year}.`)) invalid();
+    if (!path.startsWith(`data/m/${id}-${period}.`)) invalid();
   }
-  const out: SeriesFiles = { years: years as number[], files: files as Record<string, string> };
+  const out: SeriesFiles = { periods: periods as string[], files: files as Record<string, string> };
+  const preliminary = json['preliminary'];
+  if (preliminary !== undefined) {
+    if (!Array.isArray(preliminary)) invalid();
+    for (const p of preliminary) if (typeof p !== 'string' || !periods.includes(p)) invalid();
+    out.preliminary = preliminary as string[];
+  }
+  const zones = json['zones'];
+  if (frequency === 'quarter') {
+    if (typeof zones !== 'string' || !ZONES_PATH.test(zones)) invalid();
+    if (!zones.startsWith(`data/z/${table}.`)) invalid();
+    out.zones = zones;
+  } else if (zones !== undefined) {
+    invalid();
+  }
   const reference = json['reference'];
   if (reference !== undefined) {
+    if (frequency !== 'year') invalid();
     if (typeof reference !== 'string' || !REFERENCE_PATH.test(reference)) invalid();
     if (!reference.startsWith(`data/r/${id}.`)) invalid();
     out.reference = reference;
   }
   const percentiles = json['percentiles'];
   if (percentiles !== undefined) {
-    if (!isObject(percentiles) || Object.keys(percentiles).length !== years.length) invalid();
-    for (const year of years as number[]) {
-      const path = percentiles[String(year)];
+    if (frequency !== 'year') invalid();
+    if (!isObject(percentiles) || Object.keys(percentiles).length !== periods.length) invalid();
+    for (const year of periods as string[]) {
+      const path = percentiles[year];
       if (typeof path !== 'string' || !PERCENTILE_PATH.test(path)) invalid();
       if (!path.startsWith(`data/p/${id}-${year}.`)) invalid();
     }
@@ -125,8 +178,14 @@ function parseMetric(id: MetricId, json: unknown): ManifestMetric {
   if (!isObject(json) || !isUnit(json['unit']) || json['unit'] !== metric.unit) invalid();
   if (!isMetricKind(json['kind']) || json['kind'] !== metric.kind) invalid();
   if (json['derived'] !== (metric.derived ? true : undefined)) invalid();
-  const source = json['source'];
-  if (typeof source !== 'string' || !SOURCE.test(source)) invalid();
+  const sourcesJson = json['sources'];
+  if (!isObject(sourcesJson)) invalid();
+  const sources: Partial<Record<Frequency, string>> = {};
+  for (const [frequency, source] of Object.entries(sourcesJson)) {
+    if (frequency !== 'year' && frequency !== 'quarter') invalid();
+    if (typeof source !== 'string' || !SOURCE.test(source)) invalid();
+    sources[frequency] = source;
+  }
   const dwellingTypes: unknown = json['dwellingTypes'];
   if (
     dwellingTypes !== undefined &&
@@ -136,16 +195,19 @@ function parseMetric(id: MetricId, json: unknown): ManifestMetric {
   }
   if (!isObject(json['series'])) invalid();
   const series: Record<string, SeriesFiles> = {};
-  const known = allSeries(metric);
+  const yearly = allSeries(metric, 'year');
+  const quarterly = allSeries(metric, 'quarter');
   for (const [sid, files] of Object.entries(json['series'])) {
-    if (!known.includes(sid)) invalid();
-    series[sid] = parseSeriesFiles(sid, files);
+    const frequency = yearly.includes(sid) ? 'year' : quarterly.includes(sid) ? 'quarter' : null;
+    const table = frequency && sources[frequency];
+    if (!frequency || !table) invalid();
+    series[sid] = parseSeriesFiles(sid, frequency, table, files);
   }
   return {
     unit: metric.unit,
     kind: metric.kind,
     ...(metric.derived ? { derived: true as const } : {}),
-    source,
+    sources,
     ...(dwellingTypes ? { dwellingTypes } : {}),
     series,
   };
@@ -175,10 +237,13 @@ export function parseManifest(json: unknown): DataManifest {
   const d = json['default'];
   const metric = d['metric'];
   const dwellingType = d['dwellingType'];
-  const year = d['year'];
-  if (!isMetricId(metric) || !isDwellingType(dwellingType) || typeof year !== 'number') invalid();
-  const sid = seriesId(mapMetric(metric), dwellingType);
-  if (!metrics[metric]?.series[sid]?.years.includes(year)) invalid();
+  const period = d['period'];
+  if (!isMetricId(metric) || !isDwellingType(dwellingType) || typeof period !== 'string') {
+    invalid();
+  }
+  const frequency = periodFrequency(period);
+  const sid = frequency && seriesId(mapMetric(metric), dwellingType, frequency);
+  if (!sid || !metrics[metric]?.series[sid]?.periods.includes(period)) invalid();
   return {
     version: MANIFEST_VERSION,
     generated: json['generated'],
@@ -186,7 +251,7 @@ export function parseManifest(json: unknown): DataManifest {
     areas: json['areas'],
     tiles: json['tiles'],
     metrics,
-    default: { metric, dwellingType, year },
+    default: { metric, dwellingType, period },
   };
 }
 
@@ -209,7 +274,10 @@ export function parseAreaIndex(json: unknown): AreaIndex {
   return x as AreaIndex;
 }
 
-/** Validates a value file for `areaCount` areas: a finite value exactly where the state is 0. */
+/**
+ * Validates a value file for `areaCount` areas: a finite value exactly where the state is 0 (value)
+ * or 1 (value of the area's price or rent area).
+ */
 export function parseValueFile(json: unknown, areaCount: number): ValueFile {
   const fail = () => new Error('value file is not valid');
   if (!isObject(json) || !Array.isArray(json['v']) || !Array.isArray(json['s'])) throw fail();
@@ -220,19 +288,46 @@ export function parseValueFile(json: unknown, areaCount: number): ValueFile {
     const state = s[i];
     const value = v[i];
     if (state !== 0 && state !== 1 && state !== 2 && state !== 3) throw fail();
-    const good = state === 0 ? typeof value === 'number' && Number.isFinite(value) : value === null;
+    const good =
+      state === 0 || state === 1
+        ? typeof value === 'number' && Number.isFinite(value)
+        : value === null;
     if (!good) throw fail();
   }
   return { v: v as (number | null)[], s: s as number[] };
 }
 
-/** The value file of a metric, dwelling type and year, if the manifest has one. */
+/** Validates an area-assignment file for `areaCount` areas. */
+export function parseZoneFile(json: unknown, areaCount: number): ZoneFile {
+  const fail = () => new Error('area assignment file is not valid');
+  if (!isObject(json) || !Array.isArray(json['areas']) || !Array.isArray(json['z'])) throw fail();
+  const areas: unknown[] = json['areas'];
+  const z: unknown[] = json['z'];
+  if (z.length !== areaCount) throw fail();
+  for (const a of areas) {
+    if (!isObject(a) || typeof a['id'] !== 'string' || typeof a['name'] !== 'string') throw fail();
+  }
+  for (const i of z) {
+    if (typeof i !== 'number' || !Number.isInteger(i) || i < -1 || i >= areas.length) throw fail();
+  }
+  return { areas: areas as ZoneFile['areas'], z: z as number[] };
+}
+
+/** The series files of a selection, if the manifest has them. */
+export function seriesFiles(
+  manifest: DataManifest,
+  selection: { metric: MetricId; dwellingType: DwellingType; period: string },
+): SeriesFiles | undefined {
+  const frequency = periodFrequency(selection.period);
+  if (!frequency) return undefined;
+  const sid = seriesId(mapMetric(selection.metric), selection.dwellingType, frequency);
+  return sid === undefined ? undefined : manifest.metrics[selection.metric]?.series[sid];
+}
+
+/** The value file of a metric, dwelling type and period, if the manifest has one. */
 export function valueFilePath(
   manifest: DataManifest,
-  metric: MetricId,
-  dwellingType: DwellingType,
-  year: number,
+  selection: { metric: MetricId; dwellingType: DwellingType; period: string },
 ): string | undefined {
-  const sid = seriesId(mapMetric(metric), dwellingType);
-  return manifest.metrics[metric]?.series[sid]?.files[String(year)];
+  return seriesFiles(manifest, selection)?.files[selection.period];
 }

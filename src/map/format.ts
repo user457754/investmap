@@ -29,3 +29,12 @@ export function groupLabel(group: MetricGroup): string {
 export function dwellingLabel(type: DwellingType): string {
   return t(`dwelling.${type}`);
 }
+
+/** A year as is, a quarter as `2026 Q3`; a preliminary one as `2026 Q3 (ennakko)`. */
+export function formatPeriod(period: string, preliminary = false): string {
+  const quarter = /^(\d{4})Q([1-4])$/.exec(period);
+  const text = quarter
+    ? t('period.quarter', { year: quarter[1] ?? '', quarter: quarter[2] ?? '' })
+    : period;
+  return preliminary ? t('period.preliminary', { period: text }) : text;
+}
