@@ -11,6 +11,8 @@ import { dwellingLabel, formatNumber, formatPeriod, formatValue, metricLabel } f
 export interface LegendModel {
   title: string;
   classes: { colour: string; label: string }[];
+  /** The whole range in one line, e.g. `1 900–7 041 €/m²`, for the folded legend on phones. */
+  range: string;
   noData: string;
   /** Quarterly data: the areas outside every price or rent area, and what the values are. */
   outside?: string;
@@ -58,6 +60,7 @@ export function legendModel(
           ? formatValue(r.high, unit)
           : `${formatNumber(r.low)}–${formatValue(r.high, unit)}`,
     })),
+    range: rangeText(classification, unit),
     noData: t('legend.noData', { count: formatNumber(classification.noData) }),
     ...(quarterly
       ? {
@@ -70,6 +73,16 @@ export function legendModel(
       year: formatPeriod(selection.period),
     }),
   };
+}
+
+/** The lowest to the highest class value, or empty without classes. */
+function rangeText(classification: Classification, unit: Unit): string {
+  const first = classification.ranges[0];
+  const last = classification.ranges.at(-1);
+  if (!first || !last) return '';
+  return first.low === last.high
+    ? formatValue(last.high, unit)
+    : `${formatNumber(first.low)}–${formatValue(last.high, unit)}`;
 }
 
 /** The price or rent area of a postal code area in quarterly data. */

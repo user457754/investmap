@@ -68,6 +68,7 @@ export const fi = {
   'legend.source': 'Lähde: Tilastokeskus, taulukko {table}, {year}, CC BY 4.0',
   'legend.sourceDerived':
     'Laskettu Tilastokeskuksen tiedoista, taulukko {table}, {year}, CC BY 4.0',
+  'controls.toggle': 'Valinnat',
   'search.label': 'Hae aluetta',
   'search.placeholder': 'Postinumero, alue tai kunta',
   'search.countOne': '1 hakutulos.',

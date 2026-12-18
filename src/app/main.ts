@@ -33,6 +33,7 @@ import {
   tilesUrl,
 } from './data.ts';
 import { createDetailsPanel } from './details.ts';
+import { createFold } from './fold.ts';
 import { createMap, loadBasemapStyle } from './map.ts';
 import { createSearchBox, loadSearchData } from './search-box.ts';
 
@@ -173,16 +174,17 @@ async function start(): Promise<void> {
     });
   }
 
+  const fold = createFold();
   function showLegend(): void {
     const metric = mapMetric(selection.metric);
     const frequency = periodFrequency(selection.period) ?? 'year';
-    renderLegend(
-      legendModel(selection, metric.unit, metric.sources[frequency] ?? '', classes(), {
-        // Quarterly price change is published, not derived.
-        derived: metric.derived === true && frequency === 'year',
-        preliminary: isPreliminary(manifest, selection),
-      }),
-    );
+    const model = legendModel(selection, metric.unit, metric.sources[frequency] ?? '', classes(), {
+      // Quarterly price change is published, not derived.
+      derived: metric.derived === true && frequency === 'year',
+      preliminary: isPreliminary(manifest, selection),
+    });
+    renderLegend(model);
+    fold.render(model);
   }
 
   let applySeq = 0;

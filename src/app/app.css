@@ -326,3 +326,87 @@ main {
   font-size: 0.75rem;
   color: var(--muted);
 }
+
+/* Folding controls. On wide screens the fold region is no box of its own, so the selectors and the
+   legend keep their places; on narrow screens a bar with the selection, the colour range and a
+   button stays visible, and the button opens the selectors and the full legend over the map. */
+#fold {
+  display: contents;
+}
+
+#fold-bar {
+  display: none;
+}
+
+@media (max-width: 47.99rem) {
+  #fold-bar:not([hidden]) {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    gap: 0.1rem 0.5rem;
+    margin: 0;
+    padding: 0.35rem 0.6rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 0.4rem;
+    font-size: 0.8125rem;
+    line-height: 1.3;
+  }
+
+  #summary {
+    grid-column: 1;
+    margin: 0;
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  #legend-strip {
+    grid-column: 1;
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    margin: 0;
+    font-size: 0.75rem;
+    color: var(--muted);
+  }
+
+  #legend-strip .strip-swatches {
+    display: flex;
+    flex: none;
+  }
+
+  #legend-strip .strip-swatches span {
+    width: 0.8rem;
+    height: 0.6rem;
+  }
+
+  #controls-toggle {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    font: inherit;
+    padding: 0.35rem 0.6rem;
+    border: 1px solid var(--border);
+    border-radius: 0.3rem;
+    background: var(--surface);
+    color: var(--ink);
+  }
+
+  #controls-toggle[aria-expanded='true'] {
+    background: #e8eef5;
+  }
+
+  #panel:not(.open) #fold {
+    display: none;
+  }
+
+  /* Open: the selectors and the legend lie over the map and scroll if the screen is short. */
+  #panel.open #fold {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    max-height: calc(100dvh - 9rem);
+    overflow-y: auto;
+  }
+}

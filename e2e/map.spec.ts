@@ -109,6 +109,24 @@ function valueAreaCount(page: Page): Promise<number> {
 }
 
 const legendHeading = (page: Page) => page.locator('#legend-heading');
+const toggle = (page: Page) => page.locator('#controls-toggle');
+
+/** Opens the controls folded away on a narrow screen; on a wide screen they are always shown. */
+async function openControls(page: Page): Promise<void> {
+  if (
+    (await toggle(page).isVisible()) &&
+    (await toggle(page).getAttribute('aria-expanded')) !== 'true'
+  ) {
+    await toggle(page).click();
+  }
+  await expect(page.locator('#controls')).toBeVisible();
+}
+
+/** Folds the controls away again, so that the map is free to tap. */
+async function closeControls(page: Page): Promise<void> {
+  if ((await toggle(page).getAttribute('aria-expanded')) === 'true') await toggle(page).click();
+  await expect(toggle(page)).toHaveAttribute('aria-expanded', 'false');
+}
 
 /** MapLibre reads two taps at the same spot within 500 ms as a double-tap zoom, and tapAt always
  * taps the centre of the map, so taps on one page are kept further apart than that. */
@@ -125,6 +143,13 @@ async function tapAt(page: Page, lngLat: [number, number]): Promise<void> {
     (center) => window.__investmap?.map.project(center) ?? { x: 0, y: 0 },
     lngLat,
   );
+  // The tap must land on the map itself, not on a panel drawn over it.
+  expect(
+    await page.evaluate(
+      ({ x, y }) => document.elementFromPoint(x, y)?.closest('#map') !== null,
+      point,
+    ),
+  ).toBe(true);
   const wait = (lastTap.get(page) ?? 0) + DOUBLE_TAP_MS - Date.now();
   if (wait > 0) await page.waitForTimeout(wait);
   await page.touchscreen.tap(point.x, point.y);
@@ -268,6 +293,7 @@ test('Switch after the map has loaded: recolours in under 300 ms without tiles o
   page,
 }) => {
   await openMap(page);
+  await openControls(page);
   const view = () =>
     page.evaluate(() => {
       const map = window.__investmap?.map;
@@ -291,6 +317,7 @@ test('Dwelling type kept: row houses stay when switching to the number of transa
   page,
 }) => {
   await openMap(page);
+  await openControls(page);
   await page.locator('#dwelling').selectOption('row');
   await expect(legendHeading(page)).toHaveText('Neliöhinta, rivitalot, 2025');
   await page.locator('#metric').selectOption('transactions');
@@ -302,6 +329,7 @@ test('Year not available: population ends in 2024, and the dwelling type is hidd
   page,
 }) => {
   await openMap(page);
+  await openControls(page);
   await page.locator('#metric').selectOption('population');
   await expect(page.locator('#year')).toHaveValue('2024');
   await expect(legendHeading(page)).toHaveText('Asukkaat, 2024');
@@ -317,28 +345,52 @@ test('Jyväskylä city centre: the details show the 2025 price of two-room flats
   const list = page.locator('#details-list');
   await expect(list).toContainText('Neliöhinta, kerrostalokaksiot, 2025');
   await expect(list).toHaveText(/Neliöhinta, kerrostalokaksiot, 2025\s*[\d\s]+ €\/m²/);
+  await openControls(page);
   await page.locator('#metric').selectOption('population');
   await expect(list).toHaveText(/Asukkaat, 2024\s*[\d\s]+ hlö/);
 });
 
-test('Keyboard use: choosing 2019 with the keyboard shows and announces 2019', async ({ page }) => {
+test('Keyboard use: Valinnat opens the controls, 2019 is chosen and announced, and Escape folds them', async ({
+  page,
+}) => {
   await openMap(page);
   await page.locator('body').focus();
-  for (let i = 0; i < 20; i++) {
-    await page.keyboard.press('Tab');
-    if (await page.evaluate(() => document.activeElement?.id === 'year')) break;
+  async function tabTo(id: string): Promise<void> {
+    for (let i = 0; i < 20; i++) {
+      await page.keyboard.press('Tab');
+      if (await page.evaluate((id) => document.activeElement?.id === id, id)) break;
+    }
+    await expect(page.locator(`#${id}`)).toBeFocused();
   }
-  await expect(page.locator('#year')).toBeFocused();
+  if (await toggle(page).isVisible()) {
+    await tabTo('controls-toggle');
+    await page.keyboard.press('Enter');
+    await expect(toggle(page)).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.locator('#controls')).toBeVisible();
+  }
+  await tabTo('year');
   for (let i = 0; i < 6; i++) await page.keyboard.press('ArrowDown');
   await expect(page.locator('#year')).toHaveValue('2019');
   await expect(legendHeading(page)).toHaveText('Neliöhinta, kerrostalokaksiot, 2019');
   await expect(page.locator('#announce')).toHaveText('Neliöhinta, kerrostalokaksiot, 2019');
+  // A keyboard choice keeps the controls open and the focus where it is.
+  await expect(page.locator('#year')).toBeFocused();
+  await expect(page.locator('#controls')).toBeVisible();
+
+  if (await toggle(page).isVisible()) {
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#controls')).toBeHidden();
+    await expect(toggle(page)).toHaveAttribute('aria-expanded', 'false');
+    await expect(toggle(page)).toBeFocused();
+    await expect(page.locator('#summary')).toHaveText('Neliöhinta, kerrostalokaksiot, 2019');
+  }
 });
 
 test('Value file unavailable: the previous metric stays, a note is shown, and choosing again works', async ({
   page,
 }) => {
   const session = await openMap(page);
+  await openControls(page);
   await page.route('**/data/m/transactions-*', (route) => route.fulfill({ status: 500 }));
   await page.locator('#metric').selectOption('transactions');
   await expect(page.locator('#controls-error')).toBeVisible();
@@ -357,7 +409,7 @@ test('the selectors and legend pass the accessibility scan for every kind of met
   page,
 }) => {
   await openMap(page);
-  await expect(page.locator('#controls')).toBeVisible();
+  await openControls(page);
   await expect(page.locator('#legend')).toBeVisible();
   for (const metric of ['price_m2', 'population', 'price_change', 'households_rented_share']) {
     await page.locator('#metric').selectOption(metric);
@@ -377,6 +429,7 @@ test('Start-up does not load reference data, and population change % recolours t
   const panelData = () => requested.filter((path) => /^\/data\/[rp]\//.test(path));
   expect(panelData()).toEqual([]);
 
+  await openControls(page);
   await page.locator('#metric').selectOption('population_change');
   await expect(legendHeading(page)).toHaveText('Asukasmäärän muutos, 2024');
   await expect(page.locator('#legend-source')).toContainText('Laskettu Tilastokeskuksen tiedoista');
@@ -401,6 +454,7 @@ test('the metric selector groups the metrics by subject, and price change keeps 
   await openMap(page);
   await expect(page.locator('#metric optgroup')).toHaveCount(6);
   await expect(page.locator('#metric optgroup').first()).toHaveAttribute('label', 'Asuntokaupat');
+  await openControls(page);
   await page.locator('#dwelling').selectOption('row');
   await page.locator('#metric').selectOption('price_change');
   await expect(page.locator('#dwelling')).toHaveValue('row');
@@ -408,21 +462,9 @@ test('the metric selector groups the metrics by subject, and price change keeps 
 });
 
 test.describe('quarterly data', () => {
-  /** Taps a point placed in the lower part of the map, below the taller quarterly legend. */
-  async function tapBelowPanel(page: Page, lngLat: [number, number]): Promise<void> {
-    await page.evaluate((center) => {
-      window.__investmap?.map.easeTo({ center, zoom: 12, offset: [0, 200], duration: 0 });
-    }, lngLat);
-    await waitForIdle(page);
-    const point = await page.evaluate(
-      (center) => window.__investmap?.map.project(center) ?? { x: 0, y: 0 },
-      lngLat,
-    );
-    await page.touchscreen.tap(point.x, point.y);
-  }
-
   /** Chooses quarterly data with the keyboard: the arrow key moves from the yearly radio button. */
   async function chooseQuarterly(page: Page): Promise<void> {
+    await openControls(page);
     await page.locator('#frequency-field input[value="year"]').focus();
     await page.keyboard.press('ArrowRight');
     await expect(page.locator('#frequency-field input[value="quarter"]')).toBeChecked();
@@ -470,6 +512,7 @@ test.describe('quarterly data', () => {
     page,
   }) => {
     await openMap(page);
+    await openControls(page);
     await page.locator('#dwelling').selectOption('row');
     await page.locator('#metric').selectOption('rent_m2');
     await expect(page.locator('#dwelling')).toHaveValue('all');
@@ -493,7 +536,8 @@ test.describe('quarterly data', () => {
     await openMap(page);
     await chooseQuarterly(page);
     await expect(legendHeading(page)).toContainText('2026 Q3');
-    await tapBelowPanel(page, JYVASKYLA_KESKUS);
+    await closeControls(page);
+    await tapAt(page, JYVASKYLA_KESKUS);
     const list = page.locator('#details-list');
     await expect(list).toContainText('40100');
     await expect(list).toHaveText(/[\d\s]+ €\/m² \(alueen arvo, ennakkotieto\)/);
@@ -505,7 +549,8 @@ test.describe('quarterly data', () => {
     await openMap(page);
     await chooseQuarterly(page);
     await expect(legendHeading(page)).toContainText('2026 Q3');
-    await tapBelowPanel(page, IVALO);
+    await closeControls(page);
+    await tapAt(page, IVALO);
     const list = page.locator('#details-list');
     await expect(list).toContainText('99800');
     await expect(list).toContainText('Ei neljännesvuositietoa tällä aluetasolla');
@@ -520,5 +565,66 @@ test.describe('quarterly data', () => {
     const scan = await new AxeBuilder({ page }).analyze();
     expect(scan.violations.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
     expect(await page.evaluate(() => window.__cspViolations)).toEqual([]);
+  });
+});
+
+test.describe('narrow screen', () => {
+  test('the folded controls cover at most a quarter of the screen and name the selection', async ({
+    page,
+  }) => {
+    await openMap(page);
+    await expect(page.locator('#summary')).toHaveText('Neliöhinta, kerrostalokaksiot, 2025');
+    await expect(page.locator('#legend-strip')).toBeVisible();
+    await expect(page.locator('#legend-strip')).toContainText('€/m²');
+    expect(await page.locator('#legend-strip .strip-swatches span').count()).toBeGreaterThan(1);
+    await expect(page.locator('#search-input')).toBeVisible();
+    await expect(page.locator('#controls')).toBeHidden();
+    await expect(page.locator('#legend')).toBeHidden();
+    await expect(toggle(page)).toHaveText('Valinnat');
+    await expect(toggle(page)).toHaveAttribute('aria-expanded', 'false');
+    await expect(toggle(page)).toHaveAttribute('aria-controls', 'fold');
+
+    const height = page.viewportSize()?.height ?? 0;
+    const folded = await page.locator('#panel').boundingBox();
+    expect(folded).not.toBeNull();
+    const foldedBottom = (folded?.y ?? 0) + (folded?.height ?? 0);
+    expect(foldedBottom).toBeLessThanOrEqual(height * 0.25);
+
+    await openControls(page);
+    await expect(page.locator('#legend')).toBeVisible();
+    const open = await page.locator('#panel').boundingBox();
+    const openBottom = (open?.y ?? 0) + (open?.height ?? 0);
+    expect(openBottom).toBeLessThanOrEqual(height);
+    test.info().annotations.push({
+      type: 'panel',
+      description: `folded ${String(Math.round(foldedBottom))} px, open ${String(Math.round(openBottom))} px of ${String(height)} px`,
+    });
+  });
+
+  test('changing the metric through Valinnat: a tapped choice folds the controls again', async ({
+    page,
+  }) => {
+    await openMap(page);
+    await openControls(page);
+    const metric = page.locator('#metric');
+    await metric.tap();
+    await metric.selectOption('transactions');
+    await expect(page.locator('#controls')).toBeHidden();
+    await expect(toggle(page)).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.locator('#summary')).toHaveText('Kauppojen määrä, kerrostalokaksiot, 2025');
+    await expect(page.locator('#legend-strip')).toContainText('kpl');
+    await expect(legendHeading(page)).toHaveText('Kauppojen määrä, kerrostalokaksiot, 2025');
+  });
+
+  test('a quarterly choice shows the quarter and the preliminary mark in the bar', async ({
+    page,
+  }) => {
+    await openMap(page);
+    await openControls(page);
+    await page.locator('#frequency-field input[value="quarter"]').check();
+    await expect(page.locator('#controls')).toBeHidden();
+    await expect(page.locator('#summary')).toHaveText(
+      'Neliöhinta, kerrostalokaksiot, 2026 Q3 (ennakko)',
+    );
   });
 });

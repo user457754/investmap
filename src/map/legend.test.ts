@@ -33,6 +33,17 @@ describe('legend', () => {
     assert.deepEqual(model.classes[0]?.label, formatValue(2000, 'EUR/m2'));
   });
 
+  test('Folded phone legend: the summary names the selection and one line gives the range', () => {
+    const values = [1000, 1500, 2000, 4000, 7041, null];
+    const model = legendModel(DEFAULT, 'EUR/m2', '13mu', classify(values, [0, 0, 0, 0, 0, 3]));
+    assert.equal(model.title, 'Neliöhinta, kerrostalokaksiot, 2025');
+    assert.equal(model.range, `${formatNumber(1000)}–${formatValue(7041, 'EUR/m2')}`);
+  });
+
+  test('without values the folded legend has no range', () => {
+    assert.equal(legendModel(DEFAULT, 'EUR/m2', '13mu', classify([null], [3])).range, '');
+  });
+
   test('a metric without dwelling types has no dwelling type in its title', () => {
     assert.equal(
       selectionTitle({ metric: 'income_median', dwellingType: 'flat2', period: '2024' }),
@@ -104,6 +115,7 @@ describe('quarterly data', () => {
     );
     const model = legendModel(Q3, 'EUR/m2', '15is', c, { preliminary: true });
     assert.equal(model.title, 'Neliöhinta, kerrostalokaksiot, 2026 Q3 (ennakko)');
+    assert.equal(model.range, `${formatNumber(3000)}–${formatValue(5000, 'EUR/m2')}`);
     assert.equal(model.classes.length, 2);
     assert.equal(model.noData, 'Ei tietoa (1 aluetta)');
     assert.equal(model.outside, 'Ei neljännesvuositietoa tällä aluetasolla (2 aluetta)');
