@@ -5,6 +5,7 @@ import type { StyleSpecification } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 
 import { HATCH_COLOUR } from '../core/classify.ts';
+import { DEFAULT_VIEW, MAX_ZOOM, MIN_ZOOM, type MapView } from '../core/link-state.ts';
 import {
   BASEMAP_STYLE_URL,
   FILL_LAYER,
@@ -69,20 +70,32 @@ export function createMap(options: {
   vintage: number;
   colours: Colouring;
   onAreaClick: (code: string | null, featureId: number | null) => void;
+  /** Where the map opens; the whole of Finland when not given. */
+  initialView?: MapView | null;
+  /** Called with the view after every pan or zoom has ended. */
+  onMoveEnd?: (view: MapView) => void;
 }): AreaMap {
   const source = areaSource(options.tilesUrl, options.vintage);
   const style = options.basemap
     ? withAreas(options.basemap, source, options.colours)
     : fallbackStyle(source, options.colours);
+  const view = options.initialView ?? DEFAULT_VIEW;
   const map = new maplibregl.Map({
     container: options.container,
     style,
-    center: [25.5, 64.8],
-    zoom: 4.3,
-    minZoom: 3.5,
-    maxZoom: 14,
+    center: [view.lon, view.lat],
+    zoom: view.zoom,
+    minZoom: MIN_ZOOM,
+    maxZoom: MAX_ZOOM,
     attributionControl: false,
   });
+  const { onMoveEnd } = options;
+  if (onMoveEnd) {
+    map.on('moveend', () => {
+      const { lng, lat } = map.getCenter();
+      onMoveEnd({ zoom: map.getZoom(), lat, lon: lng });
+    });
+  }
   // The hatch is added when the style first asks for it, so no sprite is requested.
   map.on('styleimagemissing', (e: { id: string }) => {
     if (e.id === HATCH_IMAGE && !map.hasImage(HATCH_IMAGE)) map.addImage(HATCH_IMAGE, hatchImage());
@@ -90,21 +103,19 @@ export function createMap(options: {
   map.addControl(new maplibregl.NavigationControl({ showCompass: false }));
   map.addControl(new maplibregl.AttributionControl({ compact: false }));
 
+  // A linked area can be selected before the style has loaded; its highlight waits for the style.
+  let styleLoaded = false;
   let selected: number | null = null;
+  const highlight = (id: number, on: boolean) =>
+    map.setFeatureState({ source: SOURCE_ID, sourceLayer: SOURCE_LAYER, id }, { selected: on });
+  map.once('style.load', () => {
+    styleLoaded = true;
+    if (selected !== null) highlight(selected, true);
+  });
   function select(featureId: number | null): void {
-    if (selected !== null) {
-      map.setFeatureState(
-        { source: SOURCE_ID, sourceLayer: SOURCE_LAYER, id: selected },
-        { selected: false },
-      );
-    }
+    if (styleLoaded && selected !== null) highlight(selected, false);
     selected = featureId;
-    if (selected !== null) {
-      map.setFeatureState(
-        { source: SOURCE_ID, sourceLayer: SOURCE_LAYER, id: selected },
-        { selected: true },
-      );
-    }
+    if (styleLoaded && selected !== null) highlight(selected, true);
   }
 
   map.on('click', (e) => {

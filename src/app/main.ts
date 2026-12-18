@@ -1,5 +1,6 @@
 // Entry point: checks WebGL, loads the manifest and the basemap style, then the area index and the
-// default metric's values, and shows the coloured map with its selectors and legend.
+// values of the view in the link (or the default view), and shows the coloured map with its
+// selectors and legend. The view is kept in the URL hash from then on.
 
 import './app.css';
 
@@ -13,7 +14,14 @@ import {
   type ValueFile,
   type ZoneFile,
 } from '../core/data-manifest.ts';
-import { mapMetric } from '../core/map-metrics.ts';
+import {
+  parseLink,
+  resolveArea,
+  resolveSelection,
+  resolveView,
+  serialiseLink,
+} from '../core/link-state.ts';
+import { hasDwellingTypes, mapMetric } from '../core/map-metrics.ts';
 import {
   changeSelection,
   isPreliminary,
@@ -77,14 +85,24 @@ async function start(): Promise<void> {
   }
   const manifest = loadedManifest;
 
-  // The area index and the default value file load in parallel; the map is created only when
-  // both are here, so its first frame is already coloured.
-  let selection: Selection = { ...manifest.default };
+  // The link is read before any value file is requested, so the first one is the linked view's.
+  // The area index and that value file load in parallel; the map is created only when both are
+  // here, so its first frame is already coloured.
+  const link = parseLink(location.hash);
+  let selection: Selection = resolveSelection(link, manifest);
   const pathOf = (s: Selection) => valueFilePath(manifest, s);
-  const defaultPath = pathOf(selection) ?? '';
-  prefetchValues(defaultPath);
+  const firstPath = pathOf(selection) ?? '';
+  const firstZones = seriesFiles(manifest, selection)?.zones;
+  prefetchValues(firstPath);
   const loaded = await loadAreaIndex(manifest)
-    .then(async (index) => ({ index, values: await loadValues(defaultPath, index.codes.length) }))
+    .then(async (index) => {
+      const count = index.codes.length;
+      const [values, zones] = await Promise.all([
+        loadValues(firstPath, count),
+        firstZones ? loadZones(firstZones, count) : null,
+      ]);
+      return { index, values, zones };
+    })
     .catch(() => null);
   if (!loaded) {
     status.textContent = t('map.dataError');
@@ -93,8 +111,9 @@ async function start(): Promise<void> {
   const { index } = loaded;
   let values: ValueFile = loaded.values;
   // Quarterly data: the price or rent area of each postal code area.
-  let zones: ZoneFile | null = null;
+  let zones: ZoneFile | null = loaded.zones;
   const lookup = createAreaLookup(index);
+  const areaExists = (code: string) => lookup(code) !== undefined;
   const position = new Map(index.codes.map((code, i) => [code, i]));
   const ids = index.codes.map(Number);
   const classes = () => {
@@ -111,6 +130,7 @@ async function start(): Promise<void> {
     shown = null;
     areaMap.select(null);
     details.hide();
+    writeLink();
   });
   const valueOf = (area: Area): [string, string][] => {
     const i = position.get(area.code);
@@ -140,7 +160,20 @@ async function start(): Promise<void> {
     vintage: manifest.areaVintage,
     colours: colours(),
     onAreaClick: (code) => selectArea(code),
+    initialView: resolveView(link.view),
+    onMoveEnd: () => writeLink(),
   });
+
+  // The hash this page last wrote. `replaceState` fires no `hashchange`, and a `hashchange` to
+  // this hash is not applied again.
+  let written = '';
+  /** Writes the shown view into the hash, replacing the history entry rather than adding one. */
+  function writeLink(): void {
+    const { lng, lat } = areaMap.map.getCenter();
+    const view = { zoom: areaMap.map.getZoom(), lat, lon: lng };
+    written = `#${serialiseLink({ selection, code: shown?.code ?? null, view })}`;
+    if (location.hash !== written) history.replaceState(history.state, '', written);
+  }
 
   /** The single path for choosing an area, by a tap on the map or from search. */
   function selectArea(
@@ -161,6 +194,7 @@ async function start(): Promise<void> {
       details.showUnknown(code);
     }
     if (fit) areaMap.fitArea(fit);
+    writeLink();
   }
 
   const searchRoot = document.getElementById('search');
@@ -188,19 +222,23 @@ async function start(): Promise<void> {
   }
 
   let applySeq = 0;
+  // The latest choice, which may still be loading: a quick second choice builds on it, so that
+  // choosing a dwelling type and then a metric keeps the dwelling type.
+  let chosen: Selection = selection;
   const controls = createControls(manifest, (change) => {
     void apply(change);
   });
 
   /** The single path for every selection change: load, classify, recolour, legend, details. */
   async function apply(change: SelectionChange): Promise<void> {
-    const next = changeSelection(manifest, selection, change);
+    const next = changeSelection(manifest, chosen, change);
     const path = next && pathOf(next);
     if (!next || !path) {
       controls.render(selection);
       return;
     }
     const seq = ++applySeq;
+    chosen = next;
     // Quarterly data: the table's assignment file loads with the value file, once per table.
     const zonesPath = seriesFiles(manifest, next)?.zones;
     let file: ValueFile;
@@ -212,6 +250,7 @@ async function start(): Promise<void> {
       ]);
     } catch {
       if (seq === applySeq) {
+        chosen = selection;
         controls.render(selection);
         controls.showError(true);
       }
@@ -229,10 +268,41 @@ async function start(): Promise<void> {
     if (shown) details.update(shown, valueOf(shown));
     live.textContent = selectionTitle(selection, isPreliminary(manifest, selection));
     timing.lastApplyMs = performance.now() - started;
+    writeLink();
+  }
+
+  /** A hash changed outside this page (address bar, a link): applied like a new link. */
+  function followLink(): void {
+    if (location.hash === written) return;
+    const next = parseLink(location.hash);
+    const target = resolveSelection(next, manifest);
+    const code = resolveArea(next.code, areaExists);
+    const view = resolveView(next.view);
+    if (code !== (shown?.code ?? null)) selectArea(code);
+    if (view) areaMap.map.jumpTo({ center: [view.lon, view.lat], zoom: view.zoom });
+    const only = (s: Selection) => serialiseLink({ selection: s, code: null, view: null });
+    if (only(target) !== only(chosen)) {
+      void apply({
+        metric: target.metric,
+        ...(hasDwellingTypes(mapMetric(target.metric))
+          ? { dwellingType: target.dwellingType }
+          : {}),
+        frequency: periodFrequency(target.period),
+        period: target.period,
+      });
+    } else {
+      // Rewrites an invalid or partial hash in its canonical form.
+      writeLink();
+    }
   }
 
   controls.render(selection);
   showLegend();
+  // A linked area is selected the way a tap selects it; a linked map view is kept as it is.
+  const linkedArea = resolveArea(link.code, areaExists);
+  if (linkedArea !== null) selectArea(linkedArea);
+  writeLink();
+  window.addEventListener('hashchange', followLink);
   status.textContent = basemap ? t('map.hint') : `${t('map.basemapUnavailable')} ${t('map.hint')}`;
 
   // Browser tests need the map instance; it is exposed only when the page is opened with ?e2e.
