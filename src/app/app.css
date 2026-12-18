@@ -94,6 +94,34 @@ main {
   color: var(--ink);
 }
 
+/* Sized to its radio buttons, so that the period selector fits beside it on a phone. */
+#frequency-field {
+  display: grid;
+  grid-template-columns: auto auto;
+  align-items: center;
+  column-gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+#frequency-field legend {
+  float: left;
+  grid-column: 1 / -1;
+  padding: 0;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+#controls #frequency-field label {
+  display: flex;
+  align-items: center;
+  gap: 0.2rem;
+  font-size: 0.8125rem;
+  color: var(--ink);
+}
+
 #controls-error {
   flex-basis: 100%;
   margin: 0;
@@ -131,6 +159,11 @@ main {
   background: repeating-linear-gradient(135deg, #8c8c8c 0 1px, #d9d9d9 1px 4px);
 }
 
+#legend .swatch.outside {
+  background: #f0f0f0;
+}
+
+#legend-note,
 #legend-source {
   margin: 0.25rem 0 0;
   font-size: 0.6875rem;

@@ -103,8 +103,7 @@ export function measure(dir: string): SizeReport {
   );
   const chunks = startupChunks(viteManifest);
   const tilePrefix = dataManifest.tiles.slice(0, dataManifest.tiles.indexOf('{'));
-  const { metric, dwellingType, year } = dataManifest.default;
-  const defaultValues = valueFilePath(dataManifest, metric, dwellingType, year);
+  const defaultValues = valueFilePath(dataManifest, dataManifest.default);
 
   const groups: Record<BudgetName, string[]> = {
     appStartup: chunks.app,

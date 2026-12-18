@@ -52,7 +52,7 @@ function fixture(options: FixtureOptions = {}): string {
     'assets/maplibre-c.css': incompressible(3_000, 6),
     'maplibre/maplibre-gl-worker.6.22.0.mjs': incompressible(120_000, 7),
     'data-manifest.json': JSON.stringify({
-      version: 2,
+      version: 3,
       generated: '2026-12-13',
       areaVintage: 2026,
       areas: 'data/areas.0123abcd.json',
@@ -61,17 +61,17 @@ function fixture(options: FixtureOptions = {}): string {
         price_m2: {
           unit: 'EUR/m2',
           kind: 'level',
-          source: '13mu',
+          sources: { year: '13mu' },
           dwellingTypes: ['studio', 'flat2', 'flat3', 'row'],
           series: {
             'price_m2-flat2': {
-              years: [2024, 2025],
+              periods: ['2024', '2025'],
               files: { '2024': OLDER_VALUES, '2025': DEFAULT_VALUES },
             },
           },
         },
       },
-      default: { metric: 'price_m2', dwellingType: 'flat2', year: 2025 },
+      default: { metric: 'price_m2', dwellingType: 'flat2', period: '2025' },
       search: SEARCH,
     }),
     'data/areas.0123abcd.json': incompressible(30_000, 8),

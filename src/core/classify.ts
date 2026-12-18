@@ -1,4 +1,4 @@
-// Quantile classes of one metric and year, and their colours. Pure functions.
+// Quantile classes of one metric and period, and their colours. Pure functions.
 
 /** Number of classes when the values have enough distinct values. */
 export const CLASSES = 5;
@@ -15,10 +15,23 @@ export const PALETTES: Readonly<Record<number, readonly string[]>> = {
 /** Areas without a value: a neutral grey outside the palette's hues, drawn with a hatch. */
 export const NO_DATA_COLOUR = '#d9d9d9';
 export const HATCH_COLOUR = '#8c8c8c';
+/**
+ * Areas outside every price or rent area in quarterly data: a flat lighter grey without hatch, so
+ * that they read neither as a value nor as missing data.
+ */
+export const OUTSIDE_COLOUR = '#f0f0f0';
 
-/** State of a value: 0 value, 2 suppressed, 3 missing (1, coarse, is not used on this map). */
+/**
+ * State of a value: 0 the area's own value, 1 the value of its price or rent area (quarterly
+ * data), 2 suppressed, 3 missing.
+ */
 export const STATE_OK = 0;
+export const STATE_COARSE = 1;
 export const STATE_SUPPRESSED = 2;
+
+/** `classOf` of an area without a value, and of one outside every price or rent area. */
+export const NO_CLASS = -1;
+export const OUTSIDE = -2;
 
 export interface ClassRange {
   /** Smallest and largest value in the class. */
@@ -30,10 +43,12 @@ export interface ClassRange {
 
 export interface Classification {
   ranges: ClassRange[];
-  /** Class of each area, or -1 for an area without a value. */
+  /** Class of each area, -1 for an area without a value, -2 for one outside every price area. */
   classOf: Int8Array;
   /** Number of areas without a value. */
   noData: number;
+  /** Quarterly data: number of areas outside every price or rent area. */
+  outside?: number;
 }
 
 /**
@@ -167,4 +182,44 @@ export function classifyFor(
   states: readonly number[],
 ): Classification {
   return kind === 'change' ? classifyChange(values, states) : classify(values, states);
+}
+
+/**
+ * The classes of quarterly data, whose values are those of price or rent areas: `z` gives each
+ * postal code area's index among them, or -1. Classes are computed over the price or rent areas
+ * with a value, each counted once, and every postal code area takes the class of its area. The
+ * range counts are postal code areas.
+ */
+export function classifyZones(
+  kind: 'level' | 'change' | 'share',
+  values: readonly (number | null)[],
+  states: readonly number[],
+  z: readonly number[],
+): Classification {
+  const zoneValue = new Map<number, number>();
+  const has = (i: number) =>
+    (states[i] === STATE_OK || states[i] === STATE_COARSE) && Number.isFinite(values[i]);
+  z.forEach((zone, i) => {
+    if (zone >= 0 && has(i) && !zoneValue.has(zone)) zoneValue.set(zone, Number(values[i]));
+  });
+  const zones = [...zoneValue.keys()];
+  const byZone = classifyFor(
+    kind,
+    zones.map((k) => zoneValue.get(k) ?? null),
+    zones.map(() => STATE_OK),
+  );
+  const classOfZone = new Map(zones.map((k, j) => [k, byZone.classOf[j] ?? NO_CLASS]));
+  const ranges = byZone.ranges.map((r) => ({ ...r, count: 0 }));
+  const classOf = new Int8Array(values.length).fill(NO_CLASS);
+  let noData = 0;
+  let outside = 0;
+  for (let i = 0; i < values.length; i++) {
+    const zone = z[i] ?? -1;
+    const c = zone < 0 ? OUTSIDE : has(i) ? (classOfZone.get(zone) ?? NO_CLASS) : NO_CLASS;
+    classOf[i] = c;
+    if (c === OUTSIDE) outside++;
+    else if (c === NO_CLASS) noData++;
+    else if (ranges[c]) ranges[c].count++;
+  }
+  return { ranges, classOf, noData, outside };
 }

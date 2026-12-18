@@ -12,7 +12,7 @@ import type { AreaIndex } from '../src/core/area-index.ts';
 import type { DataManifest } from '../src/core/data-manifest.ts';
 import { encodeBundle, type Bundle, type EncodedBundle } from '../etl/normalise/bundle.ts';
 import type { SeriesData } from '../etl/normalise/select.ts';
-import { MAP_METRICS, allSeries } from '../src/core/map-metrics.ts';
+import { FREQUENCIES, MAP_METRICS, allSeries } from '../src/core/map-metrics.ts';
 import type { Catalogue } from '../etl/normalise/catalogue.ts';
 import type { StatsLock } from '../etl/normalise/lock.ts';
 import { parseManifest, parseSearchData } from '../src/core/data-manifest.ts';
@@ -60,13 +60,19 @@ const ASSET_URL = 'https://github.com/o/r/releases/download/geometry-2026/pno_20
 
 // A statistics bundle for the two test areas with every published map metric series and every
 // input of the derived series, and the catalogue it is checked against. Population has one year;
-// the price series two, so the default is 2025.
+// the price series two, so the default is 2025. The quarterly series have two quarters, the latest
+// preliminary; 00100 lies in a price or rent area and 40100 in none.
 const STATS_URL =
   'https://github.com/o/r/releases/download/stats-2026-12-13-00000000/stats.00000000.json.gz';
 const PUBLISHED_METRICS = MAP_METRICS.filter((m) => !m.derived);
-const PUBLISHED_SERIES = PUBLISHED_METRICS.flatMap((m) =>
-  allSeries(m).map((id) => ({ id, unit: m.unit, table: m.source })),
+// Every quarterly series is published, also that of the derived yearly price change.
+const PUBLISHED_SERIES = MAP_METRICS.flatMap((m) =>
+  FREQUENCIES.filter((f) => f === 'quarter' || !m.derived).flatMap((f) =>
+    allSeries(m, f).map((id) => ({ id, unit: m.unit, table: m.sources[f] ?? '' })),
+  ),
 );
+const QUARTERLY_TABLES = ['15is', '15fa'];
+const QUARTERS = ['2026Q2', '2026Q3'];
 const MAP_SERIES = [
   ...PUBLISHED_SERIES,
   ...DERIVED.flatMap((d) =>
@@ -102,6 +108,18 @@ function statsBundleData(options: BundleOptions = {}): Bundle {
   const { values = [18_000, 13_000], states = [0, 0], vintage = 2026 } = options;
   const areas = options.areas ?? ['00100', '40100'];
   const series = MAP_SERIES.map((s): SeriesData => {
+    if (QUARTERLY_TABLES.includes(s.table)) {
+      return {
+        ...s,
+        periods: QUARTERS,
+        freq: 'quarter',
+        preliminary: ['2026Q3'],
+        zones: [{ id: `${s.table}_1`, name: `${s.table} area 1` }],
+        z: Int32Array.from([0, -1]),
+        values: Float64Array.from([10, NaN, 11, NaN]),
+        states: Uint8Array.from([1, 3, 1, 3]),
+      };
+    }
     const periods = yearsOf(s.table);
     if (s.id === 'population') {
       return { ...s, periods, values: Float64Array.from(values), states: Uint8Array.from(states) };
@@ -484,8 +502,16 @@ describe('build-data', () => {
   });
 
   test('Reading an older release: a format 1 bundle passes the checks as before', async () => {
+    // Format 1 has no quarterly series.
+    const data = statsBundleData();
+    data.series = data.series.filter((x) => x.freq === undefined);
+    const yearly = new Set(data.series.map((x) => x.id));
+    const catalogue = {
+      ...STATS_CATALOGUE,
+      series: STATS_CATALOGUE.series.filter((x) => yearly.has(x.id)),
+    };
     const content = Buffer.from(
-      statsBundle().content.toString('utf8').replace('"format":2', '"format":1'),
+      encodeBundle(data).content.toString('utf8').replace('"format":2', '"format":1'),
     );
     const gz = gzipSync(content, { level: 9 });
     const sha = (b: Uint8Array) => createHash('sha256').update(b).digest('hex');
@@ -502,7 +528,7 @@ describe('build-data', () => {
       root,
       2026,
       ['00100', '40100'],
-      STATS_CATALOGUE,
+      catalogue,
       serving(asset, [], gz),
     );
     assert.equal(lock.contentSha256, old.contentSha256);
@@ -533,17 +559,23 @@ describe('build-data', () => {
       fetch: serving(asset),
       run: fakeTools(),
     });
-    assert.equal(manifest.version, 2);
-    assert.deepEqual(manifest.default, { metric: 'price_m2', dwellingType: 'flat2', year: 2025 });
+    assert.equal(manifest.version, 3);
+    assert.deepEqual(manifest.default, {
+      metric: 'price_m2',
+      dwellingType: 'flat2',
+      period: '2025',
+    });
     const price = manifest.metrics.price_m2;
     assert.equal(price?.unit, 'EUR/m2');
-    assert.equal(price.source, '13mu');
+    assert.deepEqual(price.sources, { year: '13mu', quarter: '15is' });
     assert.deepEqual(price.dwellingTypes, ['studio', 'flat2', 'flat3', 'row']);
     const file = price.series['price_m2-flat2']?.files['2025'] ?? '';
     assert.match(file, /^data\/m\/price_m2-flat2-2025\.[0-9a-f]{8}\.json$/);
     assert.ok(existsSync(join(distDir, file)));
     assert.equal(manifest.metrics.population?.dwellingTypes, undefined);
-    assert.deepEqual(manifest.metrics.population?.series['population']?.years, [2024]);
+    assert.deepEqual(manifest.metrics.population?.series['population']?.periods, ['2024']);
+    assert.deepEqual(manifest.metrics.population.sources, { year: '12ey' });
+    assert.deepEqual(manifest.metrics.rent_m2?.dwellingTypes, ['all', 'studio', 'flat2', 'flat3']);
     assert.deepEqual(readJson<DataManifest>(join(distDir, 'data-manifest.json')), manifest);
     // The manifest the build writes is one the app accepts.
     assert.deepEqual(parseManifest(manifest), manifest);
@@ -572,30 +604,55 @@ describe('build-data', () => {
     const flat2 = data.series.find((x) => x.id === 'price_m2-flat2');
     flat2?.states.fill(3, 0, 2);
     const out = writeValueFiles(data, ['00100', '40100'], dist, PUBLISHED_METRICS);
-    assert.deepEqual(out.metrics.price_m2?.series['price_m2-flat2']?.years, [2025]);
+    assert.deepEqual(out.metrics.price_m2?.series['price_m2-flat2']?.periods, ['2025']);
     assert.ok(!out.files.some((f) => f.startsWith('data/m/price_m2-flat2-2024.')));
   });
 
-  test('Quarterly series in the bundle: no value file is written and the build does not fail', () => {
+  test('Price per m² quarterly: value files, preliminary quarters and the assignment file', () => {
     const dist = mkdtempSync(join(base, 'quarterly-'));
-    const quarterly = {
-      id: 'price_m2_q-flat2',
-      unit: 'EUR/m2',
-      table: '15is',
-      freq: 'quarter',
-      periods: ['2026Q1'],
-      values: Float64Array.from([5000, 4000]),
-      states: Uint8Array.from([1, 1]),
-    };
-    const region = { ...quarterly, id: 'price_m2_q-flat2-region', by: 'zone' };
-    const out = writeValueFiles(
-      statsBundleData({ extra: [quarterly, region] }),
-      ['00100', '40100'],
-      dist,
-      PUBLISHED_METRICS,
+    const out = writeValueFiles(statsBundleData(), ['00100', '40100'], dist, PUBLISHED_METRICS);
+    const q = out.metrics.price_m2?.series['price_m2_q-flat2'];
+    assert.deepEqual(q?.periods, QUARTERS);
+    assert.deepEqual(q.preliminary, ['2026Q3']);
+    assert.match(q.files['2026Q3'] ?? '', /^data\/m\/price_m2_q-flat2-2026Q3\.[0-9a-f]{8}\.json$/);
+    // 00100 gets the value of its price area (state 1); 40100 lies in none.
+    assert.deepEqual(readJson(join(dist, q.files['2026Q3'] ?? '')), { v: [11, null], s: [1, 3] });
+    assert.match(q.zones ?? '', /^data\/z\/15is\.[0-9a-f]{8}\.json$/);
+    assert.deepEqual(readJson(join(dist, q.zones ?? '')), {
+      areas: [{ id: '15is_1', name: '15is area 1' }],
+      z: [0, -1],
+    });
+    // One assignment file per table, shared by its series.
+    assert.equal(out.metrics.transactions?.series['transactions_q-row']?.zones, q.zones);
+    assert.match(out.metrics.rent_m2?.series['rent_m2-all']?.zones ?? '', /^data\/z\/15fa\./);
+    assert.equal(listFiles(join(dist, 'data', 'z')).length, 2);
+    assert.equal(q.reference, undefined);
+  });
+
+  test('two series of one table with different area assignments fail the build', () => {
+    const dist = mkdtempSync(join(base, 'zones-differ-'));
+    const data = statsBundleData();
+    const row = data.series.find((x) => x.id === 'price_m2_q-row');
+    if (row) row.z = Int32Array.from([0, 0]);
+    assert.throws(
+      () => writeValueFiles(data, ['00100', '40100'], dist, PUBLISHED_METRICS),
+      /price_m2_q-\w+ assigns the areas differently from price_m2_q-\w+ of table 15is/,
     );
-    assert.ok(out.files.every((f) => !f.includes('_q-')));
-    assert.equal(listFiles(join(dist, 'data', 'm')).length, out.files.length);
+  });
+
+  test('region series in the bundle get no value file', () => {
+    const dist = mkdtempSync(join(base, 'region-'));
+    const data = statsBundleData();
+    const q = data.series.find((x) => x.id === 'price_m2_q-flat2');
+    assert.ok(q);
+    const region = { ...q, id: 'price_m2_q-flat2-region', by: 'zone' as const };
+    data.series.push(region);
+    const out = writeValueFiles(data, ['00100', '40100'], dist, PUBLISHED_METRICS);
+    assert.ok(out.files.every((f) => !f.includes('-region')));
+    assert.equal(
+      listFiles(join(dist, 'data', 'm')).length + listFiles(join(dist, 'data', 'z')).length,
+      out.files.length,
+    );
   });
 
   test('a quarterly series never stands in for a yearly map series of the same id', () => {
@@ -612,7 +669,7 @@ describe('build-data', () => {
     const data = statsBundleData();
     data.series.unshift(fake);
     const out = writeValueFiles(data, ['00100', '40100'], dist, PUBLISHED_METRICS);
-    assert.deepEqual(out.metrics.population?.series['population']?.years, [2024]);
+    assert.deepEqual(out.metrics.population?.series['population']?.periods, ['2024']);
   });
 
   test('Build derives from the checked bundle: price change and shares get value files', async () => {
@@ -632,7 +689,7 @@ describe('build-data', () => {
     // 2024 is the first year, so only 2025 has a change: 101 after 100 is +1.0 %; 40100 has no
     // 2025 two-room price.
     const flat2 = change.series['price_change-flat2'];
-    assert.deepEqual(flat2?.years, [2025]);
+    assert.deepEqual(flat2?.periods, ['2025']);
     assert.deepEqual(readJson(join(distDir, flat2.files['2025'] ?? '')), {
       v: [1, null],
       s: [0, 3],
@@ -661,9 +718,14 @@ describe('build-data', () => {
     const named: string[] = [];
     for (const metric of Object.values(manifest.metrics)) {
       for (const entry of Object.values(metric.series)) {
-        assert.ok(entry.reference, 'every series has reference values');
+        if (entry.zones) {
+          assert.equal(entry.reference, undefined, 'quarterly series have no reference values');
+          assert.ok(existsSync(join(distDir, entry.zones)), entry.zones);
+          continue;
+        }
+        assert.ok(entry.reference, 'every yearly series has reference values');
         named.push(entry.reference, ...Object.values(entry.percentiles ?? {}));
-        assert.deepEqual(Object.keys(entry.percentiles ?? {}), entry.years.map(String));
+        assert.deepEqual(Object.keys(entry.percentiles ?? {}), entry.periods);
       }
     }
     for (const path of named) assert.ok(existsSync(join(distDir, path)), path);

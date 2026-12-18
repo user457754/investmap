@@ -10,38 +10,80 @@ import {
   allSeries,
   hasDwellingTypes,
   mapMetric,
+  metricFrequencies,
   seriesId,
 } from './map-metrics.ts';
 
 describe('map metrics', () => {
-  test('every published series is a catalogued statistics series with the same unit and table', () => {
+  test('every published yearly series is a catalogued statistics series with the same unit and table', () => {
     for (const metric of MAP_METRICS.filter((m) => !m.derived)) {
-      for (const id of allSeries(metric)) {
+      for (const id of allSeries(metric, 'year')) {
         const spec = CATALOGUE.series.find((s) => s.id === id);
         assert.ok(spec, `${metric.id}: ${id} is not catalogued`);
         assert.equal(spec.unit, metric.unit, id);
-        assert.equal(spec.table, metric.source, id);
+        assert.equal(spec.table, metric.sources.year, id);
+        assert.equal(spec.by, undefined, id);
       }
+    }
+  });
+
+  test('every quarterly series is a catalogued zone series of its quarterly table', () => {
+    const zoneTables = new Set(CATALOGUE.tables.filter((t) => t.kind === 'zone').map((t) => t.id));
+    for (const metric of MAP_METRICS) {
+      for (const id of allSeries(metric, 'quarter')) {
+        const spec = CATALOGUE.series.find((s) => s.id === id);
+        assert.ok(spec, `${metric.id}: ${id} is not catalogued`);
+        assert.equal(spec.unit, metric.unit, id);
+        assert.equal(spec.table, metric.sources.quarter, id);
+        assert.ok(zoneTables.has(spec.table), `${id}: ${spec.table} is not a zone table`);
+        assert.equal(spec.by, undefined, `${id} is a region series`);
+      }
+    }
+  });
+
+  test('price metrics have both frequencies, rents only quarters, the rest only years', () => {
+    for (const m of MAP_METRICS) {
+      const expected =
+        m.group === 'prices' ? ['year', 'quarter'] : m.group === 'rents' ? ['quarter'] : ['year'];
+      assert.deepEqual(metricFrequencies(m), expected, m.id);
+      assert.deepEqual(Object.keys(m.sources), expected, m.id);
     }
   });
 
   test('metric ids and series ids are unique', () => {
     const ids = MAP_METRICS.map((m) => m.id);
     assert.equal(new Set(ids).size, ids.length);
-    const series = MAP_METRICS.flatMap(allSeries);
+    const series = MAP_METRICS.flatMap((m) => allSeries(m));
     assert.equal(new Set(series).size, series.length);
   });
 
-  test('only the price metrics have dwelling types', () => {
+  test('only the price metrics and rent per m² have dwelling types, each with its default', () => {
     assert.deepEqual(
       MAP_METRICS.filter(hasDwellingTypes).map((m) => m.id),
-      ['price_m2', 'price_change', 'transactions'],
+      ['price_m2', 'price_change', 'transactions', 'rent_m2'],
     );
+    for (const m of MAP_METRICS.filter(hasDwellingTypes)) {
+      assert.ok(m.defaultDwellingType && m.dwellingTypes.includes(m.defaultDwellingType), m.id);
+      for (const d of m.dwellingTypes) {
+        for (const f of metricFrequencies(m)) assert.ok(seriesId(m, d, f), `${m.id} ${d} ${f}`);
+      }
+    }
+    assert.deepEqual(mapMetric('rent_m2').dwellingTypes, ['all', 'studio', 'flat2', 'flat3']);
+    assert.equal(mapMetric('rent_m2').defaultDwellingType, 'all');
+    assert.equal(seriesId(mapMetric('rent_m2'), 'row', 'quarter'), undefined);
   });
 
-  test('derived metrics are change % or shares in %, and published ones are levels', () => {
+  test('rents have no yearly series and no series of the rent observation counts', () => {
+    for (const id of ['rent_m2', 'rent_change'] as const) {
+      assert.deepEqual(allSeries(mapMetric(id), 'year'), [], id);
+    }
+    const all = MAP_METRICS.flatMap((m) => allSeries(m));
+    assert.ok(!all.some((id) => id.startsWith('rent_obs')));
+  });
+
+  test('derived and change metrics are in %, and other published ones are levels', () => {
     for (const m of MAP_METRICS) {
-      if (m.derived) {
+      if (m.derived || m.kind === 'change') {
         assert.equal(m.unit, '%', m.id);
         assert.notEqual(m.kind, 'level', m.id);
       } else {
@@ -68,5 +110,7 @@ describe('map metrics', () => {
 
   test('a metric without dwelling types ignores the dwelling type', () => {
     assert.equal(seriesId(mapMetric('population'), 'row'), 'population');
+    assert.equal(seriesId(mapMetric('population'), 'row', 'quarter'), undefined);
+    assert.equal(seriesId(mapMetric('rent_change'), 'all', 'quarter'), 'rent_change');
   });
 });

@@ -19,12 +19,23 @@ served with immutable caching.
   its postal code as a number.
 - `data/areas.<hash>.json` – the area index: postal codes, Finnish names and municipalities as
   parallel arrays, in postal code order.
-- `data/m/<series>-<year>.<hash>.json` – the values of one map metric series and year:
-  `{ "v": [...], "s": [...] }`, one entry per area in area index order. `v` holds the value, or
-  `null` when `s` is not `0`; `s` is the state: `0` value, `2` suppressed by Statistics Finland,
-  `3` missing. Years without any value get no file. The map metrics and their series are listed in
-  `src/core/map-metrics.ts`; price per m² and number of transactions have one series per dwelling
-  type (`studio`, `flat2`, `flat3`, `row`). Quarterly series are not published here.
+- `data/m/<series>-<period>.<hash>.json` – the values of one map metric series and period, a year
+  (`2025`) or a quarter (`2026Q3`): `{ "v": [...], "s": [...] }`, one entry per area in area index
+  order. `v` holds the value, or `null` when `s` is not `0` or `1`; `s` is the state: `0` value,
+  `1` the value of the area's price or rent area (quarterly series), `2` suppressed by Statistics
+  Finland, `3` missing. Periods without any value get no file. The map metrics and their series
+  are listed in `src/core/map-metrics.ts`. Price per m², number of transactions and price change
+  have yearly series from 13mu and quarterly series (`*_q-<type>`) from 15is, one per dwelling
+  type (`studio`, `flat2`, `flat3`, `row`); rent per m² (`rent_m2-<type>`, types `all`,
+  `studio`, `flat2`, `flat3`) and rent change (`rent_change`) are quarterly only, from 15fa.
+  Yearly price change is calculated by the build (see below); quarterly price change is the
+  published change of the price index from the same quarter a year earlier, and rent change the
+  published annual change of rents.
+- `data/z/<table>.<hash>.json` – per quarterly table, the price or rent areas and cities its values
+  belong to, and each postal code area's index among them, `-1` for an area outside all of them:
+  `{ "areas": [{ "id", "name" }], "z": [...] }`, `z` in area index order. The build fails if two
+  series of one table assign the areas differently. On the map, quarterly classes are computed
+  over these areas, each counted once, and an area with `-1` is drawn in its own light grey.
 - `data/r/<series>.<hash>.json` – reference values of one series:
   `{ "years": [...], "national": [...], "municipalities": { "<code>": [...] } }`, the median of the
   areas with a value per year, nationally and per municipality code. A municipal median needs at
@@ -36,12 +47,16 @@ served with immutable caching.
   `bbox` is `[west, south, east, north]` in degrees, rounded to 4 decimals (about 10 m). Made by
   `search-data.ts`, which fails when an area has no feature or a feature has no area. The app
   loads it when the search box is first focused, not at start-up.
-- `data-manifest.json` – version 2. Names the area index and the tiles, lists each map metric with
-  its unit, kind (`level`, `change` or `share`), `derived: true` for derived metrics, source table,
-  dwelling types and, per series, the years, value files, reference file and percentile files, and
-  gives the default selection (two-room flat prices in their latest year). The app rejects a
-  manifest of another version or with a file outside `data/m/`, `data/r/` or `data/p/`. The app
-  loads the reference and percentile files only on demand, never at start-up. `search` names the
+- `data-manifest.json` – version 3. Names the area index and the tiles, lists each map metric with
+  its unit, kind (`level`, `change` or `share`), `derived: true` for metrics whose yearly figures
+  are derived, source table per frequency (`sources: { "year", "quarter" }`), dwelling types and,
+  per series, its periods (all years or all quarters, ascending), value files, preliminary periods,
+  and for quarterly series the assignment file, for yearly series the reference file and percentile
+  files. It gives the default selection (two-room flat prices in their latest year). The app
+  rejects a manifest of another version, a series whose periods are not all of its frequency, or a
+  file outside `data/m/`, `data/r/`, `data/p/` or `data/z/`. The app loads the reference and
+  percentile files only on demand, and an assignment file only when quarterly data of its table is
+  first shown, never at start-up. `search` names the
   search file; the app works without it.
 
 ## Derived figures

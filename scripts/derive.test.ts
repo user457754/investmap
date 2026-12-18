@@ -55,9 +55,9 @@ describe('derived definitions', () => {
     assert.equal(new Set(ids).size, ids.length);
   });
 
-  test('the derived series are exactly the series of the derived map metrics', () => {
+  test('the derived series are exactly the yearly series of the derived map metrics', () => {
     const mapped = MAP_METRICS.filter((m) => m.derived)
-      .flatMap(allSeries)
+      .flatMap((m) => allSeries(m, 'year'))
       .sort();
     assert.deepEqual(DERIVED.map((d) => d.id).sort(), mapped);
   });

@@ -325,6 +325,7 @@ if (import.meta.main) {
   console.log(
     `areas ${manifest.areas}, ${tiles} tiles in ${manifest.tiles}, ${count('m')} value files, ` +
       `${count('r')} reference files, ${count('p')} percentile files, ` +
-      `default ${manifest.default.metric} ${manifest.default.dwellingType} ${manifest.default.year}`,
+      `${count('z')} area assignment files, ` +
+      `default ${manifest.default.metric} ${manifest.default.dwellingType} ${manifest.default.period}`,
   );
 }
