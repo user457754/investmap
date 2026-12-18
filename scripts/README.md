@@ -47,6 +47,13 @@ served with immutable caching.
   `bbox` is `[west, south, east, north]` in degrees, rounded to 4 decimals (about 10 m). Made by
   `search-data.ts`, which fails when an area has no feature or a feature has no area. The app
   loads it when the search box is first focused, not at start-up.
+- `data/sources.<hash>.json` – for the "About the data" view: the statistics release and its
+  sources, from `data/stats.lock.json`:
+  `{ "release": { "tag", "date" }, "sources": [{ "id", "kind", "updated"?, "fetchedAt" }] }`. The
+  release date is the date in the tag; `kind` is `table` or `classification`, and only tables have
+  Statistics Finland's `updated` time. The app loads it when the view is first opened, not at
+  start-up. Every source needs a Finnish name in `src/i18n/fi.ts` (`source.<id>`, a
+  classification without its date suffix); a unit test fails naming any source without one.
 - `data-manifest.json` – version 3. Names the area index and the tiles, lists each map metric with
   its unit, kind (`level`, `change` or `share`), `derived: true` for metrics whose yearly figures
   are derived, source table per frequency (`sources: { "year", "quarter" }`), dwelling types and,
@@ -57,7 +64,7 @@ served with immutable caching.
   file outside `data/m/`, `data/r/`, `data/p/` or `data/z/`. The app loads the reference and
   percentile files only on demand, and an assignment file only when quarterly data of its table is
   first shown, never at start-up. `search` names the
-  search file; the app works without it.
+  search file and `sources` the sources file; the app works without them.
 
 ## Derived figures
 

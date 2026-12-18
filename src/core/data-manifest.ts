@@ -84,6 +84,9 @@ export interface DataManifest {
   default: DefaultSelection;
   /** Path of the search file, loaded when search is first used, e.g. `data/search.0123abcd.json`. */
   search?: string;
+  /** Path of the sources file, loaded when the "About the data" view is opened, e.g.
+   * `data/sources.0123abcd.json`. */
+  sources?: string;
 }
 
 /** One value file: values (or null) and states, one entry per area in area index order. */
@@ -255,6 +258,7 @@ export function parseManifest(json: unknown): DataManifest {
     metrics,
     default: { metric, dwellingType, period },
     ...searchField(json['search']),
+    ...sourcesField(json['sources']),
   };
 }
 
@@ -368,4 +372,14 @@ export function parseSearchData(json: unknown, areaCount: number): SearchData {
     if (w > e || s > n) throw fail();
   }
   return json as unknown as SearchData;
+}
+
+// --- Sources file ------------------------------------------------------------------------------
+
+export const SOURCES_PATH = /^data\/sources\.[0-9a-f]{8}\.json$/;
+
+function sourcesField(sources: unknown): { sources?: string } {
+  if (sources === undefined) return {};
+  if (typeof sources !== 'string' || !SOURCES_PATH.test(sources)) invalid();
+  return { sources };
 }

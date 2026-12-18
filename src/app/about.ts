@@ -1,0 +1,110 @@
+// The "About the data" view: a modal dialog with the sources and their update dates, the licence,
+// the basemap's sources, the limitations of the data, the privacy note and the full disclaimer.
+// Loaded on demand when the view is first opened; the sources file is loaded then too. Data is
+// inserted as text only.
+
+import { parseSources } from '../core/sources.ts';
+import { t, type MessageId } from '../i18n/index.ts';
+import { LIMITATIONS, dateLines, sourceRows } from '../map/about-text.ts';
+import { loadDataFile, loadManifest } from './data.ts';
+
+function el<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  text?: string,
+  className?: string,
+): HTMLElementTagNameMap[K] {
+  const node = document.createElement(tag);
+  if (text !== undefined) node.textContent = text;
+  if (className !== undefined) node.className = className;
+  return node;
+}
+
+function build(heading: MessageId, content: HTMLElement[]): HTMLElement {
+  const s = el('section');
+  s.append(el('h3', t(heading)), ...content);
+  return s;
+}
+
+interface View {
+  dialog: HTMLDialogElement;
+  dates: HTMLElement;
+  sources: HTMLElement;
+  areas: HTMLElement;
+  /** True once the sources are shown; a failed load is tried again on the next open. */
+  loaded: boolean;
+}
+
+let view: View | null = null;
+let opener: HTMLElement | null = null;
+
+function createView(): View {
+  const dialog = el('dialog');
+  dialog.id = 'about';
+  dialog.setAttribute('aria-labelledby', 'about-heading');
+  const heading = el('h2', t('about.heading'));
+  heading.id = 'about-heading';
+  const close = el('button', t('about.close'), 'about-close');
+  close.type = 'button';
+  close.addEventListener('click', () => dialog.close());
+
+  const dates = el('div', undefined, 'about-dates');
+  const sources = el('div', undefined, 'about-sources');
+  const areas = el('p');
+  const limits = LIMITATIONS.flatMap(([h, text]) => [el('h4', t(h)), el('p', t(text))]);
+
+  dialog.append(
+    heading,
+    close,
+    el('p', t('about.disclaimer'), 'about-disclaimer'),
+    build('about.datesHeading', [dates]),
+    build('about.sourcesHeading', [
+      sources,
+      el('p', t('about.licence')),
+      areas,
+      el('p', t('about.basemap')),
+    ]),
+    build('about.limitsHeading', limits),
+    build('about.privacyHeading', [el('p', t('about.privacy'))]),
+  );
+  // Escape closes the view only, not the area details behind it.
+  dialog.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') e.stopPropagation();
+  });
+  dialog.addEventListener('close', () => opener?.focus());
+  document.body.append(dialog);
+  return { dialog, dates, sources, areas, loaded: false };
+}
+
+async function fill(v: View): Promise<void> {
+  try {
+    const manifest = await loadManifest();
+    v.areas.textContent = t('about.areas', { year: manifest.areaVintage });
+    if (!manifest.sources) throw new Error('no sources file in the data manifest');
+    const file = parseSources(await loadDataFile(manifest.sources));
+    v.dates.replaceChildren(...dateLines(file).map((line) => el('p', line)));
+    const list = el('ul');
+    list.append(
+      ...sourceRows(file).map((row) => {
+        const item = el('li');
+        item.append(el('span', row.name, 'about-name'), el('span', row.detail, 'about-id'));
+        return item;
+      }),
+    );
+    v.sources.replaceChildren(list);
+    v.loaded = true;
+  } catch {
+    v.dates.replaceChildren();
+    v.sources.replaceChildren(el('p', t('about.sourcesError'), 'about-error'));
+  }
+}
+
+/** Opens the view; closing it returns focus to `from`. */
+export function openAbout(from: HTMLElement): void {
+  opener = from;
+  view ??= createView();
+  if (!view.dialog.open) view.dialog.showModal();
+  if (!view.loaded) {
+    view.sources.replaceChildren(el('p', t('about.loading')));
+    void fill(view);
+  }
+}

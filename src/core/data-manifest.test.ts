@@ -324,6 +324,26 @@ describe('area index', () => {
   });
 });
 
+describe('sources file', () => {
+  const SOURCES = 'data/sources.0123abcd.json';
+
+  test('the manifest may name the sources file', () => {
+    assert.equal(parseManifest({ ...MANIFEST, sources: SOURCES }).sources, SOURCES);
+    assert.equal(parseManifest(MANIFEST).sources, undefined);
+  });
+
+  test('a sources path outside data/sources.<hash>.json is rejected', () => {
+    for (const sources of [
+      'https://example.com/sources.json',
+      'data/sources.json',
+      '/data/sources.0123abcd.json',
+      7,
+    ]) {
+      assert.throws(() => parseManifest({ ...MANIFEST, sources }), /data manifest is not valid/);
+    }
+  });
+});
+
 describe('search file', () => {
   const SEARCH = 'data/search.0123abcd.json';
 

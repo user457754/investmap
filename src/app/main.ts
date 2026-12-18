@@ -41,6 +41,7 @@ import {
   tilesUrl,
 } from './data.ts';
 import { createDetailsPanel } from './details.ts';
+import { showDisclaimer } from './disclaimer.ts';
 import { createFold } from './fold.ts';
 import { createMap, loadBasemapStyle } from './map.ts';
 import { createSearchBox, loadSearchData } from './search-box.ts';
@@ -60,7 +61,19 @@ function hasWebgl(): boolean {
   }
 }
 
+/** The "About the data" button; the view's code is loaded on the first click. */
+function setupAbout(): void {
+  const button = byId('about-open');
+  button.textContent = t('about.open');
+  button.addEventListener('click', () => {
+    void import('./about.ts').then(({ openAbout }) => openAbout(button));
+  });
+}
+
 async function start(): Promise<void> {
+  // The disclaimer first, so it is shown on every error below too.
+  showDisclaimer(byId('map'));
+  setupAbout();
   document.documentElement.lang = LANG;
   document.title = t('page.title');
   const container = byId('map');

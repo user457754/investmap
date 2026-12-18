@@ -410,3 +410,129 @@ main {
     overflow-y: auto;
   }
 }
+
+/* The "About the data" button and the disclaimer: on wide screens the last part of the panel; on
+   narrow screens the button is in the fold and the disclaimer one line at the map's bottom edge,
+   above the map attribution. */
+#about-open {
+  align-self: flex-start;
+  font: inherit;
+  font-size: 0.8125rem;
+  padding: 0.3rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 0.3rem;
+  background: var(--surface);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+#disclaimer {
+  margin: 0;
+  padding: 0.25rem 0.6rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 0.4rem;
+  font-size: 0.75rem;
+  line-height: 1.35;
+}
+
+#disclaimer:empty {
+  display: none;
+}
+
+@media (max-width: 47.99rem) {
+  #disclaimer {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: var(--attribution-height, 0px);
+    padding: 0.1rem 0.5rem;
+    border-width: 1px 0 0;
+    border-radius: 0;
+    font-size: 0.6875rem;
+    line-height: 1.3;
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  #details {
+    bottom: calc(var(--attribution-height, 0px) + 1.75rem);
+  }
+}
+
+/* The "About the data" view. */
+#about {
+  box-sizing: border-box;
+  width: min(40rem, calc(100% - 1rem));
+  max-height: calc(100dvh - 1rem);
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  color: var(--ink);
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+
+#about::backdrop {
+  background: rgb(0 0 0 / 35%);
+}
+
+#about h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.125rem;
+}
+
+#about h3 {
+  margin: 1rem 0 0.25rem;
+  font-size: 1rem;
+}
+
+#about h4 {
+  margin: 0.6rem 0 0.1rem;
+  font-size: 0.875rem;
+}
+
+#about p {
+  margin: 0.25rem 0;
+}
+
+#about .about-close {
+  position: absolute;
+  top: 0.75rem;
+  right: 0.75rem;
+  font: inherit;
+  padding: 0.3rem 0.8rem;
+  border: 1px solid var(--border);
+  border-radius: 0.35rem;
+  background: #f3f6f9;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+#about h2 {
+  padding-right: 5rem;
+}
+
+#about .about-disclaimer {
+  font-weight: 600;
+}
+
+#about ul {
+  margin: 0.25rem 0;
+  padding-left: 1.2rem;
+}
+
+#about li {
+  margin: 0.2rem 0;
+}
+
+#about .about-name {
+  display: block;
+}
+
+#about .about-id,
+#about .about-error {
+  color: var(--muted);
+}
