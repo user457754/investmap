@@ -94,4 +94,61 @@ export const fi = {
   'details.areaValue': 'alueen arvo',
   'details.preliminary': 'ennakkotieto',
   'details.outside': 'Ei neljännesvuositietoa tällä aluetasolla',
+  // The disclaimer and the "About the data" view.
+  'disclaimer.short': 'Tiedot ovat tilastoja, eivät sijoitusneuvontaa.',
+  'about.open': 'Tietoa aineistosta',
+  'about.heading': 'Tietoa aineistosta',
+  'about.close': 'Sulje',
+  'about.disclaimer':
+    'Tiedot ovat tilastoja, eivät sijoitusneuvontaa. Kartta näyttää Tilastokeskuksen julkaisemia lukuja, mutta se ei arvioi, kannattaako jollekin alueelle sijoittaa. Tee sijoituspäätöksesi oman harkintasi mukaan.',
+  'about.datesHeading': 'Päivitykset',
+  'about.released': 'Aineisto päivitetty sivustolle: {date}',
+  'about.latestUpdate': 'Tilastokeskus päivitti viimeksi: {date}',
+  'about.sourcesHeading': 'Lähteet',
+  'about.table': 'taulukko {id}, päivitetty {date}',
+  'about.classification': 'luokitus {id}',
+  'about.loading': 'Ladataan lähteitä…',
+  'about.sourcesError': 'Lähdeluetteloa ei voitu ladata. Yritä myöhemmin uudelleen.',
+  'about.licence': 'Tilastotiedot: Tilastokeskus, lisenssi CC BY 4.0.',
+  'about.areas': 'Postinumeroalueet {year}: Tilastokeskus, lisenssi CC BY 4.0.',
+  'about.basemap':
+    'Taustakartta: OpenFreeMap. Karttatiedot © OpenMapTiles ja © OpenStreetMapin tekijät.',
+  'about.limitsHeading': 'Aineiston rajoitukset',
+  'about.limit.suppressed': 'Salatut tiedot',
+  'about.limit.suppressed.text':
+    'Tilastokeskus jättää pienten ryhmien tiedot julkaisematta, jotta yksittäisiä kauppoja tai asukkaita ei voi tunnistaa. Vinoviivoitettu alue tarkoittaa, että tietoa ei ole julkaistu tai se on salattu. Se ei tarkoita, että alueella ei olisi tehty kauppoja.',
+  'about.limit.coverage': 'Hintoja vain osalle alueista',
+  'about.limit.coverage.text':
+    'Kerrostalokaksioiden neliöhinta julkaistaan vain noin 15 prosentille postinumeroalueista, enimmäkseen kaupungeissa. Useimmilla alueilla hintaa ei siis näytetä.',
+  'about.limit.fewSales': 'Vähäiset kaupat',
+  'about.limit.fewSales.text':
+    'Jos hinta perustuu vain muutamaan kauppaan, se voi vaihdella paljon vuodesta toiseen. Yksikin tavallista kalliimpi tai halvempi kauppa näkyy siinä selvästi.',
+  'about.limit.noPrice': 'Kauppoja ilman hintaa',
+  'about.limit.noPrice.text':
+    'Kauppojen määrä julkaistaan useammalle alueelle kuin hinta. Alueella voi siis olla kauppoja, vaikka sen hintaa ei näytetä.',
+  'about.limit.quarterly': 'Neljännesvuosihinnat',
+  'about.limit.quarterly.text':
+    'Neljännesvuosittaiset hinnat julkaistaan vain hinta-alueille ja kaupungeille, ei postinumeroalueille. Kartalla postinumeroalue saa hinta-alueensa arvon. Viimeisimmät neljännekset ovat ennakkotietoja, ja ne voivat vielä muuttua.',
+  'about.limit.rents': 'Vuokrat',
+  'about.limit.rents.text':
+    'Vuokrat julkaistaan neljännesvuosittain vain osalle kunnista ja niiden vuokra-alueille. Ne ovat vapaarahoitteisten vuokra-asuntojen keskimääräisiä neliövuokria.',
+  'about.limit.statistical': 'Tilastolliset postinumeroalueet',
+  'about.limit.statistical.text':
+    'Tilastokeskus muodostaa postinumeroalueet rakennusten postinumeroiden perusteella. Alueiden rajat eivät vastaa tarkasti Postin jakelualueita.',
+  'about.limit.changing': 'Muuttuvat alueet',
+  'about.limit.changing.text':
+    'Postinumeroita perustetaan, yhdistetään ja lakkautetaan. Kartta käyttää yhden vuoden aluejakoa, eikä lakkautetun alueen hintahistoriaa siirretä sen tilalle tulleelle alueelle.',
+  'about.privacyHeading': 'Yksityisyys',
+  'about.privacy':
+    'Sivusto ei käytä evästeitä eikä seuraa käyttäjiä. Taustakartan kuvat ladataan OpenFreeMap-palvelusta.',
+  'source.13mu': 'Osakeasuntojen hinnat postinumeroalueittain, vuosittain',
+  'source.15is': 'Osakeasuntojen hinnat hinta-alueittain, neljännesvuosittain',
+  'source.15fa': 'Vapaarahoitteisten vuokra-asuntojen vuokrat, neljännesvuosittain',
+  'source.12ey': 'Asukkaat ikäryhmittäin postinumeroalueittain (Paavo)',
+  'source.12f1': 'Asukkaiden tulot postinumeroalueittain (Paavo)',
+  'source.12f2': 'Kotitaloudet postinumeroalueittain (Paavo)',
+  'source.12f4': 'Rakennukset ja asunnot postinumeroalueittain (Paavo)',
+  'source.alue_43': 'Osakeasuntojen hinta-alueet ja niiden postinumerot',
+  'source.alue_44': 'Vuokra-alueet ja niiden postinumerot',
+  'source.kunta_maakunta': 'Kuntien jako maakuntiin',
 } as const;

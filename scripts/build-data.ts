@@ -8,6 +8,7 @@
 //   dist/data/p/<series>-<year>.<hash>.json
 //                                      national percentile of each area, in area index order
 //   dist/data/search.<hash>.json       Swedish names and bounding boxes of the areas, for search
+//   dist/data/sources.<hash>.json      the statistics release and its sources, for the about view
 //   dist/data-manifest.json            tells the app the current file names, metrics and default
 //
 // The geometry comes only from the GitHub Release asset named in data/geometry.lock.json, checked
@@ -42,6 +43,7 @@ import { parseLock, type StatsLock } from '../etl/normalise/lock.ts';
 import type { AreaIndex } from '../src/core/area-index.ts';
 import { MANIFEST_VERSION, type DataManifest } from '../src/core/data-manifest.ts';
 import { MAP_METRICS, type MapMetric } from '../src/core/map-metrics.ts';
+import { sourcesFile } from '../src/core/sources.ts';
 import { deriveForMap } from './derive.ts';
 import type { AreaRecord } from '../etl/geometry/validate.ts';
 import type { GeometryLock } from '../etl/geometry/snapshot.ts';
@@ -252,7 +254,7 @@ export async function buildData(options: BuildOptions): Promise<DataManifest> {
     areas,
   );
   const codes = areas.map((a) => a.code);
-  const { bundle } = await checkStatistics(
+  const { lock: statsLock, bundle } = await checkStatistics(
     root,
     lock.vintage,
     codes,
@@ -291,6 +293,9 @@ export async function buildData(options: BuildOptions): Promise<DataManifest> {
     const searchJson = JSON.stringify(searchData(areas, layer));
     const searchName = `data/search.${sha256(Buffer.from(searchJson)).slice(0, 8)}.json`;
     writeFileSync(join(distDir, searchName), searchJson);
+    const sourcesJson = JSON.stringify(sourcesFile(statsLock.tag, statsLock.sources));
+    const sourcesName = `data/sources.${sha256(Buffer.from(sourcesJson)).slice(0, 8)}.json`;
+    writeFileSync(join(distDir, sourcesName), sourcesJson);
 
     const manifest: DataManifest = {
       version: MANIFEST_VERSION,
@@ -301,6 +306,7 @@ export async function buildData(options: BuildOptions): Promise<DataManifest> {
       metrics: values.metrics,
       default: values.default,
       search: searchName,
+      sources: sourcesName,
     };
     writeFileSync(join(distDir, 'data-manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
     return manifest;

@@ -12,7 +12,17 @@ an area shows that area's value, marked as such, and the rest are drawn as havin
 at that level. Tapping an area shows its postal code, name, municipality and the value of the
 selected statistic.
 
-InvestMap shows statistics. It is not investment advice.
+InvestMap shows statistics. It is not investment advice. The page says so at all times: in the
+side panel on wide screens, and as one line at the bottom edge of the map on phones.
+
+The "Tietoa aineistosta" (about the data) button, in the side panel or under "Valinnat" on phones,
+opens a view that lists every Statistics Finland table and classification the map uses, with its
+id and, for tables, Statistics Finland's last update date; the licence and the basemap's sources;
+the known limitations of the data (suppressed values, prices published for only some areas,
+quarterly data by price and rent area, statistical postal code areas and changing area divisions);
+and a privacy note. Its dates come from the site's own data, written by the build from the
+statistics lock file: the date the statistics release was made (from its tag) and the newest update
+date among the tables. The app never contacts Statistics Finland.
 
 An area can also be found by searching: by postal code, by its Finnish or Swedish name or a word
 of it, or by municipality. Choosing a suggestion shows the area as if it had been tapped and

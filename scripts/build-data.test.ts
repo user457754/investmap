@@ -16,6 +16,7 @@ import { FREQUENCIES, MAP_METRICS, allSeries } from '../src/core/map-metrics.ts'
 import type { Catalogue } from '../etl/normalise/catalogue.ts';
 import type { StatsLock } from '../etl/normalise/lock.ts';
 import { parseManifest, parseSearchData } from '../src/core/data-manifest.ts';
+import { parseSources } from '../src/core/sources.ts';
 import { buildData, checkStatistics, checkTippecanoe, listFiles, type Run } from './build-data.ts';
 import { DERIVED, inputsOf } from './derive.ts';
 import { writeValueFiles } from './value-files.ts';
@@ -212,7 +213,73 @@ function readJson<T>(path: string): T {
   return JSON.parse(readFileSync(path, 'utf8')) as T;
 }
 
+// Two lock sources as in data/stats.lock.json: a table and a classification.
+const LOCK_SOURCES: StatsLock['sources'] = [
+  {
+    table: '13mu',
+    url: 'https://pxdata.stat.fi/PXWeb/api/v1/fi/StatFin/ashi/statfin_ashi_pxt_13mu.px',
+    updated: '2026-07-01T17:44:10',
+    bytes: 1,
+    sha256: '0'.repeat(64),
+    fetchedAt: '2026-12-13T20:29:48.796Z',
+    file: '13mu.px',
+    releaseUrl: 'https://github.com/o/r/releases/download/stats-2026-12-13-00000000/13mu.px',
+  },
+  {
+    table: 'alue_43_20260625',
+    kind: 'classification',
+    url: 'https://data.stat.fi/api/classifications/v2/classifications/alue_43_20260625',
+    bytes: 1,
+    sha256: '0'.repeat(64),
+    fetchedAt: '2026-12-16T17:28:26.195Z',
+    file: 'alue_43_20260625.json',
+    releaseUrl:
+      'https://github.com/o/r/releases/download/stats-2026-12-13-00000000/alue_43_20260625.json',
+  },
+];
+
 describe('build-data', () => {
+  test('Sources match the lock file', async () => {
+    const asset = layerGz(['00100', '40100']);
+    const build = async () => {
+      const { root, distDir } = project(asset, AREAS, {
+        ...statsLock(STATS),
+        sources: LOCK_SOURCES,
+      });
+      const manifest = await buildData({
+        catalogue: STATS_CATALOGUE,
+        root,
+        distDir,
+        fetch: serving(asset),
+        run: fakeTools(),
+      });
+      return { manifest, distDir };
+    };
+    const { manifest, distDir } = await build();
+
+    assert.match(manifest.sources ?? '', /^data\/sources\.[0-9a-f]{8}\.json$/);
+    assert.equal(
+      parseManifest(readJson(join(distDir, 'data-manifest.json'))).sources,
+      manifest.sources,
+    );
+    const sources = parseSources(readJson(join(distDir, manifest.sources ?? '')));
+    assert.deepEqual(sources, {
+      release: { tag: 'stats-2026-12-13-00000000', date: '2026-12-13' },
+      sources: [
+        {
+          id: '13mu',
+          kind: 'table',
+          updated: '2026-07-01T17:44:10',
+          fetchedAt: '2026-12-13T20:29:48.796Z',
+        },
+        { id: 'alue_43_20260625', kind: 'classification', fetchedAt: '2026-12-16T17:28:26.195Z' },
+      ],
+    });
+
+    // The same lock gives the same file name.
+    assert.equal((await build()).manifest.sources, manifest.sources);
+  });
+
   test('writes the search file, named in the manifest, with one entry per area', async () => {
     const asset = layerGz(['00100', '40100']);
     const { root, distDir } = project(asset);

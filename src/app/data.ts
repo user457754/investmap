@@ -23,6 +23,11 @@ export async function loadManifest(): Promise<DataManifest> {
   return parseManifest(await getJson('/data-manifest.json', 'no-cache'));
 }
 
+/** Loads one of the data files named in the manifest, e.g. `data/sources.0123abcd.json`. */
+export function loadDataFile(path: string): Promise<unknown> {
+  return getJson(`/${path}`);
+}
+
 /** Absolute tile URL template. Built by string, since URL() would encode the {z}/{x}/{y} braces. */
 export function tilesUrl(manifest: DataManifest): string {
   return `${location.origin}/${manifest.tiles}`;
