@@ -250,3 +250,163 @@ main {
     width: 20rem;
   }
 }
+
+/* Area search: the suggestion list overlays the panel below the input. */
+#search {
+  position: relative;
+  margin: 0;
+  padding: 0.4rem 0.6rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 0.4rem;
+  font-size: 0.875rem;
+  line-height: 1.35;
+}
+
+#search label {
+  display: block;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+#search-input {
+  box-sizing: border-box;
+  width: 100%;
+  font: inherit;
+  font-size: 1rem;
+  padding: 0.25rem 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: 0.3rem;
+  background: var(--surface);
+  color: var(--ink);
+}
+
+#search-list {
+  position: absolute;
+  z-index: 2;
+  top: calc(100% + 0.2rem);
+  left: 0;
+  right: 0;
+  max-height: 50vh;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0.2rem 0;
+  list-style: none;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 0.4rem;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 15%);
+}
+
+#search-list li {
+  display: flex;
+  flex-direction: column;
+  padding: 0.35rem 0.6rem;
+  cursor: pointer;
+}
+
+#search-list li:hover,
+#search-list li[aria-selected='true'] {
+  background: #e3edf7;
+}
+
+#search-list li[aria-selected='true'] {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+#search-list .search-sv {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+#search .search-empty,
+#search .search-note {
+  margin: 0.25rem 0 0;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+/* Folding controls. On wide screens the fold region is no box of its own, so the selectors and the
+   legend keep their places; on narrow screens a bar with the selection, the colour range and a
+   button stays visible, and the button opens the selectors and the full legend over the map. */
+#fold {
+  display: contents;
+}
+
+#fold-bar {
+  display: none;
+}
+
+@media (max-width: 47.99rem) {
+  #fold-bar:not([hidden]) {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    gap: 0.1rem 0.5rem;
+    margin: 0;
+    padding: 0.35rem 0.6rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 0.4rem;
+    font-size: 0.8125rem;
+    line-height: 1.3;
+  }
+
+  #summary {
+    grid-column: 1;
+    margin: 0;
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  #legend-strip {
+    grid-column: 1;
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    margin: 0;
+    font-size: 0.75rem;
+    color: var(--muted);
+  }
+
+  #legend-strip .strip-swatches {
+    display: flex;
+    flex: none;
+  }
+
+  #legend-strip .strip-swatches span {
+    width: 0.8rem;
+    height: 0.6rem;
+  }
+
+  #controls-toggle {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    font: inherit;
+    padding: 0.35rem 0.6rem;
+    border: 1px solid var(--border);
+    border-radius: 0.3rem;
+    background: var(--surface);
+    color: var(--ink);
+  }
+
+  #controls-toggle[aria-expanded='true'] {
+    background: #e8eef5;
+  }
+
+  #panel:not(.open) #fold {
+    display: none;
+  }
+
+  /* Open: the selectors and the legend lie over the map and scroll if the screen is short. */
+  #panel.open #fold {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    max-height: calc(100dvh - 9rem);
+    overflow-y: auto;
+  }
+}

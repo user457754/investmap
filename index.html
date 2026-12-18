@@ -11,33 +11,67 @@
     <main>
       <div id="map" role="region"></div>
       <div id="panel">
+        <div id="search" hidden>
+          <label id="search-label" for="search-input"></label>
+          <input
+            id="search-input"
+            type="text"
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded="false"
+            aria-controls="search-list"
+            autocomplete="off"
+            autocapitalize="off"
+            spellcheck="false"
+          />
+          <ul id="search-list" role="listbox" aria-labelledby="search-label" hidden></ul>
+          <p class="search-empty" hidden></p>
+          <p class="search-note" hidden></p>
+          <p class="search-announce visually-hidden" aria-live="polite" aria-atomic="true"></p>
+        </div>
         <p id="status" role="status"></p>
-        <form id="controls" hidden>
-          <div class="field">
-            <label for="metric"></label>
-            <select id="metric"></select>
-          </div>
-          <div class="field" id="dwelling-field">
-            <label for="dwelling"></label>
-            <select id="dwelling"></select>
-          </div>
-          <fieldset id="frequency-field" hidden>
-            <legend></legend>
-            <label><input type="radio" name="frequency" value="year" /><span></span></label>
-            <label><input type="radio" name="frequency" value="quarter" /><span></span></label>
-          </fieldset>
-          <div class="field">
-            <label for="year"></label>
-            <select id="year"></select>
-          </div>
-          <p id="controls-error" role="alert" hidden></p>
-        </form>
-        <section id="legend" aria-labelledby="legend-heading" hidden>
-          <h2 id="legend-heading"></h2>
-          <ul id="legend-classes"></ul>
-          <p id="legend-note" hidden></p>
-          <p id="legend-source"></p>
-        </section>
+        <!-- Narrow screens: the selection, the colour range and a button that opens the controls. -->
+        <div id="fold-bar" hidden>
+          <p id="summary"></p>
+          <p id="legend-strip">
+            <span class="strip-swatches" aria-hidden="true"></span>
+            <span class="strip-range"></span>
+          </p>
+          <button
+            type="button"
+            id="controls-toggle"
+            aria-expanded="false"
+            aria-controls="fold"
+          ></button>
+        </div>
+        <div id="fold">
+          <form id="controls" hidden>
+            <div class="field">
+              <label for="metric"></label>
+              <select id="metric"></select>
+            </div>
+            <div class="field" id="dwelling-field">
+              <label for="dwelling"></label>
+              <select id="dwelling"></select>
+            </div>
+            <fieldset id="frequency-field" hidden>
+              <legend></legend>
+              <label><input type="radio" name="frequency" value="year" /><span></span></label>
+              <label><input type="radio" name="frequency" value="quarter" /><span></span></label>
+            </fieldset>
+            <div class="field">
+              <label for="year"></label>
+              <select id="year"></select>
+            </div>
+            <p id="controls-error" role="alert" hidden></p>
+          </form>
+          <section id="legend" aria-labelledby="legend-heading" hidden>
+            <h2 id="legend-heading"></h2>
+            <ul id="legend-classes"></ul>
+            <p id="legend-note" hidden></p>
+            <p id="legend-source"></p>
+          </section>
+        </div>
       </div>
       <aside id="details" aria-labelledby="details-heading" hidden>
         <h2 id="details-heading"></h2>

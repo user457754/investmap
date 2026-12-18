@@ -4,6 +4,7 @@ import { describe, test } from 'node:test';
 import {
   parseAreaIndex,
   parseManifest,
+  parseSearchData,
   parseValueFile,
   parseZoneFile,
   valueFilePath,
@@ -320,5 +321,69 @@ describe('area index', () => {
   test('rejects arrays of different length or wrong types', () => {
     assert.throws(() => parseAreaIndex({ ...INDEX, names: [] }), /not valid/);
     assert.throws(() => parseAreaIndex({ ...INDEX, codes: [100] }), /not valid/);
+  });
+});
+
+describe('search file', () => {
+  const SEARCH = 'data/search.0123abcd.json';
+
+  test('the manifest may name the search file', () => {
+    assert.equal(parseManifest({ ...MANIFEST, search: SEARCH }).search, SEARCH);
+    assert.equal(parseManifest(MANIFEST).search, undefined);
+  });
+
+  test('a search file path outside data/search.<hash>.json is rejected', () => {
+    for (const search of ['https://example.com/search.0123abcd.json', 'data/search.json', 7]) {
+      assert.throws(() => parseManifest({ ...MANIFEST, search }), /data manifest is not valid/);
+    }
+  });
+
+  test('accepts Swedish names and bounding boxes for every area', () => {
+    const data = {
+      sv: ['Helsingfors centrum', ''],
+      bbox: [
+        [24.9, 60.1, 25, 60.2],
+        [25, 62, 26, 63],
+      ],
+    };
+    assert.deepEqual(parseSearchData(data, 2), data);
+  });
+
+  test('rejects a wrong length, a non-string name or a bad box', () => {
+    const ok = {
+      sv: ['', ''],
+      bbox: [
+        [24.9, 60.1, 25, 60.2],
+        [25, 62, 26, 63],
+      ],
+    };
+    const bad: unknown[] = [
+      { ...ok, sv: [''] },
+      { ...ok, sv: ['', 3] },
+      {
+        ...ok,
+        bbox: [
+          [24.9, 60.1, 25],
+          [25, 62, 26, 63],
+        ],
+      },
+      {
+        ...ok,
+        bbox: [
+          [25, 60.1, 24.9, 60.2],
+          [25, 62, 26, 63],
+        ],
+      },
+      {
+        ...ok,
+        bbox: [
+          [24.9, 60.1, 25, null],
+          [25, 62, 26, 63],
+        ],
+      },
+      null,
+    ];
+    for (const json of bad)
+      assert.throws(() => parseSearchData(json, 2), /search file is not valid/);
   });
 });

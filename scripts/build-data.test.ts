@@ -15,7 +15,7 @@ import type { SeriesData } from '../etl/normalise/select.ts';
 import { FREQUENCIES, MAP_METRICS, allSeries } from '../src/core/map-metrics.ts';
 import type { Catalogue } from '../etl/normalise/catalogue.ts';
 import type { StatsLock } from '../etl/normalise/lock.ts';
-import { parseManifest } from '../src/core/data-manifest.ts';
+import { parseManifest, parseSearchData } from '../src/core/data-manifest.ts';
 import { buildData, checkStatistics, checkTippecanoe, listFiles, type Run } from './build-data.ts';
 import { DERIVED, inputsOf } from './derive.ts';
 import { writeValueFiles } from './value-files.ts';
@@ -213,6 +213,30 @@ function readJson<T>(path: string): T {
 }
 
 describe('build-data', () => {
+  test('writes the search file, named in the manifest, with one entry per area', async () => {
+    const asset = layerGz(['00100', '40100']);
+    const { root, distDir } = project(asset);
+    const manifest = await buildData({
+      catalogue: STATS_CATALOGUE,
+      root,
+      distDir,
+      fetch: serving(asset),
+      run: fakeTools(),
+    });
+
+    assert.match(manifest.search ?? '', /^data\/search\.[0-9a-f]{8}\.json$/);
+    assert.equal(
+      parseManifest(readJson(join(distDir, 'data-manifest.json'))).search,
+      manifest.search,
+    );
+    const search = parseSearchData(readJson(join(distDir, manifest.search ?? '')), 2);
+    assert.deepEqual(search.sv, ['Helsingfors centrum - Främre Tölö', 'Jyväskylä centrum']);
+    assert.deepEqual(search.bbox, [
+      [25, 62, 25.01, 62.01],
+      [25, 62, 25.01, 62.01],
+    ]);
+  });
+
   test('builds tiles, the area index and the manifest', async () => {
     const asset = layerGz(['00100', '40100']);
     const { root, distDir } = project(asset);

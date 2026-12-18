@@ -23,6 +23,8 @@ export const BUDGETS = {
   startupData: 150_000,
   /** Any single map tile. */
   tile: 100_000,
+  /** The search file, loaded when search is first used; not start-up data. */
+  search: 80_000,
 } as const;
 
 export const LIMITS = {
@@ -114,6 +116,7 @@ export function measure(dir: string): SizeReport {
       ...(defaultValues ? [defaultValues] : []),
     ],
     tile: files.filter((f) => f.startsWith(tilePrefix) && f.endsWith('.pbf')),
+    search: dataManifest.search ? [dataManifest.search] : [],
   };
 
   const measurements: Measurement[] = [];

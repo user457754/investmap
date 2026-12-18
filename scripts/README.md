@@ -5,6 +5,7 @@ Project tooling run through npm scripts, not part of the ETL or the app.
 - `test.ts` – runs every `*.test.ts` under `etl/`, `scripts/` and `src/` with the Node test runner, and fails when it finds none (`npm test`).
 - `build-data.ts` – run by `npm run build` after `vite build`. Checks the geometry and statistics assets against their lock files, runs the data tests on the statistics, and writes the published map data into `dist/` (below).
 - `derive.ts` – calculates the derived figures (below) from the checked statistics bundle and runs their data tests; used by `build-data.ts`.
+- `search-data.ts` – makes the search file (Swedish names and bounding boxes of the areas); used by `build-data.ts`.
 - `value-files.ts` – writes the value, reference and percentile files of the map metrics; used by `build-data.ts`.
 - `check-sizes.ts` – checks `dist/` against the size budgets and hosting limits (`npm run check:sizes`).
 - `headers.ts`, `csp.ts` – the security headers of the site and of the local preview server.
@@ -41,6 +42,11 @@ served with immutable caching.
   least 3 areas with a value and is `null` otherwise.
 - `data/p/<series>-<year>.<hash>.json` – each area's national percentile in that year, as an array
   in area index order, `null` for an area without a value.
+- `data/search.<hash>.json` – for the area search: `{ "sv": [...], "bbox": [...] }` in area index
+  order. `sv` is the Swedish name, or an empty string when it is the same as the Finnish name;
+  `bbox` is `[west, south, east, north]` in degrees, rounded to 4 decimals (about 10 m). Made by
+  `search-data.ts`, which fails when an area has no feature or a feature has no area. The app
+  loads it when the search box is first focused, not at start-up.
 - `data-manifest.json` – version 3. Names the area index and the tiles, lists each map metric with
   its unit, kind (`level`, `change` or `share`), `derived: true` for metrics whose yearly figures
   are derived, source table per frequency (`sources: { "year", "quarter" }`), dwelling types and,
@@ -50,7 +56,8 @@ served with immutable caching.
   rejects a manifest of another version, a series whose periods are not all of its frequency, or a
   file outside `data/m/`, `data/r/`, `data/p/` or `data/z/`. The app loads the reference and
   percentile files only on demand, and an assignment file only when quarterly data of its table is
-  first shown, never at start-up.
+  first shown, never at start-up. `search` names the
+  search file; the app works without it.
 
 ## Derived figures
 
@@ -88,4 +95,5 @@ Definitions are in `derive.ts` and the map metrics in `src/core/map-metrics.ts`.
 ## Size budgets
 
 Start-up data is the manifest, the area index and the default metric's value file; together they
-must stay under 150 KB gzipped. The other budgets are listed in `check-sizes.ts`.
+must stay under 150 KB gzipped. The search file is measured on its own, under 80 KB gzipped
+(about 42 KB now). The other budgets are listed in `check-sizes.ts`.

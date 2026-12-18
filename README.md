@@ -14,6 +14,10 @@ selected statistic.
 
 InvestMap shows statistics. It is not investment advice.
 
+An area can also be found by searching: by postal code, by its Finnish or Swedish name or a word
+of it, or by municipality. Choosing a suggestion shows the area as if it had been tapped and
+brings it into view. Letters with or without Nordic marks match the same (`toolo` finds Töölö).
+
 The site is static: it is built into `dist/` and served from Cloudflare Workers static assets.
 There is no server code, no cookies and no third-party scripts.
 
