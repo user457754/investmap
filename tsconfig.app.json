@@ -1,5 +1,6 @@
 {
-  // Browser app: src/app, plus the environment-free modules it uses (src/core, src/i18n, src/map).
+  // Browser app: src/app, plus the environment-free modules it uses (src/core, src/i18n, src/map,
+  // src/search).
   // DOM types, no Node types. Vite bundles it; tsc only type-checks.
   "extends": "./tsconfig.json",
   "compilerOptions": {
@@ -8,6 +9,6 @@
     "moduleResolution": "bundler",
     "types": ["vite/client"]
   },
-  "include": ["src/app", "src/core", "src/i18n", "src/map"],
+  "include": ["src/app", "src/core", "src/i18n", "src/map", "src/search"],
   "exclude": ["node_modules", "dist", "**/*.test.ts"]
 }

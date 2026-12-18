@@ -42,6 +42,8 @@ export interface AreaMap {
   select(featureId: number | null): void;
   /** Recolours the areas; tiles are not loaded again and the view does not move. */
   recolour(colours: Colouring): void;
+  /** Moves the view so the box [west, south, east, north] is in sight. */
+  fitArea(bbox: [number, number, number, number]): void;
 }
 
 const HATCH_SIZE = 8;
@@ -119,5 +121,16 @@ export function createMap(options: {
     map.setFilter(NO_DATA_LAYER, colours.noData);
   }
 
-  return { map, select, recolour };
+  function fitArea([west, south, east, north]: [number, number, number, number]): void {
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    map.fitBounds(
+      [
+        [west, south],
+        [east, north],
+      ],
+      { padding: 40, maxZoom: 12, duration: reduced ? 0 : 600 },
+    );
+  }
+
+  return { map, select, recolour, fitArea };
 }

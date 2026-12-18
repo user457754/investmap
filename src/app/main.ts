@@ -16,6 +16,7 @@ import { createControls, renderLegend } from './controls.ts';
 import { loadAreaIndex, loadManifest, loadValues, prefetchValues, tilesUrl } from './data.ts';
 import { createDetailsPanel } from './details.ts';
 import { createMap, loadBasemapStyle } from './map.ts';
+import { createSearchBox, loadSearchData } from './search-box.ts';
 
 function byId(id: string): HTMLElement {
   const el = document.getElementById(id);
@@ -102,21 +103,40 @@ async function start(): Promise<void> {
     tilesUrl: tilesUrl(manifest),
     vintage: manifest.areaVintage,
     colours: colours(),
-    onAreaClick: (code, featureId) => {
-      areaMap.select(code === null ? null : featureId);
-      const area = code === null ? undefined : lookup(code);
-      if (code === null) {
-        shown = null;
-        details.hide();
-      } else if (area) {
-        shown = area;
-        details.show(area, valueOf(area));
-      } else {
-        shown = null;
-        details.showUnknown(code);
-      }
-    },
+    onAreaClick: (code) => selectArea(code),
   });
+
+  /** The single path for choosing an area, by a tap on the map or from search. */
+  function selectArea(
+    code: string | null,
+    { fit }: { fit?: [number, number, number, number] | null } = {},
+  ): void {
+    // Feature ids are the numeric postal codes.
+    areaMap.select(code === null ? null : Number(code));
+    const area = code === null ? undefined : lookup(code);
+    if (code === null) {
+      shown = null;
+      details.hide();
+    } else if (area) {
+      shown = area;
+      details.show(area, valueOf(area));
+    } else {
+      shown = null;
+      details.showUnknown(code);
+    }
+    if (fit) areaMap.fitArea(fit);
+  }
+
+  const searchRoot = document.getElementById('search');
+  const searchPath = manifest.search;
+  if (searchRoot && searchPath) {
+    createSearchBox({
+      root: searchRoot,
+      index,
+      load: () => loadSearchData(searchPath, index.codes.length),
+      onChoose: (code, bbox) => selectArea(code, { fit: bbox }),
+    });
+  }
 
   function showLegend(): void {
     const metric = mapMetric(selection.metric);

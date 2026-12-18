@@ -64,6 +64,8 @@ export interface DataManifest {
   /** The map metrics this app knows; metrics of a newer build that it does not know are dropped. */
   metrics: Partial<Record<MetricId, ManifestMetric>>;
   default: DefaultSelection;
+  /** Path of the search file, loaded when search is first used, e.g. `data/search.0123abcd.json`. */
+  search?: string;
 }
 
 /** One value file: values (or null) and states, one entry per area in area index order. */
@@ -187,6 +189,7 @@ export function parseManifest(json: unknown): DataManifest {
     tiles: json['tiles'],
     metrics,
     default: { metric, dwellingType, year },
+    ...searchField(json['search']),
   };
 }
 
@@ -235,4 +238,39 @@ export function valueFilePath(
 ): string | undefined {
   const sid = seriesId(mapMetric(metric), dwellingType);
   return manifest.metrics[metric]?.series[sid]?.files[String(year)];
+}
+
+// --- Search file -------------------------------------------------------------------------------
+
+/** The search file: per area in area index order, the Swedish name ('' when the same as the
+ * Finnish one) and the bounding box [west, south, east, north] in degrees. */
+export interface SearchData {
+  sv: string[];
+  bbox: [number, number, number, number][];
+}
+
+export const SEARCH_PATH = /^data\/search\.[0-9a-f]{8}\.json$/;
+
+function searchField(search: unknown): { search?: string } {
+  if (search === undefined) return {};
+  if (typeof search !== 'string' || !SEARCH_PATH.test(search)) invalid();
+  return { search };
+}
+
+/** Validates a search file for `areaCount` areas. */
+export function parseSearchData(json: unknown, areaCount: number): SearchData {
+  const fail = () => new Error('search file is not valid');
+  if (!isObject(json) || !Array.isArray(json['sv']) || !Array.isArray(json['bbox'])) throw fail();
+  const sv: unknown[] = json['sv'];
+  const bbox: unknown[] = json['bbox'];
+  if (sv.length !== areaCount || bbox.length !== areaCount) throw fail();
+  for (let i = 0; i < areaCount; i++) {
+    const box = bbox[i];
+    if (typeof sv[i] !== 'string') throw fail();
+    if (!Array.isArray(box) || box.length !== 4) throw fail();
+    if (!box.every((x) => typeof x === 'number' && Number.isFinite(x))) throw fail();
+    const [w = 0, s = 0, e = 0, n = 0] = box as number[];
+    if (w > e || s > n) throw fail();
+  }
+  return json as unknown as SearchData;
 }

@@ -7,6 +7,7 @@
 //   dist/data/r/<series>.<hash>.json   national and municipal medians of a series per year
 //   dist/data/p/<series>-<year>.<hash>.json
 //                                      national percentile of each area, in area index order
+//   dist/data/search.<hash>.json       Swedish names and bounding boxes of the areas, for search
 //   dist/data-manifest.json            tells the app the current file names, metrics and default
 //
 // The geometry comes only from the GitHub Release asset named in data/geometry.lock.json, checked
@@ -45,6 +46,7 @@ import { deriveForMap } from './derive.ts';
 import type { AreaRecord } from '../etl/geometry/validate.ts';
 import type { GeometryLock } from '../etl/geometry/snapshot.ts';
 import { checkAreaOrder, writeValueFiles } from './value-files.ts';
+import { searchData } from './search-data.ts';
 
 export const TIPPECANOE_VERSION = 'v2.53.0';
 export const TILE_LAYER = 'pno';
@@ -244,9 +246,7 @@ export async function buildData(options: BuildOptions): Promise<DataManifest> {
     options.fetch,
   );
   const raw = gunzipSync(readFileSync(assetPath));
-  const layer = JSON.parse(raw.toString('utf8')) as {
-    features: { properties: { posti_alue?: unknown } | null }[];
-  };
+  const layer = JSON.parse(raw.toString('utf8')) as Parameters<typeof searchData>[1];
   checkCodesMatch(
     layer.features.map((f) => String(f.properties?.posti_alue)),
     areas,
@@ -288,6 +288,9 @@ export async function buildData(options: BuildOptions): Promise<DataManifest> {
     mkdirSync(join(distDir, 'data'), { recursive: true });
     writeFileSync(join(distDir, indexName), indexJson);
     const values = writeValueFiles(figures.bundle, codes, distDir, metrics, figures.panel);
+    const searchJson = JSON.stringify(searchData(areas, layer));
+    const searchName = `data/search.${sha256(Buffer.from(searchJson)).slice(0, 8)}.json`;
+    writeFileSync(join(distDir, searchName), searchJson);
 
     const manifest: DataManifest = {
       version: MANIFEST_VERSION,
@@ -297,6 +300,7 @@ export async function buildData(options: BuildOptions): Promise<DataManifest> {
       tiles: `t/${tileHash}/{z}/{x}/{y}.pbf`,
       metrics: values.metrics,
       default: values.default,
+      search: searchName,
     };
     writeFileSync(join(distDir, 'data-manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
     return manifest;

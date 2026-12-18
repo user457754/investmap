@@ -11,6 +11,24 @@
     <main>
       <div id="map" role="region"></div>
       <div id="panel">
+        <div id="search" hidden>
+          <label id="search-label" for="search-input"></label>
+          <input
+            id="search-input"
+            type="text"
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded="false"
+            aria-controls="search-list"
+            autocomplete="off"
+            autocapitalize="off"
+            spellcheck="false"
+          />
+          <ul id="search-list" role="listbox" aria-labelledby="search-label" hidden></ul>
+          <p class="search-empty" hidden></p>
+          <p class="search-note" hidden></p>
+          <p class="search-announce visually-hidden" aria-live="polite" aria-atomic="true"></p>
+        </div>
         <p id="status" role="status"></p>
         <form id="controls" hidden>
           <div class="field">
