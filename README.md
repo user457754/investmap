@@ -28,6 +28,22 @@ An area can also be found by searching: by postal code, by its Finnish or Swedis
 of it, or by municipality. Choosing a suggestion shows the area as if it had been tapped and
 brings it into view. Letters with or without Nordic marks match the same (`toolo` finds Töölö).
 
+The address keeps the view, so it can be shared or bookmarked. The hash holds the statistic, the
+dwelling type, the period, the selected area and the map position:
+
+```text
+#v=1&m=price_m2&dt=row&y=2024&pno=40100&map=11/62.2420/25.7470
+```
+
+`v` is the link format version, `m` the statistic, `dt` the dwelling type (only for statistics by
+dwelling type), `y` a year (`2024`) or a quarter (`2026Q3`), `pno` the postal code of the selected
+area (only when one is selected) and `map` the zoom, latitude and longitude. The hash is updated
+in place as the view changes, without adding browser history entries. Each value is checked on
+its own: an unknown statistic or dwelling type gives the default one, a period without data the
+nearest one, a postal code that no longer exists no selection, and a map position outside Finland
+the whole country; the rest of the link is still used. Links without `v` are read as version 1,
+and every later version of the format keeps reading version 1 links.
+
 The site is static: it is built into `dist/` and served from Cloudflare Workers static assets.
 There is no server code, no cookies and no third-party scripts.
 
