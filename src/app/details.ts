@@ -5,10 +5,10 @@ import { t } from '../i18n/index.ts';
 import { announcement, detailsRows } from '../map/details-text.ts';
 
 export interface DetailsPanel {
-  /** Shows the area with an extra line (the selected metric's value) and announces the area. */
-  show(area: Area, extra: [string, string]): void;
+  /** Shows the area with extra lines (the selected metric's value) and announces the area. */
+  show(area: Area, extra: [string, string][]): void;
   /** Replaces the rows of the open details without announcing them again. */
-  update(area: Area, extra: [string, string]): void;
+  update(area: Area, extra: [string, string][]): void;
   showUnknown(code: string): void;
   hide(): void;
 }
@@ -48,10 +48,10 @@ export function createDetailsPanel(onClose: () => void): DetailsPanel {
 
   return {
     show(area, extra) {
-      render([...detailsRows(area), extra], announcement(area));
+      render([...detailsRows(area), ...extra], announcement(area));
     },
     update(area, extra) {
-      render([...detailsRows(area), extra], null);
+      render([...detailsRows(area), ...extra], null);
     },
     showUnknown(code) {
       const text = t('details.unknown', { code });

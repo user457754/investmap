@@ -68,4 +68,23 @@ export const fi = {
   'legend.source': 'Lähde: Tilastokeskus, taulukko {table}, {year}, CC BY 4.0',
   'legend.sourceDerived':
     'Laskettu Tilastokeskuksen tiedoista, taulukko {table}, {year}, CC BY 4.0',
+  // Quarterly data of price and rent areas, and rents.
+  'controls.frequency': 'Tilastointiväli',
+  'controls.frequency.year': 'Vuosittain',
+  'controls.frequency.quarter': 'Neljännesvuosittain',
+  'controls.quarter': 'Neljännes',
+  'period.quarter': '{year} Q{quarter}',
+  'period.preliminary': '{period} (ennakko)',
+  'metric.rent_m2': 'Vuokra €/m² (vapaarahoitteinen)',
+  'metric.rent_change': 'Vuokran muutos %',
+  'group.rents': 'Vuokrat',
+  'dwelling.all': 'Kaikki',
+  'legend.outside': 'Ei neljännesvuositietoa tällä aluetasolla ({count} aluetta)',
+  'legend.areaNote':
+    'Neljännesvuositiedot ovat hinta- tai vuokra-alueiden ja kaupunkien arvoja, eivät postinumeroalueiden.',
+  'details.priceArea': 'Hinta-alue',
+  'details.rentArea': 'Vuokra-alue',
+  'details.areaValue': 'alueen arvo',
+  'details.preliminary': 'ennakkotieto',
+  'details.outside': 'Ei neljännesvuositietoa tällä aluetasolla',
 } as const;

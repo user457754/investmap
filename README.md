@@ -5,8 +5,12 @@ every postal code area of the whole country by a statistic: price per m² and nu
 of old dwellings by dwelling type, population, mean and median income, households, average household
 size and dwellings, for every year Statistics Finland publishes. It also shows figures calculated
 from them: the yearly change of prices and population, the age structure, household types, tenure
-and the share of dwellings in blocks of flats. Tapping an area shows its postal code, name,
-municipality and the value of the selected statistic.
+and the share of dwellings in blocks of flats. Prices and numbers of transactions can also be shown
+by quarter, and free-market rents (rent per m² and its annual change) are quarterly only; Statistics
+Finland publishes these only for price and rent areas and cities, so every postal code area in such
+an area shows that area's value, marked as such, and the rest are drawn as having no quarterly data
+at that level. Tapping an area shows its postal code, name, municipality and the value of the
+selected statistic.
 
 InvestMap shows statistics. It is not investment advice.
 

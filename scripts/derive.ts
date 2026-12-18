@@ -11,7 +11,7 @@
 
 import type { Bundle } from '../etl/normalise/bundle.ts';
 import type { SeriesData } from '../etl/normalise/select.ts';
-import { DWELLING_TYPES, allSeries, type MapMetric } from '../src/core/map-metrics.ts';
+import { PRICE_TYPES, allSeries, type MapMetric } from '../src/core/map-metrics.ts';
 import { median, percentileRanks } from '../src/core/stats.ts';
 
 const OK = 0;
@@ -73,7 +73,7 @@ const households = (id: string, numerator: string) => share(id, '12f2', [numerat
 
 /** The derived series. Their ids are the series ids of the derived map metrics. */
 export const DERIVED: readonly DerivedDefinition[] = [
-  ...DWELLING_TYPES.map((d) => change(`price_change-${d}`, '13mu', `price_m2-${d}`)),
+  ...PRICE_TYPES.map((d) => change(`price_change-${d}`, '13mu', `price_m2-${d}`)),
   change('population_change', '12ey', 'population'),
   ...Object.entries(AGE_GROUPS).map(([id, bands]) => share(id, '12ey', bands, 'population')),
   households('households_single_share', 'households_single'),
@@ -392,7 +392,7 @@ export interface MapFigures {
 
 /**
  * Derives the series of the derived metrics among `metrics`, computes reference values and
- * percentiles for every series of `metrics`, and runs the derived data tests. Fails listing every
+ * percentiles for every yearly series of `metrics`, and runs the derived data tests. Fails listing every
  * problem; nothing is returned for writing until every check passes.
  */
 export function deriveForMap(
@@ -401,14 +401,14 @@ export function deriveForMap(
   codes: readonly string[],
   municipalityOf: readonly string[],
 ): MapFigures {
-  const wanted = new Set(metrics.filter((m) => m.derived).flatMap(allSeries));
+  const wanted = new Set(metrics.filter((m) => m.derived).flatMap((m) => allSeries(m, 'year')));
   const definitions = DERIVED.filter((d) => wanted.has(d.id));
   const derived = deriveSeries(bundle, definitions);
   const full: Bundle = { ...bundle, series: [...bundle.series, ...derived] };
   const series = yearlySeries(full);
   const municipalities = [...new Set(municipalityOf)].sort();
   const panel = new Map<string, PanelFigures>();
-  for (const id of metrics.flatMap(allSeries)) {
+  for (const id of metrics.flatMap((m) => allSeries(m, 'year'))) {
     const s = series.get(id);
     if (!s) throw new Error(`map series ${id} is not in the statistics bundle`);
     panel.set(id, panelFigures(s, municipalityOf, municipalities));

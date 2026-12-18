@@ -1,15 +1,24 @@
-// The metric, dwelling type and year selectors, and the legend. Texts are inserted as text only.
+// The metric, dwelling type, frequency and period selectors, and the legend. Texts are inserted as
+// text only.
 
-import type { DataManifest } from '../core/data-manifest.ts';
+import { periodFrequency, seriesFiles, type DataManifest } from '../core/data-manifest.ts';
 import {
   availableDwellingTypes,
+  availableFrequencies,
   availableMetrics,
-  availableYears,
+  availablePeriods,
   type Selection,
+  type SelectionChange,
 } from '../core/selection.ts';
-import { isDwellingType, isMetricId, mapMetric, type MetricId } from '../core/map-metrics.ts';
+import {
+  isDwellingType,
+  isFrequency,
+  isMetricId,
+  mapMetric,
+  type MetricId,
+} from '../core/map-metrics.ts';
 import { t } from '../i18n/index.ts';
-import { dwellingLabel, groupLabel, metricLabel } from '../map/format.ts';
+import { dwellingLabel, formatPeriod, groupLabel, metricLabel } from '../map/format.ts';
 import type { LegendModel } from '../map/legend.ts';
 
 function byId<T extends HTMLElement>(id: string): T {
@@ -54,13 +63,16 @@ export interface Controls {
 
 export function createControls(
   manifest: DataManifest,
-  onChange: (change: Partial<Selection>) => void,
+  onChange: (change: SelectionChange) => void,
 ): Controls {
   const form = byId<HTMLFormElement>('controls');
   const metric = byId<HTMLSelectElement>('metric');
   const dwelling = byId<HTMLSelectElement>('dwelling');
   const dwellingField = byId<HTMLElement>('dwelling-field');
   const year = byId<HTMLSelectElement>('year');
+  const yearLabel = form.querySelector('label[for="year"]');
+  const frequencyField = byId<HTMLFieldSetElement>('frequency-field');
+  const frequencies = [...frequencyField.querySelectorAll<HTMLInputElement>('input')];
   const error = byId<HTMLElement>('controls-error');
 
   form.setAttribute('aria-label', t('controls.label'));
@@ -71,6 +83,15 @@ export function createControls(
   ] as const) {
     const label = form.querySelector(`label[for="${id}"]`);
     if (label) label.textContent = text;
+  }
+  const frequencyLegend = frequencyField.querySelector('legend');
+  if (frequencyLegend) frequencyLegend.textContent = t('controls.frequency');
+  for (const input of frequencies) {
+    const text = input.nextElementSibling;
+    if (text && isFrequency(input.value)) text.textContent = t(`controls.frequency.${input.value}`);
+    input.addEventListener('change', () => {
+      if (input.checked && isFrequency(input.value)) onChange({ frequency: input.value });
+    });
   }
   error.textContent = t('controls.loadError');
   setMetricOptions(metric, availableMetrics(manifest));
@@ -84,28 +105,35 @@ export function createControls(
     if (isDwellingType(dwelling.value)) onChange({ dwellingType: dwelling.value });
   });
   year.addEventListener('change', () => {
-    onChange({ year: Number(year.value) });
+    onChange({ period: year.value });
   });
   form.hidden = false;
 
   return {
     render(selection) {
       metric.value = selection.metric;
-      const types = availableDwellingTypes(manifest, selection.metric);
+      const frequency = periodFrequency(selection.period) ?? 'year';
+      frequencyField.hidden = availableFrequencies(manifest, selection.metric).length < 2;
+      for (const input of frequencies) input.checked = input.value === frequency;
+      const types = availableDwellingTypes(manifest, selection.metric, frequency);
       dwellingField.hidden = types.length === 0;
       setOptions(
         dwelling,
         types.map((d) => [d, dwellingLabel(d)]),
       );
       if (types.length > 0) dwelling.value = selection.dwellingType;
+      if (yearLabel) {
+        yearLabel.textContent = t(frequency === 'quarter' ? 'controls.quarter' : 'controls.year');
+      }
+      const preliminary = seriesFiles(manifest, selection)?.preliminary ?? [];
       setOptions(
         year,
-        availableYears(manifest, selection.metric, selection.dwellingType).map((y) => [
-          String(y),
-          String(y),
+        availablePeriods(manifest, selection.metric, selection.dwellingType, frequency).map((p) => [
+          p,
+          formatPeriod(p, preliminary.includes(p)),
         ]),
       );
-      year.value = String(selection.year);
+      year.value = selection.period;
     },
     showError(visible) {
       error.hidden = !visible;
@@ -116,12 +144,14 @@ export function createControls(
 export function renderLegend(model: LegendModel): void {
   const legend = byId<HTMLElement>('legend');
   byId<HTMLElement>('legend-heading').textContent = model.title;
+  /** A class with its colour, or the no-data or outside entry with its own swatch style. */
   const item = (label: string, colour: string | null): HTMLLIElement => {
     const li = document.createElement('li');
     const swatch = document.createElement('span');
-    swatch.className = colour ? 'swatch' : 'swatch no-data';
+    const special = colour === null ? 'no-data' : colour === 'outside' ? 'outside' : null;
+    swatch.className = special ? `swatch ${special}` : 'swatch';
     swatch.setAttribute('aria-hidden', 'true');
-    if (colour) swatch.style.backgroundColor = colour;
+    if (!special && colour) swatch.style.backgroundColor = colour;
     const text = document.createElement('span');
     text.textContent = label;
     li.append(swatch, text);
@@ -130,7 +160,11 @@ export function renderLegend(model: LegendModel): void {
   byId<HTMLUListElement>('legend-classes').replaceChildren(
     ...model.classes.map((c) => item(c.label, c.colour)),
     item(model.noData, null),
+    ...(model.outside ? [item(model.outside, 'outside')] : []),
   );
+  const note = byId<HTMLElement>('legend-note');
+  note.textContent = model.note ?? '';
+  note.hidden = !model.note;
   byId<HTMLElement>('legend-source').textContent = model.source;
   legend.hidden = false;
 }

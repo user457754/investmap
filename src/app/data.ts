@@ -1,13 +1,16 @@
 // Loading of the site's own data files: the manifest first, then the area index and the value
-// files of the selected metrics. Value files are cached by path; a failed load is retried next time.
+// files of the selected metrics, and for quarterly data the area-assignment file of its table.
+// Value and assignment files are cached by path; a failed load is retried next time.
 
 import type { AreaIndex } from '../core/area-index.ts';
 import {
   parseAreaIndex,
   parseManifest,
   parseValueFile,
+  parseZoneFile,
   type DataManifest,
   type ValueFile,
+  type ZoneFile,
 } from '../core/data-manifest.ts';
 
 async function getJson(path: string, cache: RequestCache = 'default'): Promise<unknown> {
@@ -52,4 +55,9 @@ export async function loadValues(path: string, areaCount: number): Promise<Value
 /** Starts loading a value file before the area count is known, so both load in parallel. */
 export function prefetchValues(path: string): void {
   valueJson(path).catch(() => undefined);
+}
+
+/** Loads and checks an area-assignment file for `areaCount` areas, once per path. */
+export async function loadZones(path: string, areaCount: number): Promise<ZoneFile> {
+  return parseZoneFile(await valueJson(path), areaCount);
 }

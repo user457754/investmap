@@ -8,6 +8,7 @@ import { FILL_LAYER, NO_DATA_LAYER, SOURCE_ID, SOURCE_LAYER } from '../src/map/s
 
 const JYVASKYLA_KESKUS: [number, number] = [25.7473, 62.2416];
 const HELSINKI_KESKUSTA: [number, number] = [24.9414, 60.1719];
+const IVALO: [number, number] = [27.5407, 68.6573];
 const BASEMAP_HOST = 'tiles.openfreemap.org';
 
 interface MapHandle {
@@ -15,6 +16,12 @@ interface MapHandle {
   once(event: string, listener: () => void): void;
   triggerRepaint(): void;
   jumpTo(options: { center: [number, number]; zoom: number }): void;
+  easeTo(options: {
+    center: [number, number];
+    zoom: number;
+    offset: [number, number];
+    duration: number;
+  }): void;
   project(lngLat: [number, number]): { x: number; y: number };
   queryRenderedFeatures(options: { layers: string[] }): { properties: { posti_alue: string } }[];
   getFeatureState(feature: { source: string; sourceLayer: string; id: number }): {
@@ -392,10 +399,126 @@ test('the metric selector groups the metrics by subject, and price change keeps 
   page,
 }) => {
   await openMap(page);
-  await expect(page.locator('#metric optgroup')).toHaveCount(5);
+  await expect(page.locator('#metric optgroup')).toHaveCount(6);
   await expect(page.locator('#metric optgroup').first()).toHaveAttribute('label', 'Asuntokaupat');
   await page.locator('#dwelling').selectOption('row');
   await page.locator('#metric').selectOption('price_change');
   await expect(page.locator('#dwelling')).toHaveValue('row');
   await expect(legendHeading(page)).toHaveText('Neliöhinnan muutos, rivitalot, 2025');
+});
+
+test.describe('quarterly data', () => {
+  /** Taps a point placed in the lower part of the map, below the taller quarterly legend. */
+  async function tapBelowPanel(page: Page, lngLat: [number, number]): Promise<void> {
+    await page.evaluate((center) => {
+      window.__investmap?.map.easeTo({ center, zoom: 12, offset: [0, 200], duration: 0 });
+    }, lngLat);
+    await waitForIdle(page);
+    const point = await page.evaluate(
+      (center) => window.__investmap?.map.project(center) ?? { x: 0, y: 0 },
+      lngLat,
+    );
+    await page.touchscreen.tap(point.x, point.y);
+  }
+
+  /** Chooses quarterly data with the keyboard: the arrow key moves from the yearly radio button. */
+  async function chooseQuarterly(page: Page): Promise<void> {
+    await page.locator('#frequency-field input[value="year"]').focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(page.locator('#frequency-field input[value="quarter"]')).toBeChecked();
+  }
+
+  test('Frequency by keyboard: the latest quarter is shown, preliminary, without tile requests', async ({
+    page,
+  }) => {
+    const requested: string[] = [];
+    page.on('request', (r) => requested.push(new URL(r.url()).pathname));
+    const session = await openMap(page);
+    const zoneFiles = () => requested.filter((path) => path.startsWith('/data/z/'));
+    expect(zoneFiles()).toEqual([]);
+    const tiles = () => requested.filter((path) => /^\/t\/[0-9a-f]{8}\//.test(path));
+    const tilesBefore = tiles().length;
+
+    await chooseQuarterly(page);
+    const title = 'Neliöhinta, kerrostalokaksiot, 2026 Q3 (ennakko)';
+    await expect(legendHeading(page)).toHaveText(title);
+    await expect(page.locator('#announce')).toHaveText(title);
+    await expect(page.locator('#year')).toHaveValue('2026Q3');
+    await expect(page.locator('label[for="year"]')).toHaveText('Neljännes');
+    await expect(page.locator('#year option').first()).toHaveText('2026 Q3 (ennakko)');
+    await expect(page.locator('#year option[value="2025Q4"]')).toHaveText('2025 Q4');
+    await expect(page.locator('#legend-classes li').last()).toHaveText(
+      /^Ei neljännesvuositietoa tällä aluetasolla \(2\s155 aluetta\)$/,
+    );
+    await expect(page.locator('#legend-note')).toContainText('hinta- tai vuokra-alueiden');
+    await expect(page.locator('#legend-source')).toContainText('taulukko 15is, 2026 Q3');
+    await waitForIdle(page);
+    expect(tiles().length).toBe(tilesBefore);
+    expect(zoneFiles()).toHaveLength(1);
+
+    await page.locator('#year').selectOption('2025Q4');
+    await expect(legendHeading(page)).toHaveText('Neliöhinta, kerrostalokaksiot, 2025 Q4');
+
+    // Back to yearly: the latest year.
+    await page.locator('#frequency-field input[value="year"]').check();
+    await expect(legendHeading(page)).toHaveText('Neliöhinta, kerrostalokaksiot, 2025');
+    await expect(page.locator('#legend-note')).toBeHidden();
+    expect(session.errors).toEqual([]);
+  });
+
+  test('Choosing rent per m²: the rent room types, quarterly only; back to prices restores row houses', async ({
+    page,
+  }) => {
+    await openMap(page);
+    await page.locator('#dwelling').selectOption('row');
+    await page.locator('#metric').selectOption('rent_m2');
+    await expect(page.locator('#dwelling')).toHaveValue('all');
+    await expect(page.locator('#dwelling option')).toHaveText([
+      'Kaikki',
+      'Kerrostaloyksiöt',
+      'Kerrostalokaksiot',
+      'Kerrostalojen kolmiot ja isommat',
+    ]);
+    await expect(page.locator('#frequency-field')).toBeHidden();
+    await expect(legendHeading(page)).toContainText('Vuokra €/m² (vapaarahoitteinen), kaikki');
+    await expect(page.locator('#legend-source')).toContainText('taulukko 15fa');
+    await page.locator('#metric').selectOption('price_m2');
+    await expect(page.locator('#dwelling')).toHaveValue('row');
+    await page.locator('#metric').selectOption('population');
+    await expect(page.locator('#frequency-field')).toBeHidden();
+    await expect(page.locator('#year')).toHaveValue('2024');
+  });
+
+  test('Area in a city price area: 40100 shows the value of its price area', async ({ page }) => {
+    await openMap(page);
+    await chooseQuarterly(page);
+    await expect(legendHeading(page)).toContainText('2026 Q3');
+    await tapBelowPanel(page, JYVASKYLA_KESKUS);
+    const list = page.locator('#details-list');
+    await expect(list).toContainText('40100');
+    await expect(list).toHaveText(/[\d\s]+ €\/m² \(alueen arvo, ennakkotieto\)/);
+    await expect(list).toContainText('Hinta-alue');
+    await expect(list).toContainText('Jyväskylä 1');
+  });
+
+  test('Rural postal code area: no quarterly data at this area level', async ({ page }) => {
+    await openMap(page);
+    await chooseQuarterly(page);
+    await expect(legendHeading(page)).toContainText('2026 Q3');
+    await tapBelowPanel(page, IVALO);
+    const list = page.locator('#details-list');
+    await expect(list).toContainText('99800');
+    await expect(list).toContainText('Ei neljännesvuositietoa tällä aluetasolla');
+    await expect(list).not.toContainText('Hinta-alue');
+  });
+
+  test('quarterly data passes the accessibility scan', async ({ page }) => {
+    await openMap(page);
+    await chooseQuarterly(page);
+    await expect(page.locator('#legend-note')).toBeVisible();
+    await waitForIdle(page);
+    const scan = await new AxeBuilder({ page }).analyze();
+    expect(scan.violations.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
+    expect(await page.evaluate(() => window.__cspViolations)).toEqual([]);
+  });
 });
