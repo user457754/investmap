@@ -209,6 +209,76 @@ function fakeTools(version = 'tippecanoe v2.53.0', tileBytes = 'tile'): Run {
   };
 }
 
+const SHOPS_TAG = 'shops-2026-12-19-00000000';
+const SHOPS_BASE = `https://github.com/o/r/releases/download/${SHOPS_TAG}`;
+
+/**
+ * Writes data/shops.lock.json for a one-shop release with every distance band and returns a
+ * fetch that serves its assets, one of them tampered when named.
+ */
+function shopRelease(root: string, { count = 1 } = {}) {
+  const shops = gzipSync(
+    JSON.stringify({
+      type: 'FeatureCollection',
+      features: [
+        {
+          type: 'Feature',
+          properties: { type: 'node', id: 1, kind: 'supermarket', name: 'Sale', chain: 'Sale' },
+          geometry: { type: 'Point', coordinates: [25.7, 62.2] },
+        },
+      ],
+    }),
+  );
+  const zones = gzipSync(
+    JSON.stringify({
+      type: 'FeatureCollection',
+      features: Array.from({ length: 20 }, (_, i) => ({
+        type: 'Feature',
+        properties: { km: i + 1 },
+        geometry: {
+          type: 'Polygon',
+          coordinates: [
+            [
+              [25.7, 62.2],
+              [25.71, 62.2],
+              [25.71, 62.21],
+              [25.7, 62.2],
+            ],
+          ],
+        },
+      })),
+    }),
+  );
+  const files: Record<string, Buffer> = { 'shops.geojson.gz': shops, 'zones.geojson.gz': zones };
+  const assets = Object.entries(files).map(([name, bytes]) => ({
+    name,
+    url: `${SHOPS_BASE}/${name}`,
+    sha256: createHash('sha256').update(bytes).digest('hex'),
+    bytes: bytes.byteLength,
+  }));
+  const lock = {
+    tag: SHOPS_TAG,
+    osm: '2026-12-18T21:21:19Z',
+    shops: count,
+    contentSha256: '0'.repeat(64),
+    assets,
+  };
+  writeFileSync(join(root, 'data', 'shops.lock.json'), JSON.stringify(lock));
+  return {
+    urls: assets.map((a) => a.url),
+    serving(rest: typeof fetch, tampered?: string): typeof fetch {
+      return (input, init) => {
+        const url = input instanceof Request ? input.url : input.toString();
+        const name = url.startsWith(`${SHOPS_BASE}/`) ? url.slice(SHOPS_BASE.length + 1) : '';
+        const bytes = files[name];
+        if (!bytes) return rest(input, init);
+        const body = name === tampered ? Buffer.concat([bytes, Buffer.from('x')]) : bytes;
+        return rest(input, init).then(() => new Response(new Uint8Array(body)));
+      };
+    },
+  };
+}
+
 function readJson<T>(path: string): T {
   return JSON.parse(readFileSync(path, 'utf8')) as T;
 }
@@ -901,6 +971,106 @@ describe('build-data', () => {
       /statistics bundle areas differ from the area index at position 0: bundle 40100, area index 00100/,
     );
     assert.ok(!existsSync(join(distDir, 'data-manifest.json')));
+  });
+
+  test('Shop release: the tiles go into k/<hash>/ and the manifest names them', async () => {
+    const asset = layerGz(['00100', '40100']);
+    const { root, distDir } = project(asset);
+    const shops = shopRelease(root);
+    const calls: string[] = [];
+    const tippecanoe: (readonly string[])[] = [];
+    let shopMinZoom: unknown;
+    const tools = fakeTools();
+    const manifest = await buildData({
+      catalogue: STATS_CATALOGUE,
+      root,
+      distDir,
+      fetch: shops.serving(serving(asset, calls)),
+      run: (file, args) => {
+        if (file === 'tippecanoe' && args.includes('-L')) {
+          tippecanoe.push(args);
+          const shopsPath = args.find((a) => a.startsWith('shops:'))?.slice('shops:'.length);
+          shopMinZoom = readJson<{ features: { tippecanoe: unknown }[] }>(shopsPath ?? '')
+            .features[0]?.tippecanoe;
+        }
+        return tools(file, args);
+      },
+    });
+
+    assert.match(manifest.shops?.tiles ?? '', /^k\/[0-9a-f]{8}\/\{z\}\/\{x\}\/\{y\}\.pbf$/);
+    assert.deepEqual(Object.keys(manifest.shops ?? {}), ['tiles']);
+    assert.deepEqual(
+      parseManifest(readJson(join(distDir, 'data-manifest.json'))).shops,
+      manifest.shops,
+    );
+    const dir = join(distDir, (manifest.shops?.tiles ?? '').split('/{z}')[0] ?? '');
+    assert.deepEqual(listFiles(dir), [join(dir, '4', '8', '4.pbf')]);
+    assert.ok(calls.includes(shops.urls[0] ?? '') && calls.includes(shops.urls[1] ?? ''));
+    // One tippecanoe run with both layers; the shops carry their minimum zoom.
+    assert.equal(tippecanoe.length, 1);
+    const args = tippecanoe[0] ?? [];
+    const layers = args.filter((_, i) => args[i - 1] === '-L');
+    assert.deepEqual(
+      layers.map((l) => l.split(':')[0]),
+      ['zones', 'shops'],
+    );
+    assert.deepEqual(shopMinZoom, { minzoom: 8 });
+    // The about view's sources file names the same release.
+    assert.deepEqual(parseSources(readJson(join(distDir, manifest.sources ?? ''))).shops, {
+      tag: SHOPS_TAG,
+      osm: '2026-12-18T21:21:19Z',
+      count: 1,
+      url: `https://github.com/o/r/releases/tag/${SHOPS_TAG}`,
+    });
+  });
+
+  test('Tampered shop asset: the build fails naming it and writes no manifest', async () => {
+    const asset = layerGz(['00100', '40100']);
+    const { root, distDir } = project(asset);
+    const shops = shopRelease(root);
+    await assert.rejects(
+      buildData({
+        catalogue: STATS_CATALOGUE,
+        root,
+        distDir,
+        fetch: shops.serving(serving(asset), 'zones.geojson.gz'),
+        run: fakeTools(),
+      }),
+      /shop asset zones\.geojson\.gz does not match the lock file/,
+    );
+    assert.ok(!existsSync(join(distDir, 'data-manifest.json')));
+    assert.ok(!existsSync(join(distDir, 'k')));
+  });
+
+  test('Shop release failing its checks stops the build', async () => {
+    const asset = layerGz(['00100', '40100']);
+    const { root, distDir } = project(asset);
+    const shops = shopRelease(root, { count: 5 });
+    await assert.rejects(
+      buildData({
+        catalogue: STATS_CATALOGUE,
+        root,
+        distDir,
+        fetch: shops.serving(serving(asset)),
+        run: fakeTools(),
+      }),
+      /shop release shops-2026-12-19-00000000 fails 1 checks:\n- shops\.geojson has 1 shops, the lock file says 5/,
+    );
+    assert.ok(!existsSync(join(distDir, 'data-manifest.json')));
+  });
+
+  test('without a shop lock file the manifest has no shops', async () => {
+    const asset = layerGz(['00100', '40100']);
+    const { root, distDir } = project(asset);
+    const manifest = await buildData({
+      catalogue: STATS_CATALOGUE,
+      root,
+      distDir,
+      fetch: serving(asset),
+      run: fakeTools(),
+    });
+    assert.equal(manifest.shops, undefined);
+    assert.ok(!existsSync(join(distDir, 'k')));
   });
 
   test('a different tippecanoe version stops the build', async () => {

@@ -1,7 +1,9 @@
 // The sources file, data/sources.<hash>.json: written by the data build from the statistics lock
 // file and loaded by the app only when the "About the data" view is opened. It names the current
 // statistics release and, per Statistics Finland table or classification, its id, kind,
-// Statistics Finland's update time (tables only) and the time it was fetched.
+// Statistics Finland's update time (tables only) and the time it was fetched. When the build has
+// a grocery shop release, it also names that release, its OpenStreetMap extract time, its shop
+// count and the release page.
 // The app validates it, since it arrives over the network.
 
 export type SourceKind = 'table' | 'classification';
@@ -16,10 +18,22 @@ export interface Source {
   fetchedAt: string;
 }
 
+/** The grocery shop release the shop overlay was built from. */
+export interface ShopSource {
+  /** Release tag, e.g. `shops-2026-12-19-193c281a`. */
+  tag: string;
+  /** OpenStreetMap replication timestamp of the extract, ISO 8601. */
+  osm: string;
+  count: number;
+  /** The release page, e.g. `https://github.com/o/r/releases/tag/shops-2026-12-19-193c281a`. */
+  url: string;
+}
+
 export interface SourcesFile {
   /** The statistics release: its tag and the date in it, e.g. `2026-12-17`. */
   release: { tag: string; date: string };
   sources: Source[];
+  shops?: ShopSource;
 }
 
 /** The shape of a lock file source entry that the sources file is built from. */
@@ -54,9 +68,29 @@ export function releaseDate(tag: string): string {
   return date;
 }
 
-/** Builds the sources file from the lock file's tag and source entries, in lock order. */
-export function sourcesFile(tag: string, sources: readonly LockedSource[]): SourcesFile {
+const SHOPS_TAG = /^shops-\d{4}-\d{2}-\d{2}-[0-9a-f]{8}$/;
+const RELEASE_PAGE = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/releases\/tag\/([\w.-]+)$/;
+
+/** The release page of an asset URL `https://github.com/<o>/<r>/releases/download/<tag>/<file>`. */
+export function releasePage(assetUrl: string): string {
+  const m = /^(https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/releases)\/download\/([\w.-]+)\//.exec(
+    assetUrl,
+  );
+  if (!m) throw new Error(`not a release asset URL: ${assetUrl}`);
+  return `${m[1] ?? ''}/tag/${m[2] ?? ''}`;
+}
+
+/**
+ * Builds the sources file from the lock file's tag and source entries, in lock order, and the
+ * shop release when there is one.
+ */
+export function sourcesFile(
+  tag: string,
+  sources: readonly LockedSource[],
+  shops?: ShopSource,
+): SourcesFile {
   return parseSources({
+    ...(shops ? { shops } : {}),
     release: { tag, date: releaseDate(tag) },
     sources: sources.map((s) => ({
       id: s.table,
@@ -98,7 +132,24 @@ export function parseSources(json: unknown): SourcesFile {
       fetchedAt: fetchedAt as string,
     };
   });
-  return { release: { tag: tag as string, date: date as string }, sources: parsed };
+  return {
+    release: { tag: tag as string, date: date as string },
+    sources: parsed,
+    ...shopSourceField((json as Record<string, unknown>)['shops'], fail),
+  };
+}
+
+function shopSourceField(shops: unknown, fail: () => never): { shops?: ShopSource } {
+  if (shops === undefined) return {};
+  if (!isObject(shops)) return fail();
+  const { tag, osm, count, url } = shops;
+  if (typeof tag !== 'string' || !SHOPS_TAG.test(tag)) fail();
+  if (!isIsoTime(osm)) fail();
+  if (typeof count !== 'number' || !Number.isInteger(count) || count < 0) fail();
+  if (typeof url !== 'string' || RELEASE_PAGE.exec(url)?.[1] !== tag) fail();
+  return {
+    shops: { tag, osm, count, url },
+  };
 }
 
 /** The date part (`YYYY-MM-DD`) of the newest table update, or undefined without tables. */

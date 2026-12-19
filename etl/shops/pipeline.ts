@@ -4,7 +4,15 @@
 // release assets, the summary and the checks follow.
 
 import { createHash } from 'node:crypto';
-import { closeSync, createReadStream, mkdirSync, openSync, readSync, rmSync } from 'node:fs';
+import {
+  closeSync,
+  createReadStream,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  readSync,
+  rmSync,
+} from 'node:fs';
 import { createInterface } from 'node:readline';
 import { join } from 'node:path';
 
@@ -27,6 +35,9 @@ import {
   distanceRaster,
   writeBands,
   type Grid,
+  fillOutside,
+  insideMask,
+  parsePoly,
 } from './raster.ts';
 import { removeDuplicates, type Shop } from './select.ts';
 import { buildSummary, type ShopSummary } from './summary.ts';
@@ -244,7 +255,13 @@ export async function runPipeline(options: PipelineOptions): Promise<PipelineRes
   });
 
   const grid = gridAround(graph.nodes.x, graph.nodes.y, graph.nodes.count);
-  const bands = bandRaster(distanceRaster(grid, graph, distances));
+  const boundary = parsePoly(readFileSync(FINLAND_POLY, 'utf8')).map((ring) =>
+    ring.map(([lon, lat]) => toTm35(lon, lat)),
+  );
+  const bands = fillOutside(
+    bandRaster(distanceRaster(grid, graph, distances)),
+    insideMask(grid, boundary),
+  );
   const present = bandsPresent(bands);
   const vrtPath = writeBands(grid, bands, join(options.work, 'bands'));
   step(

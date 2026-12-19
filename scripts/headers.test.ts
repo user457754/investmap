@@ -42,11 +42,13 @@ describe('headerRules', () => {
     assert.equal(rule('/*')['Content-Security-Policy'], cspHeader());
   });
 
-  it('serves tiles as uncompressed protobuf, cached forever', () => {
-    const tiles = rule('/t/*');
-    assert.equal(tiles['Content-Type'], 'application/x-protobuf');
-    assert.equal(tiles['Content-Encoding'], undefined);
-    assert.match(tiles['Cache-Control'] ?? '', /immutable/);
+  it('serves area and shop tiles as uncompressed protobuf, cached forever', () => {
+    for (const path of ['/t/*', '/k/*']) {
+      const tiles = rule(path);
+      assert.equal(tiles['Content-Type'], 'application/x-protobuf');
+      assert.equal(tiles['Content-Encoding'], undefined);
+      assert.match(tiles['Cache-Control'] ?? '', /max-age=31536000, immutable/);
+    }
   });
 
   it('caches hashed files forever and revalidates the page and the manifest', () => {

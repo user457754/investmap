@@ -90,6 +90,17 @@ export interface DataManifest {
   sources?: string;
   /** Two-digit postal code prefix → its area series file, e.g. `data/s/40.0123abcd.json`. */
   series?: Record<string, string>;
+  /** The grocery shop layer, when the build has a shop release. */
+  shops?: ShopsManifest;
+}
+
+/**
+ * The grocery shop layer's tiles. Its release (tag, extract time, shop count) is named in the
+ * sources file, which only the "About the data" view loads.
+ */
+export interface ShopsManifest {
+  /** Tile URL template relative to the site root, e.g. `k/0123abcd/{z}/{x}/{y}.pbf`. */
+  tiles: string;
 }
 
 /** One value file: values (or null) and states, one entry per area in area index order. */
@@ -263,6 +274,7 @@ export function parseManifest(json: unknown): DataManifest {
     ...searchField(json['search']),
     ...sourcesField(json['sources']),
     ...areaSeriesField(json['series']),
+    ...shopsField(json['shops']),
   };
 }
 
@@ -401,6 +413,17 @@ function areaSeriesField(series: unknown): { series?: Record<string, string> } {
     if (AREA_SERIES_PATH.exec(path)?.[1] !== prefix) invalid();
   }
   return { series: series as Record<string, string> };
+}
+
+// --- Shop overlay ------------------------------------------------------------------------------
+
+export const SHOP_TILES_PATH = /^k\/[0-9a-f]{8}\/\{z\}\/\{x\}\/\{y\}\.pbf$/;
+
+function shopsField(shops: unknown): { shops?: ShopsManifest } {
+  if (shops === undefined) return {};
+  const tiles = isObject(shops) ? shops['tiles'] : undefined;
+  if (typeof tiles !== 'string' || !SHOP_TILES_PATH.test(tiles)) invalid();
+  return { shops: { tiles } };
 }
 
 /** The area series file of a postal code, if the manifest names one for its prefix. */

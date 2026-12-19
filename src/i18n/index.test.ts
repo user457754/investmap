@@ -28,3 +28,22 @@ describe('i18n', () => {
     for (const [id, text] of Object.entries(fi)) assert.ok(text.trim().length > 0, id);
   });
 });
+
+describe('shop overlay texts', () => {
+  test('replaces parameters', async () => {
+    const { ts } = await import('./fi-shops.ts');
+    assert.equal(ts('shops.km', { km: 7 }), '7 km');
+    assert.equal(
+      ts('shops.legend', { km: 10 }),
+      'Kirkas alue: ruokakauppa alle 10 km tietä pitkin',
+    );
+  });
+
+  test('every message is a non-empty string, apart from the start-up texts', async () => {
+    const { fiShops } = await import('./fi-shops.ts');
+    for (const [id, text] of Object.entries(fiShops)) {
+      assert.ok(text.trim().length > 0, id);
+      assert.ok(!Object.hasOwn(fi, id), `${id} is in both fi.ts and fi-shops.ts`);
+    }
+  });
+});

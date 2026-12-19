@@ -1,0 +1,96 @@
+// A distance layer's map source and style layers. Pure functions, no DOM and no MapLibre runtime.
+//
+// The zone tiles hold non-overlapping bands: one polygon set per whole km from 1 to the layer's
+// maximum, and the next band for the rest of Finland (from data releases that have it). While a
+// layer is on at X km, every band beyond X is covered with a neutral dimming fill; inside X the
+// statistics colours are untouched. Each layer has its own dimming fill, so where several
+// layers are on, their dimming adds up and only the places within every layer's distance stay
+// bright. Changing the distance only changes a filter.
+
+import type {
+  CircleLayerSpecification,
+  FillLayerSpecification,
+  FilterSpecification,
+  LayerSpecification,
+  VectorSourceSpecification,
+} from 'maplibre-gl';
+
+import type { DistanceLayer } from './types.ts';
+
+/** The tiles' zoom range, the same for every distance layer. */
+export const TILE_ZOOM = { min: 4, max: 10 } as const;
+
+/**
+ * The dimming: a neutral grey, so it shifts no statistics colour towards another class's hue. At
+ * 0.45 one layer's dimming keeps the classes apart, and two layers' (about 0.7 together) still
+ * read as darker than one.
+ */
+export const DIM_COLOUR = '#808080';
+export const DIM_OPACITY = 0.45;
+
+/** Marks a layer's dots in the style, so that every layer's dimming goes below all dots. */
+const ROLE = 'distance-layer-role';
+
+export const sourceId = (layer: DistanceLayer): string => layer.id;
+export const dimLayerId = (layer: DistanceLayer): string => `${layer.id}-dim`;
+export const dotLayerId = (layer: DistanceLayer): string => `${layer.id}-dot`;
+
+export function layerSource(layer: DistanceLayer, tilesUrl: string): VectorSourceSpecification {
+  return {
+    type: 'vector',
+    tiles: [tilesUrl],
+    minzoom: TILE_ZOOM.min,
+    maxzoom: TILE_ZOOM.max,
+    attribution: layer.attribution,
+  };
+}
+
+/** The bands beyond `km`: everything the layer dims. */
+export function dimFilter(km: number): FilterSpecification {
+  return ['>', ['get', 'km'], km];
+}
+
+export function dimLayer(layer: DistanceLayer, km: number): FillLayerSpecification {
+  return {
+    id: dimLayerId(layer),
+    type: 'fill',
+    source: sourceId(layer),
+    'source-layer': layer.zonesLayer,
+    filter: dimFilter(km),
+    // No antialiasing, so the seams between neighbouring bands do not show as lines.
+    paint: { 'fill-color': DIM_COLOUR, 'fill-opacity': DIM_OPACITY, 'fill-antialias': false },
+  };
+}
+
+export function dotLayer(layer: DistanceLayer): CircleLayerSpecification {
+  return {
+    id: dotLayerId(layer),
+    type: 'circle',
+    source: sourceId(layer),
+    'source-layer': layer.pointsLayer,
+    minzoom: layer.dotMinZoom,
+    metadata: { [ROLE]: 'dot' },
+    paint: {
+      'circle-color': layer.dotColour,
+      'circle-radius': ['interpolate', ['linear'], ['zoom'], layer.dotMinZoom, 3, 13, 6],
+      'circle-stroke-color': '#ffffff',
+      'circle-stroke-width': 1.5,
+    },
+  };
+}
+
+type StyleLayer = Pick<LayerSpecification, 'id' | 'type'> & { metadata?: unknown };
+
+const isDot = (l: StyleLayer): boolean =>
+  typeof l.metadata === 'object' &&
+  l.metadata !== null &&
+  (l.metadata as Record<string, unknown>)[ROLE] === 'dot';
+
+/**
+ * Where a layer's style layers go: the dimming below the first label (symbol) layer and below
+ * every layer's dots, the dots below the first label layer. So the statistics stay under the
+ * dimming and place names above it. Undefined puts it on top (the fallback style has no labels).
+ */
+export function beforeId(layers: readonly StyleLayer[], kind: 'dim' | 'dot'): string | undefined {
+  return layers.find((l) => l.type === 'symbol' || (kind === 'dim' && isDot(l)))?.id;
+}

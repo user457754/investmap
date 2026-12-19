@@ -1,6 +1,8 @@
 // The zones as a raster in ETRS-TM35FIN: every cell centre within 300 m of a network point gets
 // that point's road distance plus the straight line, and the cells are then cut into whole
-// kilometre bands 1–20. Written as a raw byte file with a GDAL VRT header for polygonising.
+// kilometre bands 1–20. Every other cell inside Finland's boundary gets band 21, OUTSIDE_BAND:
+// no shop within 20 km by road, or further than 300 m from a road. Written as a raw byte file
+// with a GDAL VRT header for polygonising.
 
 import { writeFileSync } from 'node:fs';
 import { basename } from 'node:path';
@@ -24,6 +26,8 @@ export const SAMPLE_METRES = 50;
 /** Distances are stored in units of 10 m; this marks a cell with none. */
 export const NONE = 65535;
 export const BANDS = 20;
+/** The band of the cells inside the boundary that are in none of the bands 1–20. */
+export const OUTSIDE_BAND = BANDS + 1;
 
 /** The distance raster in 10 m units, filled from every network point that has a distance. */
 export function distanceRaster(grid: Grid, graph: Graph, distances: Distances): Uint16Array {
@@ -106,11 +110,78 @@ export function writeBands(grid: Grid, bands: Uint8Array, base: string): string 
   return `${base}.vrt`;
 }
 
-/** Which of the bands 1–20 have at least one cell. */
+/** Which of the bands 1–21 have at least one cell. */
 export function bandsPresent(bands: Uint8Array): number[] {
-  const seen = new Uint8Array(BANDS + 1);
+  const seen = new Uint8Array(OUTSIDE_BAND + 1);
   for (const b of bands) seen[b] = 1;
   const present: number[] = [];
-  for (let b = 1; b <= BANDS; b++) if (seen[b]) present.push(b);
+  for (let b = 1; b <= OUTSIDE_BAND; b++) if (seen[b]) present.push(b);
   return present;
+}
+
+/** A ring of [x, y] points in the grid's metres; the last point joins the first. */
+export type Ring = readonly (readonly [number, number])[];
+
+/**
+ * Which cells have their centre inside the rings, by the even-odd rule, so a hole ring cuts its
+ * area out. One scan line per row: the crossings of the ring edges with the row's centre line,
+ * sorted, fill the cells between each pair.
+ */
+export function insideMask(grid: Grid, rings: readonly Ring[]): Uint8Array {
+  const mask = new Uint8Array(grid.cols * grid.rows);
+  const crossings: number[] = [];
+  for (let r = 0; r < grid.rows; r++) {
+    const y = grid.y1 - (r + 0.5) * grid.cell;
+    crossings.length = 0;
+    for (const ring of rings) {
+      for (let i = 0; i < ring.length; i++) {
+        const [ax, ay] = ring[i]!;
+        const [bx, by] = ring[(i + 1) % ring.length]!;
+        if (ay > y === by > y) continue;
+        crossings.push(ax + ((y - ay) / (by - ay)) * (bx - ax));
+      }
+    }
+    crossings.sort((a, b) => a - b);
+    for (let k = 0; k + 1 < crossings.length; k += 2) {
+      // Cells whose centre x0 + (c + 0.5) * cell lies in [from, to).
+      const from = Math.max(0, Math.ceil((crossings[k]! - grid.x0) / grid.cell - 0.5));
+      const to = Math.min(grid.cols, Math.ceil((crossings[k + 1]! - grid.x0) / grid.cell - 0.5));
+      mask.fill(1, r * grid.cols + from, r * grid.cols + Math.max(from, to));
+    }
+  }
+  return mask;
+}
+
+/** Puts OUTSIDE_BAND into every cell inside the mask that has no band; changes `bands` in place. */
+export function fillOutside(bands: Uint8Array, inside: Uint8Array): Uint8Array {
+  for (let i = 0; i < bands.length; i++) if (bands[i] === 0 && inside[i]) bands[i] = OUTSIDE_BAND;
+  return bands;
+}
+
+/**
+ * Reads an osmium polygon file (`.poly`): a name line, then rings of `x y` lines each ending
+ * with `END`, holes named with a leading `!`, and a final `END`. Returns the rings as
+ * [lon, lat] points; holes are rings like the others, for the even-odd rule.
+ */
+export function parsePoly(text: string): [number, number][][] {
+  const lines = text.split(/\r?\n/).map((l) => l.trim());
+  const rings: [number, number][][] = [];
+  let ring: [number, number][] | null = null;
+  for (const line of lines.slice(1)) {
+    if (line === '') continue;
+    if (line === 'END') {
+      if (ring) rings.push(ring);
+      ring = null;
+      continue;
+    }
+    if (ring === null) {
+      ring = [];
+      continue;
+    }
+    const [lon, lat] = line.split(/\s+/).map(Number);
+    if (!Number.isFinite(lon) || !Number.isFinite(lat)) throw new Error(`bad .poly line: ${line}`);
+    ring.push([lon!, lat!]);
+  }
+  if (rings.length === 0) throw new Error('the .poly file has no rings');
+  return rings;
 }

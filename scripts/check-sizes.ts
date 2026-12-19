@@ -29,6 +29,11 @@ export const BUDGETS = {
   panel: 30_000,
   /** Any single area series file, loaded when an area of its prefix is selected. */
   areaSeries: 60_000,
+  /** The grocery shop layer's code and CSS (the distance layer overlay and the shop layer's
+   * definition), loaded when the layer is first turned on. */
+  shops: 25_000,
+  /** Any single shop overlay tile; measured when the data manifest names the shop tiles. */
+  shopTile: 100_000,
 } as const;
 
 export const LIMITS = {
@@ -61,14 +66,19 @@ interface ViteChunk {
   name?: string;
   isEntry?: boolean;
   imports?: string[];
+  css?: string[];
 }
 
 const WORKER = /^maplibre\/maplibre-gl-worker\.[^/]+\.mjs$/;
 const MAP_ENGINE_CHUNK = 'maplibre';
 /** The source module the area panel's code is loaded from on demand. */
 export const PANEL_ENTRY = 'src/panel/panel.ts';
+/** The source modules the shop layer's overlay code is loaded from on demand. */
+export const SHOPS_ENTRIES = ['src/distance-layers/overlay.ts', 'src/distance-layers/shops.ts'];
 /** Budgets measured as their largest file rather than as a sum. */
-const LARGEST: readonly BudgetName[] = ['tile', 'areaSeries'];
+const LARGEST: readonly BudgetName[] = ['tile', 'areaSeries', 'shopTile'];
+/** Budgets that are skipped, not failed, when the build has no such files. */
+const OPTIONAL: readonly BudgetName[] = ['shopTile'];
 
 function listFiles(dir: string): string[] {
   return readdirSync(dir, { recursive: true, encoding: 'utf8' })
@@ -100,16 +110,24 @@ function startupChunks(manifest: Record<string, ViteChunk>): {
   return { app: [...app], engine: [...engine] };
 }
 
-/** The chunks loaded with the area panel that are not already loaded at start-up. */
-function panelChunks(manifest: Record<string, ViteChunk>, startup: readonly string[]): string[] {
+/**
+ * The chunks, with their CSS, loaded with on-demand entries that are not already loaded at
+ * start-up.
+ */
+function lazyChunks(
+  manifest: Record<string, ViteChunk>,
+  entries: readonly string[],
+  startup: readonly string[],
+): string[] {
   const out = new Set<string>();
   const visit = (key: string) => {
     const chunk = manifest[key];
     if (!chunk || out.has(chunk.file) || startup.includes(chunk.file)) return;
     out.add(chunk.file);
+    for (const css of chunk.css ?? []) if (!startup.includes(css)) out.add(css);
     for (const imported of chunk.imports ?? []) visit(imported);
   };
-  visit(PANEL_ENTRY);
+  for (const entry of entries) visit(entry);
   return [...out];
 }
 
@@ -125,6 +143,9 @@ export function measure(dir: string): SizeReport {
   const chunks = startupChunks(viteManifest);
   const tilePrefix = dataManifest.tiles.slice(0, dataManifest.tiles.indexOf('{'));
   const defaultValues = valueFilePath(dataManifest, dataManifest.default);
+  const shopTiles = dataManifest.shops?.tiles;
+  const shopPrefix = shopTiles?.slice(0, shopTiles.indexOf('{'));
+  const startup = [...chunks.app, ...chunks.engine];
 
   const groups: Record<BudgetName, string[]> = {
     appStartup: chunks.app,
@@ -138,15 +159,30 @@ export function measure(dir: string): SizeReport {
     ],
     tile: files.filter((f) => f.startsWith(tilePrefix) && f.endsWith('.pbf')),
     search: dataManifest.search ? [dataManifest.search] : [],
-    panel: panelChunks(viteManifest, [...chunks.app, ...chunks.engine]),
+    panel: lazyChunks(viteManifest, [PANEL_ENTRY], startup),
     areaSeries: Object.values(dataManifest.series ?? {}),
+    shops: lazyChunks(viteManifest, SHOPS_ENTRIES, startup),
+    shopTile: shopPrefix ? files.filter((f) => f.startsWith(shopPrefix) && f.endsWith('.pbf')) : [],
   };
+  // On-demand code must not be loaded at start-up.
+  for (const [name, entries] of [
+    ['panel', [PANEL_ENTRY]],
+    ['shops', SHOPS_ENTRIES],
+  ] as const) {
+    for (const entry of entries) {
+      const file = viteManifest[entry]?.file;
+      if (file && chunks.app.includes(file)) {
+        problems.push(`${name}: ${file} is loaded at start-up`);
+      }
+    }
+  }
 
   const measurements: Measurement[] = [];
   for (const name of Object.keys(BUDGETS) as BudgetName[]) {
     const group = groups[name];
     const budget = BUDGETS[name];
     if (group.length === 0) {
+      if (OPTIONAL.includes(name) && !shopTiles) continue;
       problems.push(`${name}: no files found`);
       measurements.push({ name, bytes: 0, budget, files: [] });
       continue;

@@ -3,7 +3,19 @@ import { test } from 'node:test';
 
 import { SegmentIndex, shopDistances } from './distance.ts';
 import { GraphBuilder, NodeTable } from './graph.ts';
-import { bandRaster, bandsPresent, distanceRaster, NONE, vrt, type Grid } from './raster.ts';
+import {
+  bandRaster,
+  bandsPresent,
+  distanceRaster,
+  fillOutside,
+  insideMask,
+  NONE,
+  OUTSIDE_BAND,
+  parsePoly,
+  vrt,
+  type Grid,
+  type Ring,
+} from './raster.ts';
 import { fromTm35 } from './tm35fin.ts';
 
 const X0 = 400000;
@@ -65,4 +77,50 @@ test('the VRT header names the projection, the grid and the raw file', () => {
   assert.match(text, /<GeoTransform>50000, 100, 0, 7800000, 0, -100<\/GeoTransform>/);
   assert.match(text, /relativeToVRT="1">bands.bin</);
   assert.match(text, /<NoDataValue>0<\/NoDataValue>/);
+});
+
+test('cells inside the boundary without a band get band 21; cells outside it keep none', () => {
+  const { grid, bands, cellAt } = setup();
+  // The boundary covers the west half of the grid, with a 300 m square hole near the shop.
+  const west: Ring = [
+    [X0 - 1000, Y0 + 1000],
+    [X0 + 6000, Y0 + 1000],
+    [X0 + 6000, Y0 - 1000],
+    [X0 - 1000, Y0 - 1000],
+  ];
+  const hole: Ring = [
+    [X0 - 900, Y0 + 900],
+    [X0 - 600, Y0 + 900],
+    [X0 - 600, Y0 + 600],
+    [X0 - 900, Y0 + 600],
+  ];
+  const mask = insideMask(grid, [west, hole]);
+  const filled = fillOutside(bands.slice(), mask);
+  // 400 m off the road, inside the boundary: beyond every band.
+  assert.equal(filled[cellAt(X0 + 2050, Y0 + 450)], OUTSIDE_BAND);
+  // The same distance off the road east of the boundary, and inside the hole: still none.
+  assert.equal(filled[cellAt(X0 + 8050, Y0 + 450)], 0);
+  assert.equal(filled[cellAt(X0 - 750, Y0 + 750)], 0);
+  // A cell with a band keeps it.
+  assert.equal(filled[cellAt(X0 + 50, Y0 + 50)], 1);
+  assert.deepEqual(bandsPresent(filled).at(-1), OUTSIDE_BAND);
+});
+
+test('a .poly file is read as rings of longitude and latitude, holes included', () => {
+  const rings = parsePoly(
+    'finland\n1\n   2.0E+01   6.0E+01\n   2.1E+01   6.0E+01\n   2.1E+01   6.1E+01\nEND\n!2\n 20.2 60.2\n 20.3 60.2\n 20.3 60.3\nEND\nEND\n',
+  );
+  assert.deepEqual(rings, [
+    [
+      [20, 60],
+      [21, 60],
+      [21, 61],
+    ],
+    [
+      [20.2, 60.2],
+      [20.3, 60.2],
+      [20.3, 60.3],
+    ],
+  ]);
+  assert.throws(() => parsePoly('empty\nEND\n'), /no rings/);
 });

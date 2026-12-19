@@ -25,6 +25,10 @@ interface FixtureOptions {
   seriesBytes?: number;
   extraFiles?: number;
   bigFile?: number;
+  /** gzip size of the densest shop tile; no shop tiles in the manifest when null. */
+  shopTileBytes?: number | null;
+  /** The shop overlay imported statically by the entry, as if it were start-up code. */
+  overlayAtStartup?: boolean;
 }
 
 const DEFAULT_VALUES = 'data/m/price_m2-flat2-2025.0a0b0c0d.json';
@@ -36,12 +40,17 @@ const SERIES_40 = 'data/s/40.6a6b6c6d.json';
 let fixtures = 0;
 function fixture(options: FixtureOptions = {}): string {
   const dir = join(root, String(fixtures++));
+  const shopTileBytes = options.shopTileBytes === undefined ? 60_000 : options.shopTileBytes;
   const files: Record<string, string | Buffer> = {
     '.vite/manifest.json': JSON.stringify({
       'index.html': {
         file: 'assets/index-a.js',
         isEntry: true,
-        imports: ['_shared.js', '_maplibre.js'],
+        imports: [
+          '_shared.js',
+          '_maplibre.js',
+          ...(options.overlayAtStartup ? ['src/distance-layers/overlay.ts'] : []),
+        ],
       },
       '_shared.js': { file: 'assets/shared-b.js', imports: ['_maplibre.js'] },
       '_maplibre.js': { file: 'assets/maplibre-c.js', name: 'maplibre' },
@@ -52,6 +61,17 @@ function fixture(options: FixtureOptions = {}): string {
         imports: ['_shared.js', '_charts.js'],
       },
       '_charts.js': { file: 'assets/charts-f.js' },
+      'src/distance-layers/overlay.ts': {
+        file: 'assets/overlay-g.js',
+        isDynamicEntry: true,
+        imports: ['_shared.js'],
+        css: ['assets/overlay-g.css'],
+      },
+      'src/distance-layers/shops.ts': {
+        file: 'assets/shops-h.js',
+        isDynamicEntry: true,
+        imports: ['_shared.js'],
+      },
     }),
     'assets/index-a.js': incompressible(10_000, 1),
     'assets/shared-b.js': incompressible(5_000, 2),
@@ -59,6 +79,9 @@ function fixture(options: FixtureOptions = {}): string {
     'assets/lazy-d.js': incompressible(1_000, 4),
     'assets/panel-e.js': incompressible(8_000, 14),
     'assets/charts-f.js': incompressible(4_000, 15),
+    'assets/overlay-g.js': incompressible(6_000, 18),
+    'assets/overlay-g.css': incompressible(500, 21),
+    'assets/shops-h.js': incompressible(1_000, 22),
     'assets/index-a.css': incompressible(2_000, 5),
     'assets/maplibre-c.css': incompressible(3_000, 6),
     'maplibre/maplibre-gl-worker.6.22.0.mjs': incompressible(120_000, 7),
@@ -85,6 +108,11 @@ function fixture(options: FixtureOptions = {}): string {
       default: { metric: 'price_m2', dwellingType: 'flat2', period: '2025' },
       search: SEARCH,
       series: { '00': SERIES_00, '40': SERIES_40 },
+      ...(shopTileBytes === null
+        ? {}
+        : {
+            shops: { tiles: 'k/fedcba98/{z}/{x}/{y}.pbf' },
+          }),
     }),
     'data/areas.0123abcd.json': incompressible(30_000, 8),
     [DEFAULT_VALUES]: incompressible(4_000, 11),
@@ -96,6 +124,10 @@ function fixture(options: FixtureOptions = {}): string {
     't/89abcdef/10/582/284.pbf': incompressible(1_000, 10),
     'index.html': '<!doctype html>',
   };
+  if (shopTileBytes !== null) {
+    files['k/fedcba98/8/144/72.pbf'] = incompressible(shopTileBytes, 19);
+    files['k/fedcba98/10/580/282.pbf'] = incompressible(1_000, 20);
+  }
   for (let i = 0; i < (options.extraFiles ?? 0); i++) files[`x/${i}`] = '';
   if (options.bigFile) files['big.bin'] = Buffer.alloc(options.bigFile);
   for (const [path, content] of Object.entries(files)) {
@@ -122,7 +154,11 @@ describe('measure', () => {
   });
 
   it('counts all CSS', () => {
-    assert.deepEqual(m.get('css')?.files, ['assets/index-a.css', 'assets/maplibre-c.css']);
+    assert.deepEqual(m.get('css')?.files, [
+      'assets/index-a.css',
+      'assets/maplibre-c.css',
+      'assets/overlay-g.css',
+    ]);
   });
 
   it('Default metric file counted: start-up data is the manifest, the area index and the default value file', () => {
@@ -154,6 +190,23 @@ describe('measure', () => {
     assert.ok(!m.get('startupData')?.files.includes(SERIES_00));
   });
 
+  it('Shop overlay code kept out of start-up: the overlay chunk has its own budget', () => {
+    assert.deepEqual(m.get('shops')?.files, [
+      'assets/overlay-g.js',
+      'assets/overlay-g.css',
+      'assets/shops-h.js',
+    ]);
+    assert.ok(Math.abs((m.get('shops')?.bytes ?? 0) - 7_500) < 150);
+    assert.equal(m.get('shops')?.budget, 25_000);
+    assert.ok(!m.get('appStartup')?.files.includes('assets/overlay-g.js'));
+  });
+
+  it('reports the largest shop tile, apart from the area tiles', () => {
+    assert.deepEqual(m.get('shopTile')?.files, ['k/fedcba98/8/144/72.pbf']);
+    assert.equal(m.get('shopTile')?.budget, 100_000);
+    assert.deepEqual(m.get('tile')?.files, ['t/89abcdef/4/9/4.pbf']);
+  });
+
   it('reports the largest tile', () => {
     assert.deepEqual(m.get('tile')?.files, ['t/89abcdef/4/9/4.pbf']);
   });
@@ -173,6 +226,35 @@ describe('budgets', () => {
     );
   });
 
+  it('Dense tile: a shop tile of 130 KB fails naming the tile and the 100 KB budget', () => {
+    const report = measure(fixture({ shopTileBytes: 130_000 }));
+    assert.equal(report.problems.length, 1);
+    assert.match(
+      report.problems[0] ?? '',
+      /shopTile k\/fedcba98\/8\/144\/72\.pbf is 130\.\d\d KB, over 100\.00 KB/,
+    );
+  });
+
+  it('fails when the shop overlay code is over 25 KB', () => {
+    const dir = fixture();
+    writeFileSync(join(dir, 'assets/overlay-g.js'), incompressible(26_000, 18));
+    assert.deepEqual(
+      measure(dir).problems.map((p) => p.replace(/\d+\.\d\d KB, /, '')),
+      ['shops is over 25.00 KB'],
+    );
+  });
+
+  it('fails when the shop overlay is loaded at start-up', () => {
+    const report = measure(fixture({ overlayAtStartup: true }));
+    assert.ok(report.problems.includes('shops: assets/overlay-g.js is loaded at start-up'));
+  });
+
+  it('a build without shop tiles skips the shop tile budget', () => {
+    const report = measure(fixture({ shopTileBytes: null }));
+    assert.deepEqual(report.problems, []);
+    assert.ok(!report.measurements.some((m) => m.name === 'shopTile'));
+  });
+
   it('fails when an area series file is over 60 KB and names it', () => {
     const report = measure(fixture({ seriesBytes: 61_000 }));
     assert.equal(report.problems.length, 1);
@@ -183,7 +265,7 @@ describe('budgets', () => {
   });
 
   it('fails at 20,000 files', () => {
-    const report = measure(fixture({ extraFiles: 20_000 - 20 }));
+    const report = measure(fixture({ extraFiles: 20_000 - 25 }));
     assert.equal(report.fileCount, 20_000);
     assert.ok(report.problems.some((p) => /20000 files/.test(p)));
   });
@@ -200,7 +282,7 @@ describe('formatReport', () => {
     for (const name of Object.keys(BUDGETS)) assert.match(text, new RegExp(`^${name} `, 'm'));
     assert.match(text, /^tile +104\.\d\d KB +100\.00 KB +OVER/m);
     assert.match(text, /^mapEngine +200\.\d\d KB +300\.00 KB +ok/m);
-    assert.match(text, /^files +20 /m);
+    assert.match(text, /^files +25 /m);
     assert.match(text, /^largest file /m);
     assert.match(text, /^FAIL: tile /m);
   });

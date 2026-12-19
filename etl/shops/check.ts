@@ -1,9 +1,9 @@
 // Checks a shop release must pass before it is published: the shop count and its drop, Finland's
-// bounds, all 20 bands, the car ferries, and the reference road distances. Each failure names the
+// bounds, all 20 bands and the band beyond them, the car ferries, and the reference road distances. Each failure names the
 // value it found.
 
 import { LAT_RANGE, LON_RANGE } from '../../src/core/link-state.ts';
-import { BANDS } from './raster.ts';
+import { BANDS, OUTSIDE_BAND } from './raster.ts';
 
 export const SHOP_RANGE: readonly [number, number] = [2300, 5000];
 export const MAX_DROP = 0.1;
@@ -75,6 +75,9 @@ export function checkShopData(input: CheckInput): string[] {
   const missing: number[] = [];
   for (let b = 1; b <= BANDS; b++) if (!input.bands.includes(b)) missing.push(b);
   if (missing.length > 0) problems.push(`no zone for ${missing.map((b) => `${b} km`).join(', ')}`);
+  if (!input.bands.includes(OUTSIDE_BAND)) {
+    problems.push(`no zone beyond ${BANDS} km (band ${OUTSIDE_BAND})`);
+  }
   if (input.ferries < MIN_FERRIES) {
     problems.push(`${input.ferries} car ferries; expected at least ${MIN_FERRIES}`);
   }

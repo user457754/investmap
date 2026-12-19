@@ -1,7 +1,13 @@
 // Texts of the "About the data" view. Pure, so they can be tested without a DOM.
 
-import { latestUpdated, sourceNameKey, type SourcesFile } from '../core/sources.ts';
+import {
+  latestUpdated,
+  sourceNameKey,
+  type ShopSource,
+  type SourcesFile,
+} from '../core/sources.ts';
 import { fi } from '../i18n/fi.ts';
+import { ts } from '../i18n/fi-shops.ts';
 import { t, type MessageId } from '../i18n/index.ts';
 
 /** An ISO date or date-time in Finnish date format: `2026-07-01T17:44:10` → `1.7.2026`. */
@@ -53,3 +59,30 @@ export const LIMITATIONS: readonly [heading: MessageId, text: MessageId][] = [
   ['about.limit.statistical', 'about.limit.statistical.text'],
   ['about.limit.changing', 'about.limit.changing.text'],
 ];
+
+/** The shop data's part of the view: its source, licence, release and limitations. */
+export interface ShopAbout {
+  heading: string;
+  source: string;
+  licence: string;
+  release: { text: string; url: string };
+  limitsHeading: string;
+  limitations: string[];
+}
+
+export function shopAbout(shops: ShopSource): ShopAbout {
+  return {
+    heading: ts('about.shops.heading'),
+    source: ts('about.shops.source', { date: finnishDate(shops.osm), count: shops.count }),
+    licence: ts('about.shops.licence'),
+    release: { text: ts('about.shops.release', { tag: shops.tag }), url: shops.url },
+    limitsHeading: ts('about.shops.limitsHeading'),
+    limitations: [
+      ts('about.shops.limit.roads'),
+      ts('about.shops.limit.ferries'),
+      ts('about.shops.limit.land'),
+      ts('about.shops.limit.finland'),
+      ts('about.shops.limit.osm'),
+    ],
+  };
+}

@@ -1,0 +1,131 @@
+/* A distance layer's distance control, legend line, list of places and popup; loaded with the
+   overlay. */
+
+.dlayer-distance {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 0.3rem;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.dlayer-distance output {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.dlayer input[type='range'] {
+  width: 100%;
+  margin: 0.1rem 0 0;
+  accent-color: #7a0177;
+}
+
+.dlayer-legend {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0.2rem 0 0;
+  font-size: 0.75rem;
+}
+
+/* A statistics colour as it is, with a place's dot, beside the same colour dimmed. */
+.dlayer-swatch {
+  flex: none;
+  width: 1.4rem;
+  height: 0.8rem;
+  border: 1px solid #8c9aa8;
+  background:
+    radial-gradient(circle at 25% 50%, #7a0177 0 0.2rem, #fff 0.2rem 0.3rem, transparent 0.3rem),
+    linear-gradient(90deg, #41b6c4 50%, #5d9ea5 50%);
+}
+
+.dlayer-list {
+  margin-top: 0.3rem;
+  font-size: 0.8125rem;
+}
+
+.dlayer-list summary {
+  cursor: pointer;
+}
+
+.dlayer-list ul {
+  max-height: 10rem;
+  overflow-y: auto;
+  margin: 0.2rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dlayer-list button {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  padding: 0.2rem 0.3rem;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.dlayer-list button:hover {
+  background: #e3edf7;
+}
+
+.dlayer-list .place-detail,
+.dlayer-list-note {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.dlayer-list-note {
+  margin: 0.2rem 0 0;
+}
+
+/* The place popup, above the dot; placed by the overlay's code. */
+.place-popup {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 3;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.3rem;
+  max-width: 16rem;
+  padding: 0.35rem 0.4rem 0.35rem 0.6rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 0.4rem;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 20%);
+  font-size: 0.8125rem;
+  line-height: 1.35;
+  color: var(--ink);
+}
+
+.place-popup[hidden] {
+  display: none;
+}
+
+.place-popup > div {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+
+.place-popup-close {
+  flex: none;
+  padding: 0 0.3rem;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 1.1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.place-popup small {
+  color: var(--muted);
+  font-size: 0.6875rem;
+}
