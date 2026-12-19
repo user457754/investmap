@@ -309,6 +309,9 @@ jobs:
       contents: read
     env:
       PBF_URL: https://download.geofabrik.de/europe/finland-latest.osm.pbf
+      # The same daily Finland extract from OpenStreetMap France, used when Geofabrik refuses or
+      # fails. Its wider boundary does not matter: the pipeline clips to etl/shops/finland.poly.
+      PBF_MIRROR_URL: https://download.openstreetmap.fr/extracts/europe/finland.osm.pbf
     outputs:
       changed: ${{ steps.process.outputs.changed }}
       tag: ${{ steps.process.outputs.tag }}
@@ -335,7 +338,9 @@ jobs:
             ogr2ogr --version
           } 2>&1 | tee "$LOGS/install.log"
 
-      # Checked against the MD5 Geofabrik publishes beside the extract before anything reads it.
+      # Geofabrik first, then the mirror; each with retries, also on refused connections, and
+      # checked against the MD5 its source publishes beside the extract before anything reads it.
+      # The source used goes to SOURCE_URL for the summary.
       - name: Download the extract
         run: |
           LOGS="$RUNNER_TEMP/logs"
@@ -343,9 +348,19 @@ jobs:
           {
             mkdir -p "$RUNNER_TEMP/osm"
             cd "$RUNNER_TEMP/osm"
-            curl -fsSL --retry 3 -o finland-latest.osm.pbf "$PBF_URL"
-            curl -fsSL --retry 3 -o finland-latest.osm.pbf.md5 "$PBF_URL.md5"
-            md5sum -c finland-latest.osm.pbf.md5
+            fetch() {
+              curl -fsSL --retry 4 --retry-delay 30 --retry-connrefused -o finland-latest.osm.pbf "$1" &&
+                curl -fsSL --retry 4 --retry-delay 30 --retry-connrefused -o extract.md5 "$1.md5" &&
+                echo "$(cut -d ' ' -f 1 extract.md5)  finland-latest.osm.pbf" | md5sum -c -
+            }
+            if fetch "$PBF_URL"; then
+              source_url="$PBF_URL"
+            else
+              echo "Geofabrik failed; using the mirror $PBF_MIRROR_URL"
+              fetch "$PBF_MIRROR_URL"
+              source_url="$PBF_MIRROR_URL"
+            fi
+            echo "SOURCE_URL=$source_url" >> "$GITHUB_ENV"
             ls -l finland-latest.osm.pbf
           } 2>&1 | tee "$LOGS/download.log"
 
@@ -361,7 +376,7 @@ jobs:
           LOGS="$RUNNER_TEMP/logs"
           printf '%s\n%s\n' 'Process' process.log > "$LOGS/step"
           npm run etl:shops -- --pbf "$RUNNER_TEMP/osm/finland-latest.osm.pbf" \
-            --source-url "$PBF_URL" --repo "$GITHUB_REPOSITORY" --work "$RUNNER_TEMP/shops-work" \
+            --source-url "$SOURCE_URL" --repo "$GITHUB_REPOSITORY" --work "$RUNNER_TEMP/shops-work" \
             --result .cache/shops/result.json 2>&1 | tee "$LOGS/process.log"
           status="$(node -p "require('./.cache/shops/result.json').status")"
           tag="$(node -p "require('./.cache/shops/result.json').tag")"

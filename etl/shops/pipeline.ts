@@ -33,6 +33,9 @@ import { buildSummary, type ShopSummary } from './summary.ts';
 import { toTm35 } from './tm35fin.ts';
 
 /** The road types, ferries and shop kinds osmium keeps; everything else is dropped. */
+/** Finland's boundary polygon in osmium's poly format, from Geofabrik's extract definitions. */
+export const FINLAND_POLY = join(import.meta.dirname, 'finland.poly');
+
 export const OSMIUM_FILTER = [
   'w/highway=motorway,motorway_link,trunk,trunk_link,primary,primary_link,secondary,secondary_link,tertiary,tertiary_link,unclassified,residential,living_street,service,road',
   'w/route=ferry',
@@ -179,15 +182,34 @@ export async function runPipeline(options: PipelineOptions): Promise<PipelineRes
   step(`extract ${options.pbf}: ${hashes.bytes} bytes, OpenStreetMap data of ${osm}`);
 
   const filtered = join(options.work, 'filtered.osm.pbf');
+  const clipped = join(options.work, 'clipped.osm.pbf');
   const opl = join(options.work, 'filtered.opl');
   runTool(
     'osmium',
     ['tags-filter', '--overwrite', '-o', filtered, options.pbf, ...OSMIUM_FILTER],
     OSMIUM,
   );
-  runTool('osmium', ['cat', '--overwrite', '-f', 'opl', '-o', opl, filtered], OSMIUM);
+  // Clipping to one committed boundary makes the result independent of which extract (the main
+  // download or its mirror, which cuts Finland out with a wider boundary) was read.
+  runTool(
+    'osmium',
+    [
+      'extract',
+      '--overwrite',
+      '--polygon',
+      FINLAND_POLY,
+      '--strategy',
+      'complete_ways',
+      '-o',
+      clipped,
+      filtered,
+    ],
+    OSMIUM,
+  );
   rmSync(filtered, { force: true });
-  step('filtered to roads, ferries and shops');
+  runTool('osmium', ['cat', '--overwrite', '-f', 'opl', '-o', opl, clipped], OSMIUM);
+  rmSync(clipped, { force: true });
+  step('filtered to roads, ferries and shops, clipped to the Finland boundary');
 
   const loaded = await loadOpl(
     createInterface({ input: createReadStream(opl), crlfDelay: Infinity }),

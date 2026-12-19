@@ -167,7 +167,7 @@ Paavo tables of a new publication year use the new postal code division. Update 
 
 ## Grocery shops and road distance zones (`shops/`)
 
-The map can show Finland's grocery shops and, for any whole distance from 1 to 20 km, where a shop is within that distance by road. The data comes from OpenStreetMap through Geofabrik's daily Finland extract (`finland-latest.osm.pbf`, about 0.8 GB).
+The map can show Finland's grocery shops and, for any whole distance from 1 to 20 km, where a shop is within that distance by road. The data comes from OpenStreetMap through Geofabrik's daily Finland extract (`finland-latest.osm.pbf`, about 0.8 GB), or, when Geofabrik refuses or fails, the same daily extract from the OpenStreetMap France mirror. The pipeline clips either to the committed boundary `etl/shops/finland.poly` (Geofabrik's Finland polygon), so both give the same area.
 
 **Tools:** `osmium-tool` (1.18 or later) and GDAL (`gdal-bin`, 3.8 or later), installed from the Ubuntu packages in the update job; locally `apt install osmium-tool gdal-bin`. No npm dependency processes the data.
 
@@ -185,7 +185,7 @@ The map can show Finland's grocery shops and, for any whole distance from 1 to 2
 
 **Licence:** the shops and the zones are derived from OpenStreetMap and published under the Open Database License 1.0, © OpenStreetMap contributors, in files separate from the statistics (CC BY 4.0). The release is where the derived database is offered.
 
-**Monthly update:** the jobs `shops-update`, `shops-publish` and `shops-report` of the monthly workflow do the same as the statistics jobs, with the branch `etl/shops-update`, the pull request *Update grocery shops to &lt;tag&gt;* and the issue label `shops-update`. They run on their own: a statistics failure does not stop them, and a shop failure does not stop the statistics. The update job checks the extract against Geofabrik's MD5 and runs `npm run etl:shops:smoke` before the real data.
+**Monthly update:** the jobs `shops-update`, `shops-publish` and `shops-report` of the monthly workflow do the same as the statistics jobs, with the branch `etl/shops-update`, the pull request *Update grocery shops to &lt;tag&gt;* and the issue label `shops-update`. They run on their own: a statistics failure does not stop them, and a shop failure does not stop the statistics. The update job retries each source, also on refused connections, falls back to the mirror, checks the extract against its source's MD5 and runs `npm run etl:shops:smoke` before the real data.
 
 **Smoke test** (`npm run etl:shops:smoke`, needs the tools; not part of `npm run check`): runs the whole pipeline twice on the hand-made network in `shops/fixtures/smoke.opl` and checks byte-identical assets, non-overlapping bands, the shop rules and the expected road distances, including across a car ferry.
 
