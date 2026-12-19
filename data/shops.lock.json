@@ -1,0 +1,26 @@
+{
+  "tag": "shops-2026-12-19-193c281a",
+  "osm": "2026-12-18T21:21:19Z",
+  "shops": 2824,
+  "contentSha256": "193c281a0c4018324358e533e131abf891eaf36b1ad0ad4bfe6b1572d9df7331",
+  "assets": [
+    {
+      "name": "shops.geojson.gz",
+      "url": "https://github.com/user457754/investmap/releases/download/shops-2026-12-19-193c281a/shops.geojson.gz",
+      "sha256": "ecd9fc5ca12798e4670cd0993996595f4fc296c1f4061020a7697a2750da44b0",
+      "bytes": 53855
+    },
+    {
+      "name": "zones.geojson.gz",
+      "url": "https://github.com/user457754/investmap/releases/download/shops-2026-12-19-193c281a/zones.geojson.gz",
+      "sha256": "1b7d0d849122eaba70b43a793748968f51bad71771af677062662e90e071c495",
+      "bytes": 22693447
+    },
+    {
+      "name": "summary.json",
+      "url": "https://github.com/user457754/investmap/releases/download/shops-2026-12-19-193c281a/summary.json",
+      "sha256": "a5b3c0e1abe78a892182072c21d5a5a2da5ac709baa1ca0cfd125a11216ccf46",
+      "bytes": 1963
+    }
+  ]
+}
