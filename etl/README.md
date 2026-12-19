@@ -4,7 +4,8 @@ The data pipeline. TypeScript scripts, run by Node directly, that:
 
 1. **fetch** the Paavo geometry (WFS) and the statistics tables (PxWeb file interface, `.px`);
 2. **normalise** the postal code level tables into series joined to the current postal code areas, check them with data tests (area counts, coverage, value ranges, no suppression markers as values, leading zeros kept) and package them as a GitHub Release asset;
-3. compute **derived figures** (change percentages, percentiles, reference values, rent areas).
+3. compute **derived figures** (change percentages, percentiles, reference values, rent areas);
+4. build the **grocery shops** and their road distance zones from OpenStreetMap (`shops/`).
 
 A monthly workflow keeps the statistics current (see *Monthly update workflow* below). Derived figures arrive in a later change.
 
@@ -79,7 +80,7 @@ The monthly workflow below does this on its own. By hand:
 
 ### Monthly update workflow (`.github/workflows/update-stats.yml`)
 
-The workflow runs on day 3 of every month at 05:17 UTC, and by hand from the Actions tab (*Statistics update* → *Run workflow*). Runs never overlap: a run started during another waits for it.
+The workflow runs on day 3 of every month at 05:17 UTC, and by hand from the Actions tab (*Data update* → *Run workflow*). Runs never overlap: a run started during another waits for it.
 
 - **No new data:** the run ends green and creates nothing.
 - **New data:** the `update` job fetches and normalises with a read-only token. The `publish` job then creates the release with the files of that run (or, on a rerun, checks the existing release of the same tag; it never replaces or deletes a release), runs `npm run etl:verify-release`, and commits the new lock file on the branch `etl/stats-update`, rebuilt from `main` each time. It opens one pull request *Update statistics to &lt;tag&gt;*, or updates the open one, with the release link and the change report (shortened if very long; the full report is in the run's `update-logs` artifact). GitHub holds the pull request's checks until a maintainer approves them, because the pull request comes from GitHub Actions.
@@ -94,7 +95,7 @@ The workflow runs on day 3 of every month at 05:17 UTC, and by hand from the Act
 
 **Repository setting:** *Settings → Actions → General → Allow GitHub Actions to create and approve pull requests* must be on, or opening the pull request fails (and the failure issue says so).
 
-**Disabled schedule:** GitHub disables scheduled workflows after 60 days without repository activity. Re-enable it in the Actions tab (*Statistics update* → *Enable workflow*).
+**Disabled schedule:** GitHub disables scheduled workflows after 60 days without repository activity. Re-enable it in the Actions tab (*Data update* → *Enable workflow*).
 
 ### Bundle format
 
@@ -163,6 +164,32 @@ Paavo tables must have exactly the geometry areas; their whole-country row (`SSS
 ### January: geometry and Paavo together
 
 Paavo tables of a new publication year use the new postal code division. Update the geometry first (below), then fetch and normalise: the run fails if the Paavo classification year does not match the geometry vintage, or if Paavo and geometry areas differ. The new vintage also selects the new municipality → region correspondence, and the price and rent area lists are checked against the new areas, so expect to review their acknowledged codes as well.
+
+## Grocery shops and road distance zones (`shops/`)
+
+The map can show Finland's grocery shops and, for any whole distance from 1 to 20 km, where a shop is within that distance by road. The data comes from OpenStreetMap through Geofabrik's daily Finland extract (`finland-latest.osm.pbf`, about 0.8 GB), or, when Geofabrik refuses or fails, the same daily extract from the OpenStreetMap France mirror. The pipeline clips either to the committed boundary `etl/shops/finland.poly` (Geofabrik's Finland polygon), so both give the same area.
+
+**Tools:** `osmium-tool` (1.18 or later) and GDAL (`gdal-bin`, 3.8 or later), installed from the Ubuntu packages in the update job; locally `apt install osmium-tool gdal-bin`. No npm dependency processes the data.
+
+**Pipeline** (`npm run etl:shops -- --pbf <extract> --repo <owner/name>`):
+
+1. `osmium tags-filter` keeps the car road types (motorway to service roads), ferries and `shop=supermarket|grocery|convenience`; `osmium cat -f opl` writes them as text.
+2. `load.ts` reads the OPL into sorted typed arrays and an undirected road graph. Private and no-access roads are left out, and a ferry counts only when it carries cars (`motor_vehicle=yes` or `motorcar=yes`). One-way rules are ignored.
+3. `select.ts` and `chains.ts` decide which shops count: supermarkets and groceries; convenience shops of a listed grocery chain (by `brand:wikidata` or `brand`); and convenience shops without any brand unless their name looks like a kiosk or a fuel station's shop. Closed shops and fuel stations' shops never count. A node inside its building counts once.
+4. `distance.ts` joins each shop to the nearest road within 500 m and runs one Dijkstra search from all shops at once, up to 20 km. All distances are in ETRS-TM35FIN metres (`tm35fin.ts`).
+5. `raster.ts` gives every 100 m cell within 300 m of a road point that point's road distance plus the straight line, and cuts the cells into whole kilometre bands 1–20.
+6. `polygons.ts` runs `gdal_polygonize` and `ogr2ogr` (simplified by 15 m, WGS84, 5 decimals) and writes the sorted, gzipped GeoJSON.
+7. `check.ts` fails the run, writing nothing, unless there are 2,300–5,000 shops and no more than 10 % fewer than in the locked release, everything is within Finland, all 20 bands exist, there are at least 20 car ferries, and every point in `reference.json` is within 15 % or 1 km of its recorded road distance.
+
+**Release:** `shops-<YYYY-MM-DD>-<sha8>`, where `sha8` comes from the assets' contents, with `shops.geojson.gz` (points with OSM type, id, kind, name and chain), `zones.geojson.gz` (non-overlapping band polygons with `km`) and `summary.json` (the extract's URL, size, SHA-256, MD5 and OpenStreetMap timestamp, counts by kind and chain, what was left out, shops without a road, the network's length, the tool versions and the licence). The same extract gives byte-identical assets. `data/shops.lock.json` names the tag and every asset's URL, size and SHA-256; `npm run etl:verify-release -- --kind shops` checks a published release against it.
+
+**Licence:** the shops and the zones are derived from OpenStreetMap and published under the Open Database License 1.0, © OpenStreetMap contributors, in files separate from the statistics (CC BY 4.0). The release is where the derived database is offered.
+
+**Monthly update:** the jobs `shops-update`, `shops-publish` and `shops-report` of the monthly workflow do the same as the statistics jobs, with the branch `etl/shops-update`, the pull request *Update grocery shops to &lt;tag&gt;* and the issue label `shops-update`. They run on their own: a statistics failure does not stop them, and a shop failure does not stop the statistics. The update job retries each source, also on refused connections, falls back to the mirror, checks the extract against its source's MD5 and runs `npm run etl:shops:smoke` before the real data.
+
+**Smoke test** (`npm run etl:shops:smoke`, needs the tools; not part of `npm run check`): runs the whole pipeline twice on the hand-made network in `shops/fixtures/smoke.opl` and checks byte-identical assets, non-overlapping bands, the shop rules and the expected road distances, including across a car ferry.
+
+**Reference points:** `shops/reference.json` holds about 20 places with the road distance to their nearest shop, measured once with a public road router when the list was made. When a point fails, the run names both distances and both shops: a closed or new shop is fixed by a reviewed edit of the file, anything else is a bug.
 
 ## Postal code area geometry (`geometry/`)
 

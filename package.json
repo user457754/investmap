@@ -18,6 +18,8 @@
     "etl:fetch": "node etl/fetch-tables.ts",
     "etl:normalise": "node etl/normalise-data.ts",
     "etl:verify-release": "node etl/verify-release.ts",
+    "etl:shops": "node --max-old-space-size=10240 etl/shops/run.ts",
+    "etl:shops:smoke": "node etl/shops/smoke.ts",
     "build": "node node_modules/vite/bin/vite.js build && node scripts/build-data.ts && node scripts/headers.ts",
     "check:sizes": "node scripts/check-sizes.ts",
     "e2e": "node node_modules/@playwright/test/cli.js test",
