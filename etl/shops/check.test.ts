@@ -10,7 +10,8 @@ import {
   type ShopsLock,
 } from './lock.ts';
 
-const ALL_BANDS = Array.from({ length: 20 }, (_, i) => i + 1);
+// Bands 1–20 km and 21, the band beyond them.
+const ALL_BANDS = Array.from({ length: 21 }, (_, i) => i + 1);
 const good: CheckInput = {
   shopCount: 2850,
   previousCount: 2800,
@@ -62,6 +63,12 @@ test('missing bands and too few ferries fail, naming them', () => {
     ['no zone for 7 km, 20 km'],
   );
   assert.deepEqual(checkShopData({ ...good, ferries: 3 }), ['3 car ferries; expected at least 20']);
+});
+
+test('a release without the band beyond 20 km fails', () => {
+  assert.deepEqual(checkShopData({ ...good, bands: ALL_BANDS.filter((b) => b !== 21) }), [
+    'no zone beyond 20 km (band 21)',
+  ]);
 });
 
 test('a drifting reference point fails, naming both distances and the shops', () => {

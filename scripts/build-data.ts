@@ -11,13 +11,17 @@
 //                                      shows for its areas (chart series, latest figures, context)
 //   dist/data/search.<hash>.json       Swedish names and bounding boxes of the areas, for search
 //   dist/data/sources.<hash>.json      the statistics release and its sources, for the about view
+//   dist/k/<hash>/{z}/{x}/{y}.pbf      grocery shop overlay tiles (layers `zones` and `shops`),
+//                                      when data/shops.lock.json names a shop release
 //   dist/data-manifest.json            tells the app the current file names, metrics and default
 //
 // The geometry comes only from the GitHub Release asset named in data/geometry.lock.json, checked
 // against its SHA-256 and size. The statistics bundle named in data/stats.lock.json is downloaded
 // and checked the same way, and must pass the data tests before its map metrics are published.
 // The derived figures (change % and shares) are then calculated from that bundle and must pass
-// their own data tests before anything is written. The build never contacts Statistics Finland.
+// their own data tests before anything is written. The grocery shop release named in
+// data/shops.lock.json is downloaded and checked the same way before its tiles are made. The build
+// never contacts Statistics Finland or OpenStreetMap.
 
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -45,13 +49,14 @@ import { parseLock, type StatsLock } from '../etl/normalise/lock.ts';
 import type { AreaIndex } from '../src/core/area-index.ts';
 import { MANIFEST_VERSION, type DataManifest } from '../src/core/data-manifest.ts';
 import { MAP_METRICS, type MapMetric } from '../src/core/map-metrics.ts';
-import { sourcesFile } from '../src/core/sources.ts';
+import { releasePage, sourcesFile } from '../src/core/sources.ts';
 import { deriveForMap } from './derive.ts';
 import type { AreaRecord } from '../etl/geometry/validate.ts';
 import type { GeometryLock } from '../etl/geometry/snapshot.ts';
 import { checkAreaOrder, writeValueFiles } from './value-files.ts';
 import { checkAreaSeries, writeAreaSeries } from './area-series.ts';
 import { searchData } from './search-data.ts';
+import { buildShopTiles, readShopsLock } from './shop-tiles.ts';
 
 export const TIPPECANOE_VERSION = 'v2.53.0';
 export const TILE_LAYER = 'pno';
@@ -308,9 +313,27 @@ export async function buildData(options: BuildOptions): Promise<DataManifest> {
     const searchJson = JSON.stringify(searchData(areas, layer));
     const searchName = `data/search.${sha256(Buffer.from(searchJson)).slice(0, 8)}.json`;
     writeFileSync(join(distDir, searchName), searchJson);
-    const sourcesJson = JSON.stringify(sourcesFile(statsLock.tag, statsLock.sources));
+    const shopLock = readShopsLock(root);
+    const shopSource = shopLock && {
+      tag: shopLock.tag,
+      osm: shopLock.osm,
+      count: shopLock.shops,
+      url: releasePage(shopLock.assets[0]?.url ?? ''),
+    };
+    const sourcesJson = JSON.stringify(
+      sourcesFile(statsLock.tag, statsLock.sources, shopSource ?? undefined),
+    );
     const sourcesName = `data/sources.${sha256(Buffer.from(sourcesJson)).slice(0, 8)}.json`;
     writeFileSync(join(distDir, sourcesName), sourcesJson);
+
+    const shops = await buildShopTiles({
+      root,
+      work,
+      run,
+      ...(options.fetch ? { fetch: options.fetch } : {}),
+      hashDirectory,
+      distDir,
+    });
 
     const manifest: DataManifest = {
       version: MANIFEST_VERSION,
@@ -323,6 +346,7 @@ export async function buildData(options: BuildOptions): Promise<DataManifest> {
       search: searchName,
       sources: sourcesName,
       series: areaSeries.series,
+      ...(shops ? { shops } : {}),
     };
     writeFileSync(join(distDir, 'data-manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
     return manifest;
@@ -362,4 +386,11 @@ if (import.meta.main) {
       `${count('z')} area assignment files, ${count('s')} area series files, ` +
       `default ${manifest.default.metric} ${manifest.default.dwellingType} ${manifest.default.period}`,
   );
+  const shopLock = readShopsLock(root);
+  if (manifest.shops && shopLock) {
+    const shopTiles = listFiles(join(distDir, manifest.shops.tiles.split('/{z}')[0] ?? 'k')).length;
+    console.log(
+      `shops ${shopLock.tag}: ${shopLock.shops} shops, ${shopTiles} tiles in ${manifest.shops.tiles}`,
+    );
+  }
 }

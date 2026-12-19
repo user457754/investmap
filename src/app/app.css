@@ -363,6 +363,58 @@ main {
   }
 }
 
+/* The distance layers' switches and, while a layer is on, its distance, legend line and list. */
+#distance-layers {
+  display: contents;
+}
+
+/* Above the legend, which is fixed at the bottom on wide screens: an open list of places on a
+   short screen covers the legend rather than hiding under it. */
+.dlayer {
+  position: relative;
+  z-index: 1;
+  margin: 0;
+  padding: 0.4rem 0.6rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 0.4rem;
+  font-size: 0.875rem;
+  line-height: 1.35;
+}
+
+.dlayer-switch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.2rem 0.5rem;
+}
+
+.dlayer-switch input {
+  margin: 0;
+  width: 1.1rem;
+  height: 1.1rem;
+  accent-color: #7a0177;
+}
+
+.dlayer-switch input[aria-busy='true'] {
+  cursor: progress;
+}
+
+.dlayer-switch label {
+  font-weight: 600;
+}
+
+.dlayer-status {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.dlayer-error {
+  margin: 0.25rem 0 0;
+  font-size: 0.8125rem;
+  color: #9b1c1c;
+}
+
 /* The "About the data" button and the disclaimer: on wide screens the last part of the panel; on
    narrow screens the button is in the fold and the disclaimer one line at the map's bottom edge,
    above the map attribution. */

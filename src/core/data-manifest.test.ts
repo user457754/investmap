@@ -345,6 +345,31 @@ describe('sources file', () => {
   });
 });
 
+describe('shop overlay', () => {
+  const SHOPS = { tiles: 'k/0123abcd/{z}/{x}/{y}.pbf' };
+
+  test('the manifest may name the shop tiles', () => {
+    assert.deepEqual(parseManifest({ ...MANIFEST, shops: SHOPS }).shops, SHOPS);
+    // Anything else in the entry is left out.
+    assert.deepEqual(parseManifest({ ...MANIFEST, shops: { ...SHOPS, tag: 'x' } }).shops, SHOPS);
+    assert.equal(parseManifest(MANIFEST).shops, undefined);
+  });
+
+  test('shop tiles outside k/<hash>/ are rejected', () => {
+    for (const bad of [
+      { tiles: 'https://example.com/{z}/{x}/{y}.pbf' },
+      { tiles: 't/0123abcd/{z}/{x}/{y}.pbf' },
+      { tiles: 7 },
+    ]) {
+      assert.throws(
+        () => parseManifest({ ...MANIFEST, shops: { ...SHOPS, ...bad } }),
+        /data manifest is not valid/,
+      );
+    }
+    assert.throws(() => parseManifest({ ...MANIFEST, shops: 'k' }), /data manifest is not valid/);
+  });
+});
+
 describe('area series files', () => {
   const SERIES = { '00': 'data/s/00.0123abcd.json', '40': 'data/s/40.89abcdef.json' };
 

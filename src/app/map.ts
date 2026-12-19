@@ -45,6 +45,13 @@ export interface AreaMap {
   recolour(colours: Colouring): void;
   /** Moves the view so the box [west, south, east, north] is in sight. */
   fitArea(bbox: [number, number, number, number]): void;
+  /** Resolves when the style has first loaded, so layers can be added. */
+  ready: Promise<void>;
+  /**
+   * Lets an overlay take a click first: a filter that returns true has handled the click, and no
+   * area is selected. Null removes it.
+   */
+  setClickFilter(filter: ((point: { x: number; y: number }) => boolean) | null): void;
 }
 
 const HATCH_SIZE = 8;
@@ -108,9 +115,12 @@ export function createMap(options: {
   let selected: number | null = null;
   const highlight = (id: number, on: boolean) =>
     map.setFeatureState({ source: SOURCE_ID, sourceLayer: SOURCE_LAYER, id }, { selected: on });
-  map.once('style.load', () => {
-    styleLoaded = true;
-    if (selected !== null) highlight(selected, true);
+  const ready = new Promise<void>((resolve) => {
+    map.once('style.load', () => {
+      styleLoaded = true;
+      if (selected !== null) highlight(selected, true);
+      resolve();
+    });
   });
   function select(featureId: number | null): void {
     if (styleLoaded && selected !== null) highlight(selected, false);
@@ -118,7 +128,9 @@ export function createMap(options: {
     if (styleLoaded && selected !== null) highlight(selected, true);
   }
 
+  let clickFilter: ((point: { x: number; y: number }) => boolean) | null = null;
   map.on('click', (e) => {
+    if (clickFilter?.(e.point)) return;
     const feature = map.queryRenderedFeatures(e.point, { layers: [FILL_LAYER] })[0];
     const code: unknown = feature?.properties['posti_alue'];
     const id = typeof feature?.id === 'number' ? feature.id : null;
@@ -143,5 +155,14 @@ export function createMap(options: {
     );
   }
 
-  return { map, select, recolour, fitArea };
+  return {
+    map,
+    select,
+    recolour,
+    fitArea,
+    ready,
+    setClickFilter(filter) {
+      clickFilter = filter;
+    },
+  };
 }

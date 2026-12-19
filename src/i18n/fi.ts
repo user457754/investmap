@@ -141,6 +141,9 @@ export const fi = {
   'about.privacyHeading': 'Yksityisyys',
   'about.privacy':
     'Sivusto ei käytä evästeitä eikä seuraa käyttäjiä. Taustakartan kuvat ladataan OpenFreeMap-palvelusta.',
+  // The distance layers' switches; each layer's own texts load with it (fi-shops.ts).
+  'shops.switch': 'Ruokakaupat',
+  'shops.loadError': 'Kauppatietoja ei voitu ladata. Yritä uudelleen.',
   // The table view of all areas.
   'table.open': 'Taulukko',
   'table.loading': 'Ladataan taulukkoa…',

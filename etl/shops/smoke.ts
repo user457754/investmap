@@ -2,7 +2,8 @@
 // few square kilometres (fixtures/smoke.opl): a main road, a side road, a private road, an island
 // reached by a car ferry and one reached only by a foot ferry, and shops that count, are left out,
 // are mapped twice or are far from any road. Runs the pipeline twice and checks that both runs
-// give byte-identical assets, that the bands do not overlap, and the expected distances.
+// give byte-identical assets, that the bands do not overlap, that the rest of the fixture inside
+// the Finland boundary is in the band beyond 20 km, and the expected distances.
 //
 // Usage: npm run etl:shops:smoke   (needs osmium-tool and GDAL; not part of npm run check)
 
@@ -15,6 +16,7 @@ import { gunzipSync } from 'node:zlib';
 import type { ReferencePoint } from './check.ts';
 import { runPipeline, type PipelineResult } from './pipeline.ts';
 import { runTool } from './polygons.ts';
+import { OUTSIDE_BAND } from './raster.ts';
 import { fromTm35 } from './tm35fin.ts';
 
 // The fixture is laid out in metres from this ETRS-TM35FIN point.
@@ -126,13 +128,15 @@ async function main(): Promise<void> {
       assert.ok(ok, `${r.point.name}: ${r.km} km, expected ${r.point.km}`);
     }
 
-    // Bands 1..N without gaps, and no place in two bands.
-    const bands = first.summary.zones.bands;
+    // Bands 1..N without gaps, the band beyond 20 km for the rest of the fixture inside the
+    // Finland boundary, and no place in two bands.
+    const bands = first.summary.zones.bands.filter((b) => b !== OUTSIDE_BAND);
     assert.ok(bands.length >= 2, `bands ${bands.join(',')}`);
     assert.deepEqual(
       bands,
       bands.map((_, i) => i + 1),
     );
+    assert.ok(first.summary.zones.bands.includes(OUTSIDE_BAND), 'no band beyond 20 km');
     const zones = readGeoJson(join(dir, 'a', 'out', 'zones.geojson.gz')).features.map((f) => ({
       km: f.properties.km as number,
       polygons: polygonsOf(f.geometry),

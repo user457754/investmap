@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
-import { latestUpdated, parseSources, releaseDate, sourceNameKey, sourcesFile } from './sources.ts';
+import {
+  latestUpdated,
+  parseSources,
+  releaseDate,
+  releasePage,
+  sourceNameKey,
+  sourcesFile,
+} from './sources.ts';
 
 const FILE = {
   release: { tag: 'stats-2026-12-17-f0dbe04d', date: '2026-12-17' },
@@ -68,6 +75,26 @@ describe('sources file', () => {
     fails([]);
   });
 
+  test('a shop release is accepted and checked', () => {
+    const shops = {
+      tag: 'shops-2026-12-19-193c281a',
+      osm: '2026-12-18T21:21:19Z',
+      count: 2824,
+      url: 'https://github.com/o/r/releases/tag/shops-2026-12-19-193c281a',
+    };
+    assert.deepEqual(parseSources({ ...FILE, shops }), { ...FILE, shops });
+    for (const bad of [
+      { tag: 'stats-2026-12-19-193c281a' },
+      { osm: 'yesterday' },
+      { count: -1 },
+      { url: 'https://example.com/releases/tag/shops-2026-12-19-193c281a' },
+      { url: 'https://github.com/o/r/releases/tag/shops-2026-12-18-193c281a' },
+    ]) {
+      fails({ ...FILE, shops: { ...shops, ...bad } });
+    }
+    fails({ ...FILE, shops: 'shops' });
+  });
+
   test('the newest table update is the latest date', () => {
     assert.equal(latestUpdated(parseSources(FILE)), '2026-11-03');
     assert.equal(latestUpdated({ release: FILE.release, sources: [] }), undefined);
@@ -75,6 +102,16 @@ describe('sources file', () => {
 });
 
 describe('sources file from the lock file', () => {
+  test('the release page comes from an asset URL', () => {
+    assert.equal(
+      releasePage(
+        'https://github.com/o/r/releases/download/shops-2026-12-19-193c281a/zones.geojson.gz',
+      ),
+      'https://github.com/o/r/releases/tag/shops-2026-12-19-193c281a',
+    );
+    assert.throws(() => releasePage('https://example.com/zones.geojson.gz'), /not a release asset/);
+  });
+
   test('the release date comes from the tag', () => {
     assert.equal(releaseDate('stats-2026-12-17-f0dbe04d'), '2026-12-17');
     assert.throws(() => releaseDate('stats-2026-12-17'), /not a statistics release tag/);

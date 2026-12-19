@@ -72,6 +72,20 @@
             <p id="legend-note" hidden></p>
             <p id="legend-source"></p>
           </section>
+          <!-- The distance layers' switches (grocery shops), made from the layer list. A layer's
+               distance, legend line and list of places appear below its switch while it is on. -->
+          <div id="distance-layers"></div>
+          <template id="distance-layer">
+            <section class="dlayer" data-id="">
+              <div class="dlayer-switch">
+                <input type="checkbox" role="switch" data-id="-on" />
+                <label data-id="-label"></label>
+                <span class="dlayer-status" role="status"></span>
+              </div>
+              <div class="dlayer-controls" data-id="-controls" hidden></div>
+              <p class="dlayer-error" role="alert" data-id="-error" hidden></p>
+            </section>
+          </template>
           <button type="button" id="about-open"></button>
           <button type="button" id="table-open"></button>
           <p id="table-error" role="alert" hidden></p>

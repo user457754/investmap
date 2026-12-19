@@ -1,11 +1,11 @@
 // The "About the data" view: a modal dialog with the sources and their update dates, the licence,
-// the basemap's sources, the limitations of the data, the privacy note and the full disclaimer.
+// the basemap's sources, the grocery shop data when the site has it, the limitations of the data, the privacy note and the full disclaimer.
 // Loaded on demand when the view is first opened; the sources file is loaded then too. Data is
 // inserted as text only.
 
 import { parseSources } from '../core/sources.ts';
 import { t, type MessageId } from '../i18n/index.ts';
-import { LIMITATIONS, dateLines, sourceRows } from '../map/about-text.ts';
+import { LIMITATIONS, dateLines, shopAbout, sourceRows } from '../map/about-text.ts';
 import { loadDataFile, loadManifest } from './data.ts';
 
 function el<K extends keyof HTMLElementTagNameMap>(
@@ -30,6 +30,8 @@ interface View {
   dates: HTMLElement;
   sources: HTMLElement;
   areas: HTMLElement;
+  /** The shop data's section, hidden when the site has no shop data. */
+  shops: HTMLElement;
   /** True once the sources are shown; a failed load is tried again on the next open. */
   loaded: boolean;
 }
@@ -50,6 +52,8 @@ function createView(): View {
   const dates = el('div', undefined, 'about-dates');
   const sources = el('div', undefined, 'about-sources');
   const areas = el('p');
+  const shops = el('section', undefined, 'about-shops');
+  shops.hidden = true;
   const limits = LIMITATIONS.flatMap(([h, text]) => [el('h4', t(h)), el('p', t(text))]);
 
   dialog.append(
@@ -63,6 +67,7 @@ function createView(): View {
       areas,
       el('p', t('about.basemap')),
     ]),
+    shops,
     build('about.limitsHeading', limits),
     build('about.privacyHeading', [el('p', t('about.privacy'))]),
   );
@@ -72,7 +77,7 @@ function createView(): View {
   });
   dialog.addEventListener('close', () => opener?.focus());
   document.body.append(dialog);
-  return { dialog, dates, sources, areas, loaded: false };
+  return { dialog, dates, sources, areas, shops, loaded: false };
 }
 
 async function fill(v: View): Promise<void> {
@@ -91,6 +96,25 @@ async function fill(v: View): Promise<void> {
       }),
     );
     v.sources.replaceChildren(list);
+    if (file.shops) {
+      const about = shopAbout(file.shops);
+      const release = el('a', about.release.text);
+      release.href = about.release.url;
+      release.rel = 'noopener';
+      const releaseLine = el('p');
+      releaseLine.append(release);
+      const limits = el('ul');
+      limits.append(...about.limitations.map((line) => el('li', line)));
+      v.shops.replaceChildren(
+        el('h3', about.heading),
+        el('p', about.source),
+        el('p', about.licence),
+        releaseLine,
+        el('h4', about.limitsHeading),
+        limits,
+      );
+    }
+    v.shops.hidden = !file.shops;
     v.loaded = true;
   } catch {
     v.dates.replaceChildren();

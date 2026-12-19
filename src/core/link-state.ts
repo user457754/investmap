@@ -5,6 +5,8 @@
 // v: link format version; m: metric; dt: dwelling type (only for metrics that have one);
 // y: period, a year (2025) or a quarter (2026Q3); pno: selected postal code area;
 // view: `table` while the table view is open (any other value is ignored);
+// shops: the grocery shop layer's road distance in whole km, 1-20, while the layer is on (any
+// other value is ignored); each distance layer of distance-layers.ts has such a key, in that order;
 // map: zoom/latitude/longitude. The language is never part of the link, and `cmp` is reserved
 // for an area comparison and ignored.
 //
@@ -16,6 +18,7 @@
 // version, is read with these version 1 rules. Every later link format must keep reading them.
 
 import { periodFrequency, type DataManifest } from './data-manifest.ts';
+import { DISTANCE_LAYERS, isLayerKm, type LayerDistances } from './distance-layers.ts';
 import { hasDwellingTypes, isMetricId, mapMetric, type MetricId } from './map-metrics.ts';
 import { isPostalCode } from './postal-code.ts';
 import {
@@ -54,6 +57,8 @@ export interface RawLinkState {
   code?: string;
   /** True for `view=table`. */
   table?: true;
+  /** The distance layers in the link with a valid distance, by layer id. */
+  layers?: LayerDistances;
   view?: MapView;
 }
 
@@ -66,6 +71,8 @@ export interface LinkState {
   view: MapView | null;
   /** The table view is open. */
   table?: boolean;
+  /** The distance layers that are on, by layer id, with their distance in km. */
+  layers?: LayerDistances;
 }
 
 const VIEW = /^(-?\d+(?:\.\d+)?)\/(-?\d+(?:\.\d+)?)\/(-?\d+(?:\.\d+)?)$/;
@@ -98,6 +105,14 @@ export function parseLink(hash: string): RawLinkState {
   const code = text('pno');
   if (code !== undefined) raw.code = code;
   if (text('view') === 'table') raw.table = true;
+  const layers: Record<string, number> = {};
+  for (const layer of DISTANCE_LAYERS) {
+    const km = text(layer.id);
+    if (km !== undefined && /^\d{1,3}$/.test(km) && isLayerKm(layer, Number(km))) {
+      layers[layer.id] = Number(km);
+    }
+  }
+  if (Object.keys(layers).length > 0) raw.layers = layers;
   const view = text('map');
   const parsed = view === undefined ? undefined : parseView(view);
   if (parsed) raw.view = parsed;
@@ -112,6 +127,7 @@ export function hasLinkState(raw: RawLinkState): boolean {
     raw.period !== undefined ||
     raw.code !== undefined ||
     raw.table !== undefined ||
+    raw.layers !== undefined ||
     raw.view !== undefined
   );
 }
@@ -211,6 +227,7 @@ export function resolveLink(
     code: resolveArea(raw.code, areaExists),
     view: resolveView(raw.view),
     ...(raw.table ? { table: true } : {}),
+    ...(raw.layers !== undefined ? { layers: raw.layers } : {}),
   };
 }
 
@@ -222,12 +239,16 @@ const trimmed = (x: number, digits: number): string => String(Number(x.toFixed(d
  * links. Every value is checked or numeric, so none needs escaping.
  */
 export function serialiseLink(state: LinkState): string {
-  const { selection, code, view, table = false } = state;
+  const { selection, code, view, table = false, layers = {} } = state;
   const parts = [`v=${LINK_VERSION}`, `m=${selection.metric}`];
   if (hasDwellingTypes(mapMetric(selection.metric))) parts.push(`dt=${selection.dwellingType}`);
   parts.push(`y=${selection.period}`);
   if (code !== null) parts.push(`pno=${code}`);
   if (table) parts.push('view=table');
+  for (const layer of DISTANCE_LAYERS) {
+    const km = layers[layer.id];
+    if (isLayerKm(layer, km)) parts.push(`${layer.id}=${km}`);
+  }
   if (view !== null) {
     parts.push(`map=${trimmed(view.zoom, 2)}/${view.lat.toFixed(4)}/${view.lon.toFixed(4)}`);
   }

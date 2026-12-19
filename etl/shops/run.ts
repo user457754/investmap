@@ -24,6 +24,7 @@ import {
   type ShopsLock,
 } from './lock.ts';
 import { runPipeline, type PipelineResult } from './pipeline.ts';
+import { BANDS, OUTSIDE_BAND } from './raster.ts';
 
 export const GEOFABRIK_URL = 'https://download.geofabrik.de/europe/finland-latest.osm.pbf';
 
@@ -80,7 +81,9 @@ export function reportLines(result: PipelineResult, previous: ShopsLock | undefi
     `Network: ${summary.network.roads} car road ways, ${summary.network.roadKm} km; ` +
       `${summary.network.ferries} car ferries, ${summary.network.ferryKm} km; ` +
       `${summary.network.excludedRoads} private or closed roads and ${summary.network.footFerries} foot ferries left out.`,
-    `Zones: bands ${summary.zones.bands.join(', ')} km, ${summary.zones.features} polygons.`,
+    `Zones: bands ${summary.zones.bands.filter((b) => b <= BANDS).join(', ')} km` +
+      `${summary.zones.bands.includes(OUTSIDE_BAND) ? `, and ${OUTSIDE_BAND} beyond ${BANDS} km` : ''}, ` +
+      `${summary.zones.features} polygons.`,
     '',
     'Reference points (road distance found / recorded):',
     ...result.references.map((r) => {

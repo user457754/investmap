@@ -45,6 +45,7 @@ import { showDisclaimer } from './disclaimer.ts';
 import { createFold } from './fold.ts';
 import { createMap, loadBasemapStyle } from './map.ts';
 import { createSearchBox, loadSearchData } from './search-box.ts';
+import { createDistanceSwitches } from './distance-switch.ts';
 import { createTableSwitch } from './table-switch.ts';
 
 function byId(id: string): HTMLElement {
@@ -193,7 +194,7 @@ async function start(): Promise<void> {
     const { lng, lat } = areaMap.map.getCenter();
     const view = { zoom: areaMap.map.getZoom(), lat, lon: lng };
     const code = shown?.code ?? null;
-    written = `#${serialiseLink({ selection, code, view, table: table.isOpen() })}`;
+    written = `#${serialiseLink({ selection, code, view, table: table.isOpen(), layers: layers.distances() })}`;
     if (location.hash !== written) history.replaceState(history.state, '', written);
   }
 
@@ -262,6 +263,15 @@ async function start(): Promise<void> {
     onRendered: (ms) => {
       timing.lastTableMs = ms;
     },
+  });
+  // The distance layers (grocery shops), each loaded when first turned on or opened from a link.
+  const layers = createDistanceSwitches({
+    manifest,
+    map: areaMap.map,
+    ready: areaMap.ready,
+    setClickFilter: (filter) => areaMap.setClickFilter(filter),
+    onChange: writeLink,
+    foldControls: () => fold.close(),
   });
   function showLegend(): void {
     const metric = mapMetric(selection.metric);
@@ -337,6 +347,7 @@ async function start(): Promise<void> {
     if (view) areaMap.map.jumpTo({ center: [view.lon, view.lat], zoom: view.zoom });
     if (next.table === true && !table.isOpen()) void table.open({ focus: false });
     if (next.table !== true && table.isOpen()) table.close({ focus: false });
+    layers.set(next.layers ?? {});
     const only = (s: Selection) => serialiseLink({ selection: s, code: null, view: null });
     if (only(target) !== only(chosen)) {
       void apply({
@@ -359,6 +370,7 @@ async function start(): Promise<void> {
   const linkedArea = resolveArea(link.code, areaExists);
   if (linkedArea !== null) selectArea(linkedArea);
   if (link.table === true) void table.open({ focus: false });
+  if (link.layers !== undefined) layers.set(link.layers);
   writeLink();
   window.addEventListener('hashchange', followLink);
   status.textContent = basemap ? t('map.hint') : `${t('map.basemapUnavailable')} ${t('map.hint')}`;

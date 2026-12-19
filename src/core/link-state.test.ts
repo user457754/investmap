@@ -158,6 +158,46 @@ describe('link state', () => {
     });
   });
 
+  describe('distance layers', () => {
+    test('the overlay is written as shops=<km> after pno and view, and before map', () => {
+      const hash = serialiseLink({
+        ...DEFAULT_STATE,
+        code: '40100',
+        table: true,
+        layers: { shops: 10 },
+        view: { zoom: 11, lat: 62.242, lon: 25.747 },
+      });
+      assert.equal(
+        hash,
+        'v=1&m=price_m2&dt=flat2&y=2025&pno=40100&view=table&shops=10&map=11/62.2420/25.7470',
+      );
+    });
+
+    test('a link with shops reads back to the same state', () => {
+      for (const km of [1, 5, 20]) {
+        const state: LinkState = { ...DEFAULT_STATE, layers: { shops: km } };
+        assert.deepEqual(resolve(`#${serialiseLink(state)}`), state, String(km));
+      }
+      assert.equal(hasLinkState(parseLink('#shops=5')), true);
+    });
+
+    test('a distance that is not a whole 1-20 is ignored and the rest of the link applies', () => {
+      for (const value of ['25', '0', 'abc', '5.5', '-3', '05x', '', '100']) {
+        const state = resolve(`#v=1&m=price_m2&dt=row&y=2024&shops=${value}`);
+        assert.equal(state.layers, undefined, value);
+        assert.equal(state.selection.dwellingType, 'row', value);
+        assert.equal(serialiseLink(state), 'v=1&m=price_m2&dt=row&y=2024', value);
+      }
+    });
+
+    test('a layer that is off writes no key, and an unknown layer is not written', () => {
+      assert.equal(
+        serialiseLink({ ...DEFAULT_STATE, layers: { schools: 3 } }),
+        'v=1&m=price_m2&dt=flat2&y=2025',
+      );
+    });
+  });
+
   describe('restoring', () => {
     test('a shared link restores metric, dwelling type, period, area and view', () => {
       assert.deepEqual(resolve('#v=1&m=price_m2&dt=row&y=2024&pno=40100&map=11/62.2420/25.7470'), {

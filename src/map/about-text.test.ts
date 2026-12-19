@@ -5,7 +5,14 @@ import { describe, test } from 'node:test';
 
 import { parseSources } from '../core/sources.ts';
 import { t } from '../i18n/index.ts';
-import { LIMITATIONS, dateLines, finnishDate, sourceName, sourceRows } from './about-text.ts';
+import {
+  LIMITATIONS,
+  dateLines,
+  finnishDate,
+  shopAbout,
+  sourceName,
+  sourceRows,
+} from './about-text.ts';
 
 const FILE = parseSources({
   release: { tag: 'stats-2026-12-17-f0dbe04d', date: '2026-12-17' },
@@ -76,5 +83,39 @@ describe('source names', () => {
     assert.ok(lock.sources.length > 0);
     const unnamed = lock.sources.map((s) => s.table).filter((id) => sourceName(id) === undefined);
     assert.deepEqual(unnamed, [], `sources without a name in fi.ts: ${unnamed.join(', ')}`);
+  });
+});
+
+describe('shop data in the about view', () => {
+  const about = shopAbout({
+    tag: 'shops-2026-12-19-193c281a',
+    osm: '2026-12-18T21:21:19Z',
+    count: 2824,
+    url: 'https://github.com/o/r/releases/tag/shops-2026-12-19-193c281a',
+  });
+
+  test('Shop data listed: the source, the extract date, the count and the licence', () => {
+    assert.equal(
+      about.source,
+      'Ruokakauppojen sijainnit ja tiet: OpenStreetMap, Geofabrikin Suomen-aineisto 18.12.2026. Kauppoja on 2824.',
+    );
+    assert.equal(about.licence, '© OpenStreetMap contributors, lisenssi ODbL 1.0.');
+    assert.deepEqual(about.release, {
+      text: 'Kauppa-aineiston julkaisu shops-2026-12-19-193c281a',
+      url: 'https://github.com/o/r/releases/tag/shops-2026-12-19-193c281a',
+    });
+  });
+
+  test('the limitations name roads, ferries, land near roads, Finland only and OSM gaps', () => {
+    assert.equal(about.limitations.length, 5);
+    for (const [i, word] of [
+      'yleisiä teitä',
+      'Lautat',
+      '300 metrin',
+      'vain Suomessa',
+      'puuttua',
+    ].entries()) {
+      assert.match(about.limitations[i] ?? '', new RegExp(word));
+    }
   });
 });

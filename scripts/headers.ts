@@ -22,6 +22,11 @@ export function headerRules(): HeaderRule[] {
       path: '/t/*',
       headers: { 'Content-Type': 'application/x-protobuf', 'Cache-Control': IMMUTABLE },
     },
+    // The shop overlay's tiles, uncompressed like the area tiles.
+    {
+      path: '/k/*',
+      headers: { 'Content-Type': 'application/x-protobuf', 'Cache-Control': IMMUTABLE },
+    },
     { path: '/assets/*', headers: { 'Cache-Control': IMMUTABLE } },
     { path: '/data/*', headers: { 'Cache-Control': IMMUTABLE } },
     // The worker's name carries the MapLibre version, not a content hash.

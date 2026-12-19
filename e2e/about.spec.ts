@@ -147,7 +147,7 @@ test.describe('about the data', () => {
       /Tilastokeskus päivitti viimeksi: \d{1,2}\.\d{1,2}\.\d{4}/,
     );
     // Every source of the release has a Finnish name, not just its id.
-    for (const item of await dialog(page).getByRole('listitem').all()) {
+    for (const item of await dialog(page).locator('.about-sources').getByRole('listitem').all()) {
       await expect(item.locator('.about-name')).not.toHaveText(/^[a-z0-9_#]+$/);
     }
   });
