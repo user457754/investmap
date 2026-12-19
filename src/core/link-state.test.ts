@@ -120,6 +120,44 @@ describe('link state', () => {
     });
   });
 
+  describe('table view', () => {
+    test('an open table is written as view=table after pno and before map', () => {
+      const hash = serialiseLink({
+        ...DEFAULT_STATE,
+        code: '40100',
+        table: true,
+        view: { zoom: 11, lat: 62.242, lon: 25.747 },
+      });
+      assert.equal(
+        hash,
+        'v=1&m=price_m2&dt=flat2&y=2025&pno=40100&view=table&map=11/62.2420/25.7470',
+      );
+    });
+
+    test('a link with view=table reads back to the same state', () => {
+      const state: LinkState = { ...DEFAULT_STATE, code: '40100', table: true };
+      assert.deepEqual(resolve(`#${serialiseLink(state)}`), state);
+      assert.equal(hasLinkState(parseLink('#view=table')), true);
+    });
+
+    test('any other view value is ignored', () => {
+      for (const value of ['chart', 'TABLE', 'table ', '']) {
+        assert.equal(parseLink(`#y=2025&view=${value}`).table, undefined, value);
+        assert.equal(resolve(`#y=2025&view=${value}`).table, undefined, value);
+      }
+    });
+
+    test('without view the table is closed, and older links are written as before', () => {
+      assert.equal(resolve('#v=1&m=price_m2&dt=flat2&y=2025').table, undefined);
+      const older = 'v=1&m=price_m2&dt=row&y=2024&pno=40100&map=11/62.2420/25.7470';
+      assert.equal(serialiseLink(resolve(`#${older}`)), older);
+      assert.equal(
+        serialiseLink({ ...DEFAULT_STATE, table: false }),
+        'v=1&m=price_m2&dt=flat2&y=2025',
+      );
+    });
+  });
+
   describe('restoring', () => {
     test('a shared link restores metric, dwelling type, period, area and view', () => {
       assert.deepEqual(resolve('#v=1&m=price_m2&dt=row&y=2024&pno=40100&map=11/62.2420/25.7470'), {
