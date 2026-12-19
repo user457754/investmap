@@ -185,9 +185,9 @@ test('tapping 40100 shows and highlights Jyväskylä Keskus, and Escape closes i
 }) => {
   await openMap(page);
   await tapAt(page, JYVASKYLA_KESKUS);
-  const details = page.locator('#details');
+  const details = page.locator('#area-panel');
   await expect(details).toBeVisible();
-  await expect(page.locator('#details-list')).toHaveText(
+  await expect(page.locator('#area-panel-list')).toHaveText(
     /Postinumero\s*40100\s*Alue\s*Jyväskylä Keskus\s*Kunta\s*Jyväskylä/,
   );
   expect(await selectedState(page, 40100)).toBe(true);
@@ -200,8 +200,8 @@ test('tapping 40100 shows and highlights Jyväskylä Keskus, and Escape closes i
 test('the close button clears the details and the highlight', async ({ page }) => {
   await openMap(page);
   await tapAt(page, JYVASKYLA_KESKUS);
-  await page.locator('#details-close').click();
-  await expect(page.locator('#details')).toBeHidden();
+  await page.locator('#area-panel-close').click();
+  await expect(page.locator('#area-panel')).toBeHidden();
   expect(await selectedState(page, 40100)).toBe(false);
 });
 
@@ -222,7 +222,7 @@ test('using the map causes no CSP violation and has no accessibility violations'
 }) => {
   const session = await openMap(page);
   await tapAt(page, JYVASKYLA_KESKUS);
-  await expect(page.locator('#details')).toBeVisible();
+  await expect(page.locator('#area-panel')).toBeVisible();
   expect(await page.evaluate(() => window.__cspViolations)).toEqual([]);
 
   const scan = await new AxeBuilder({ page }).analyze();
@@ -342,7 +342,7 @@ test('Jyväskylä city centre: the details show the 2025 price of two-room flats
 }) => {
   await openMap(page);
   await tapAt(page, JYVASKYLA_KESKUS);
-  const list = page.locator('#details-list');
+  const list = page.locator('#area-panel-list');
   await expect(list).toContainText('Neliöhinta, kerrostalokaksiot, 2025');
   await expect(list).toHaveText(/Neliöhinta, kerrostalokaksiot, 2025\s*[\d\s]+ €\/m²/);
   await openControls(page);
@@ -538,7 +538,7 @@ test.describe('quarterly data', () => {
     await expect(legendHeading(page)).toContainText('2026 Q3');
     await closeControls(page);
     await tapAt(page, JYVASKYLA_KESKUS);
-    const list = page.locator('#details-list');
+    const list = page.locator('#area-panel-list');
     await expect(list).toContainText('40100');
     await expect(list).toHaveText(/[\d\s]+ €\/m² \(alueen arvo, ennakkotieto\)/);
     await expect(list).toContainText('Hinta-alue');
@@ -551,7 +551,7 @@ test.describe('quarterly data', () => {
     await expect(legendHeading(page)).toContainText('2026 Q3');
     await closeControls(page);
     await tapAt(page, IVALO);
-    const list = page.locator('#details-list');
+    const list = page.locator('#area-panel-list');
     await expect(list).toContainText('99800');
     await expect(list).toContainText('Ei neljännesvuositietoa tällä aluetasolla');
     await expect(list).not.toContainText('Hinta-alue');

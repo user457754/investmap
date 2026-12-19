@@ -83,7 +83,7 @@ test('the search file loads on first focus, and choosing 40100 shows and frames 
   await options(page).first().click();
   await expect(input(page)).toHaveValue('40100 Jyväskylä Keskus');
   await expect(input(page)).toHaveAttribute('aria-expanded', 'false');
-  await expect(page.locator('#details-list')).toHaveText(
+  await expect(page.locator('#area-panel-list')).toHaveText(
     /Postinumero\s*40100\s*Alue\s*Jyväskylä Keskus\s*Kunta\s*Jyväskylä/,
   );
   expect(await selectedState(page, 40100)).toBe(true);
@@ -119,13 +119,17 @@ test('keyboard: 001, two arrow presses and Enter choose the second suggestion', 
   await expect(input(page)).toHaveAttribute('aria-activedescendant', /-1$/);
   await page.keyboard.press('Enter');
 
-  await expect(page.locator('#details-list')).toContainText(`Postinumero${code}`);
+  await expect(page.locator('#area-panel-list')).toContainText(`Postinumero${code}`);
   expect(await selectedState(page, Number(code))).toBe(true);
 
-  // Escape with text and no list clears the text, and leaves the chosen area open.
+  // The choice moves focus to the area panel; Escape closes it and returns focus to the search
+  // box. A second Escape there, with text and no list, clears the text.
+  await expect(page.locator('#area-panel-heading')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#area-panel')).toBeHidden();
+  await expect(input(page)).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(input(page)).toHaveValue('');
-  await expect(page.locator('#details')).toBeVisible();
 });
 
 test('Escape closes the list first, then clears the text', async ({ page }) => {
@@ -192,7 +196,7 @@ test('without the search file, search still finds codes and chooses without movi
   await input(page).fill('40100');
   const before = await center(page);
   await page.keyboard.press('Enter');
-  await expect(page.locator('#details-list')).toContainText('Jyväskylä Keskus');
+  await expect(page.locator('#area-panel-list')).toContainText('Jyväskylä Keskus');
   expect(await center(page)).toEqual(before);
 
   // The next focus tries again.
@@ -215,6 +219,6 @@ test.describe('on a desktop screen', () => {
 
     await input(page).fill('jyväskylä keskus');
     await options(page).first().click();
-    await expect(page.locator('#details-list')).toContainText('40100');
+    await expect(page.locator('#area-panel-list')).toContainText('40100');
   });
 });

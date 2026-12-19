@@ -40,7 +40,7 @@ import {
   prefetchValues,
   tilesUrl,
 } from './data.ts';
-import { createDetailsPanel } from './details.ts';
+import { createDetailsPanel, type PanelView } from './details.ts';
 import { showDisclaimer } from './disclaimer.ts';
 import { createFold } from './fold.ts';
 import { createMap, loadBasemapStyle } from './map.ts';
@@ -139,12 +139,19 @@ async function start(): Promise<void> {
   const timing = { lastApplyMs: 0 };
 
   let shown: Area | null = null;
-  const details = createDetailsPanel(() => {
-    shown = null;
-    areaMap.select(null);
-    details.hide();
-    writeLink();
+  // The area panel and the folded controls on narrow screens: opening one collapses the other.
+  const details = createDetailsPanel({
+    manifest,
+    onClose: () => {
+      shown = null;
+      areaMap.select(null);
+      details.hide();
+      writeLink();
+    },
+    onExpand: () => fold.close(),
   });
+  const fold = createFold({ onOpen: () => details.collapse() });
+  const viewOf = (area: Area): PanelView => ({ area, rows: valueOf(area), selection });
   const valueOf = (area: Area): [string, string][] => {
     const i = position.get(area.code);
     const metric = mapMetric(selection.metric);
@@ -188,10 +195,21 @@ async function start(): Promise<void> {
     if (location.hash !== written) history.replaceState(history.state, '', written);
   }
 
-  /** The single path for choosing an area, by a tap on the map or from search. */
+  /**
+   * The single path for choosing an area, by a tap on the map, from search or by a link. A choice
+   * from search moves focus to the panel; focus returns to `opener` when the panel closes.
+   */
   function selectArea(
     code: string | null,
-    { fit }: { fit?: [number, number, number, number] | null } = {},
+    {
+      fit,
+      focus = false,
+      opener = areaMap.map.getCanvas(),
+    }: {
+      fit?: [number, number, number, number] | null;
+      focus?: boolean;
+      opener?: HTMLElement | null;
+    } = {},
   ): void {
     // Feature ids are the numeric postal codes.
     areaMap.select(code === null ? null : Number(code));
@@ -201,7 +219,7 @@ async function start(): Promise<void> {
       details.hide();
     } else if (area) {
       shown = area;
-      details.show(area, valueOf(area));
+      details.show(viewOf(area), { focus, opener });
     } else {
       shown = null;
       details.showUnknown(code);
@@ -217,11 +235,15 @@ async function start(): Promise<void> {
       root: searchRoot,
       index,
       load: () => loadSearchData(searchPath, index.codes.length),
-      onChoose: (code, bbox) => selectArea(code, { fit: bbox }),
+      onChoose: (code, bbox) =>
+        selectArea(code, {
+          fit: bbox,
+          focus: true,
+          opener: document.getElementById('search-input'),
+        }),
     });
   }
 
-  const fold = createFold();
   function showLegend(): void {
     const metric = mapMetric(selection.metric);
     const frequency = periodFrequency(selection.period) ?? 'year';
@@ -278,7 +300,7 @@ async function start(): Promise<void> {
     controls.render(selection);
     areaMap.recolour(colours());
     showLegend();
-    if (shown) details.update(shown, valueOf(shown));
+    if (shown) details.update(viewOf(shown));
     live.textContent = selectionTitle(selection, isPreliminary(manifest, selection));
     timing.lastApplyMs = performance.now() - started;
     writeLink();

@@ -76,10 +76,24 @@
         <!-- Always visible: in the panel on wide screens, at the map's bottom edge on narrow ones. -->
         <p id="disclaimer"></p>
       </div>
-      <aside id="details" aria-labelledby="details-heading" hidden>
-        <h2 id="details-heading"></h2>
-        <dl id="details-list"></dl>
-        <button type="button" id="details-close"></button>
+      <!-- The area panel: a side panel on wide screens, a bottom sheet on narrow ones. Its figures
+           and charts load on the first selection. -->
+      <aside id="area-panel" aria-labelledby="area-panel-heading" hidden>
+        <div class="panel-head">
+          <h2 id="area-panel-heading" tabindex="-1"></h2>
+          <dl id="area-panel-list"></dl>
+          <p id="area-panel-flags"></p>
+          <div class="panel-actions">
+            <button
+              type="button"
+              id="area-panel-expand"
+              aria-expanded="false"
+              aria-controls="area-panel-body"
+            ></button>
+            <button type="button" id="area-panel-close"></button>
+          </div>
+        </div>
+        <div id="area-panel-body"></div>
       </aside>
       <p id="announce" class="visually-hidden" aria-live="polite" aria-atomic="true"></p>
     </main>

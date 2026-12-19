@@ -811,6 +811,29 @@ describe('build-data', () => {
     assert.deepEqual(readJson(join(distDir, pop?.percentiles?.['2024'] ?? '')), [100, 0]);
   });
 
+  test("Jyväskylä's file: every prefix of the area index has an area series file", async () => {
+    const asset = layerGz(['00100', '40100']);
+    const { root, distDir } = project(asset);
+    const manifest = await buildData({
+      catalogue: STATS_CATALOGUE,
+      root,
+      distDir,
+      fetch: serving(asset),
+      run: fakeTools(),
+    });
+    assert.deepEqual(Object.keys(manifest.series ?? {}).sort(), ['00', '40']);
+    for (const path of Object.values(manifest.series ?? {})) {
+      assert.ok(existsSync(join(distDir, path)), path);
+    }
+    assert.equal(listFiles(join(distDir, 'data', 's')).length, 2, 'no unlisted area series file');
+    const file = readJson<{ areas: string[]; latest: Record<string, { v: unknown[] }> }>(
+      join(distDir, manifest.series?.['40'] ?? ''),
+    );
+    assert.deepEqual(file.areas, ['40100']);
+    assert.deepEqual(file.latest['population']?.v, [13_000]);
+    assert.deepEqual(parseManifest(manifest).series, manifest.series);
+  });
+
   test('two builds of the same bundle give identical file names', async () => {
     const asset = layerGz(['00100', '40100']);
     const a = project(asset);

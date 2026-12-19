@@ -5,6 +5,13 @@
   --surface: #ffffff;
   --border: #c9d2db;
   --focus: #0b5cad;
+  --chart-line: #2c7fb8;
+  --chart-bar: #41b6c4;
+  --chart-grid: #e1e7ed;
+  --chart-break: #9b1c1c;
+  --flag-ink: #6b3600;
+  --flag-surface: #fff3e0;
+  --flag-border: #e0b27a;
   font-family:
     system-ui,
     -apple-system,
@@ -170,53 +177,6 @@ main {
   color: var(--muted);
 }
 
-#details {
-  position: absolute;
-  left: 0.5rem;
-  right: 0.5rem;
-  bottom: 2.25rem;
-  padding: 0.75rem 1rem;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 0.5rem;
-  box-shadow: 0 2px 8px rgb(0 0 0 / 15%);
-}
-
-#details[hidden] {
-  display: none;
-}
-
-#details h2 {
-  margin: 0 0 0.5rem;
-  font-size: 1rem;
-}
-
-#details dl {
-  display: grid;
-  grid-template-columns: max-content 1fr;
-  gap: 0.25rem 0.75rem;
-  margin: 0 0 0.75rem;
-}
-
-#details dt {
-  color: var(--muted);
-}
-
-#details dd {
-  margin: 0;
-  font-weight: 600;
-}
-
-#details button {
-  font: inherit;
-  padding: 0.35rem 0.9rem;
-  border: 1px solid var(--border);
-  border-radius: 0.35rem;
-  background: #f3f6f9;
-  color: var(--ink);
-  cursor: pointer;
-}
-
 :focus-visible {
   outline: 3px solid var(--focus);
   outline-offset: 2px;
@@ -240,14 +200,6 @@ main {
     left: 0.5rem;
     bottom: 2.25rem;
     width: 16rem;
-  }
-
-  #details {
-    left: auto;
-    right: 0.75rem;
-    top: 3.5rem;
-    bottom: auto;
-    width: 20rem;
   }
 }
 
@@ -456,10 +408,6 @@ main {
     overflow: hidden;
     text-overflow: ellipsis;
   }
-
-  #details {
-    bottom: calc(var(--attribution-height, 0px) + 1.75rem);
-  }
 }
 
 /* The "About the data" view. */
@@ -535,4 +483,253 @@ main {
 #about .about-id,
 #about .about-error {
   color: var(--muted);
+}
+
+/* The area panel. Wide screens: a side panel at the right edge that scrolls on its own. Narrow
+   screens: a bottom sheet above the disclaimer, collapsed to the area and its value on the map
+   (at most 40 % of the height), expanded to all figures. */
+#area-panel {
+  position: absolute;
+  z-index: 1;
+  right: 0.75rem;
+  top: 4.75rem;
+  bottom: 2.25rem;
+  box-sizing: border-box;
+  width: 22rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0.75rem 1rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 15%);
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+
+#area-panel[hidden] {
+  display: none;
+}
+
+#area-panel h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+}
+
+#area-panel h3 {
+  margin: 1rem 0 0.25rem;
+  font-size: 0.9375rem;
+}
+
+#area-panel h4 {
+  margin: 0.75rem 0 0.25rem;
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+
+#area-panel-list {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.25rem 0.75rem;
+  margin: 0 0 0.5rem;
+}
+
+#area-panel-list dt {
+  color: var(--muted);
+}
+
+#area-panel-list dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+#area-panel-flags {
+  margin: 0 0 0.5rem;
+}
+
+#area-panel-flags:empty {
+  display: none;
+}
+
+.panel-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.panel-actions button {
+  font: inherit;
+  padding: 0.35rem 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: 0.35rem;
+  background: #f3f6f9;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+#area-panel-expand {
+  display: none;
+}
+
+.panel-status {
+  margin: 0.75rem 0 0;
+  color: var(--muted);
+}
+
+.panel-error {
+  color: #9b1c1c;
+}
+
+#area-panel .flag {
+  display: inline-block;
+  margin: 0.15rem 0.3rem 0 0;
+  padding: 0 0.35rem;
+  border: 1px solid var(--flag-border);
+  border-radius: 0.25rem;
+  background: var(--flag-surface);
+  color: var(--flag-ink);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+dl.figures {
+  margin: 0;
+}
+
+dl.figures .figure {
+  padding: 0.3rem 0;
+  border-top: 1px solid var(--chart-grid);
+}
+
+dl.figures dt {
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+
+dl.figures dd {
+  margin: 0;
+}
+
+.figure-value {
+  font-weight: 600;
+  margin-right: 0.4rem;
+}
+
+.figure-sales {
+  margin-right: 0.4rem;
+}
+
+.figure-context,
+.figure-source {
+  display: block;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.chart {
+  margin: 0.5rem 0 0.75rem;
+}
+
+.chart figcaption {
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.chart svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.chart-axis text,
+.chart-break text {
+  font-size: 9px;
+  fill: var(--muted);
+}
+
+.chart-grid {
+  stroke: var(--chart-grid);
+}
+
+.chart-line {
+  fill: none;
+  stroke: var(--chart-line);
+  stroke-width: 2;
+}
+
+.chart-dot {
+  fill: var(--chart-line);
+}
+
+.chart-bar {
+  fill: var(--chart-bar);
+}
+
+.chart-break line {
+  stroke: var(--chart-break);
+  stroke-dasharray: 3 3;
+}
+
+.chart-break text {
+  fill: var(--chart-break);
+}
+
+.chart-note,
+.chart-empty {
+  margin: 0.2rem 0;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.chart-table summary {
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.chart-table table {
+  border-collapse: collapse;
+  font-size: 0.75rem;
+}
+
+.chart-table th,
+.chart-table td {
+  padding: 0.1rem 0.6rem 0.1rem 0;
+  text-align: right;
+}
+
+@media (max-width: 47.99rem) {
+  #area-panel {
+    position: fixed;
+    left: 0;
+    right: 0;
+    top: auto;
+    bottom: calc(var(--attribution-height, 0px) + 1.3rem);
+    width: auto;
+    max-height: 40dvh;
+    padding: 0.6rem 0.75rem;
+    border-radius: 0.6rem 0.6rem 0 0;
+    border-width: 1px 0 0;
+  }
+
+  #area-panel h2 {
+    margin-bottom: 0.3rem;
+  }
+
+  #area-panel-list {
+    gap: 0.1rem 0.6rem;
+    margin-bottom: 0.4rem;
+  }
+
+  #area-panel-expand {
+    display: inline-block;
+  }
+
+  #area-panel:not(.expanded) #area-panel-body {
+    display: none;
+  }
+
+  /* Expanded: up to the bottom of the folded controls bar, scrolling inside. */
+  #area-panel.expanded {
+    top: var(--sheet-top, 9rem);
+    max-height: none;
+  }
 }
