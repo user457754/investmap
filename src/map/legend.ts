@@ -93,36 +93,58 @@ export interface SourceArea {
   name: string | null;
 }
 
+/** Quarterly data: the price or rent area of the value and whether the period is preliminary. */
+export interface QuarterlyContext {
+  area: SourceArea;
+  preliminary: boolean;
+}
+
 /**
- * The details lines of the selected metric for one area: its value, "no data" or "not published".
- * In quarterly data the value is marked as the price or rent area's value (and preliminary where
- * it is), followed by the name of that area; an area outside all of them says so.
+ * The text of one area's value of the selected metric: the value with its unit, "no data" or "not
+ * published". In quarterly data the value is marked as the price or rent area's value (and
+ * preliminary where it is), and an area outside all of them says so. The details and the table
+ * both use it, so their texts cannot differ.
+ */
+export function valueText(
+  unit: Unit,
+  value: number | null | undefined,
+  state: number | undefined,
+  quarterly?: QuarterlyContext,
+): string {
+  if (!quarterly) {
+    if (state === STATE_OK && typeof value === 'number') return formatValue(value, unit);
+    return t(state === STATE_SUPPRESSED ? 'details.notPublished' : 'details.noData');
+  }
+  if (quarterly.area.name === null) return t('details.outside');
+  if ((state === STATE_OK || state === STATE_COARSE) && typeof value === 'number') {
+    const marks = [
+      t('details.areaValue'),
+      ...(quarterly.preliminary ? [t('details.preliminary')] : []),
+    ];
+    return `${formatValue(value, unit)} (${marks.join(', ')})`;
+  }
+  return t(state === STATE_SUPPRESSED ? 'details.notPublished' : 'details.noData');
+}
+
+/**
+ * The details lines of the selected metric for one area: its value, "no data" or "not published"
+ * (see `valueText`). In quarterly data the name of the price or rent area follows.
  */
 export function valueRows(
   selection: Selection,
   unit: Unit,
   value: number | null | undefined,
   state: number | undefined,
-  quarterly?: { area: SourceArea; preliminary: boolean },
+  quarterly?: QuarterlyContext,
 ): [label: string, value: string][] {
-  const label = selectionTitle(selection);
-  if (!quarterly) {
-    if (state === STATE_OK && typeof value === 'number') return [[label, formatValue(value, unit)]];
-    if (state === STATE_SUPPRESSED) return [[label, t('details.notPublished')]];
-    return [[label, t('details.noData')]];
-  }
-  const { area, preliminary } = quarterly;
-  if (area.name === null) return [[label, t('details.outside')]];
-  const areaRow: [string, string] = [
-    t(area.kind === 'rent' ? 'details.rentArea' : 'details.priceArea'),
-    area.name,
+  const row: [string, string] = [
+    selectionTitle(selection),
+    valueText(unit, value, state, quarterly),
   ];
-  if ((state === STATE_OK || state === STATE_COARSE) && typeof value === 'number') {
-    const marks = [t('details.areaValue'), ...(preliminary ? [t('details.preliminary')] : [])];
-    return [[label, `${formatValue(value, unit)} (${marks.join(', ')})`], areaRow];
-  }
+  const name = quarterly?.area.name;
+  if (!quarterly || name === null || name === undefined) return [row];
   return [
-    [label, t(state === STATE_SUPPRESSED ? 'details.notPublished' : 'details.noData')],
-    areaRow,
+    row,
+    [t(quarterly.area.kind === 'rent' ? 'details.rentArea' : 'details.priceArea'), name],
   ];
 }

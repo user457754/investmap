@@ -45,6 +45,7 @@ import { showDisclaimer } from './disclaimer.ts';
 import { createFold } from './fold.ts';
 import { createMap, loadBasemapStyle } from './map.ts';
 import { createSearchBox, loadSearchData } from './search-box.ts';
+import { createTableSwitch } from './table-switch.ts';
 
 function byId(id: string): HTMLElement {
   const el = document.getElementById(id);
@@ -136,7 +137,7 @@ async function start(): Promise<void> {
       : classifyFor(kind, values.v, values.s);
   };
   const colours = () => colouring(classes(), ids);
-  const timing = { lastApplyMs: 0 };
+  const timing = { lastApplyMs: 0, lastTableMs: 0 };
 
   let shown: Area | null = null;
   // The area panel and the folded controls on narrow screens: opening one collapses the other.
@@ -191,7 +192,8 @@ async function start(): Promise<void> {
   function writeLink(): void {
     const { lng, lat } = areaMap.map.getCenter();
     const view = { zoom: areaMap.map.getZoom(), lat, lon: lng };
-    written = `#${serialiseLink({ selection, code: shown?.code ?? null, view })}`;
+    const code = shown?.code ?? null;
+    written = `#${serialiseLink({ selection, code, view, table: table.isOpen() })}`;
     if (location.hash !== written) history.replaceState(history.state, '', written);
   }
 
@@ -225,6 +227,7 @@ async function start(): Promise<void> {
       details.showUnknown(code);
     }
     if (fit) areaMap.fitArea(fit);
+    table.markSelected(shown?.code ?? null);
     writeLink();
   }
 
@@ -244,6 +247,22 @@ async function start(): Promise<void> {
     });
   }
 
+  // The table view of all areas, loaded on first use. It follows the selection and selects areas
+  // through `selectArea`, without moving the map.
+  const table = createTableSwitch({
+    manifest,
+    index,
+    map: container,
+    onMapShown: () => areaMap.map.resize(),
+    state: () => ({ selection, values, zones, preliminary: isPreliminary(manifest, selection) }),
+    selected: () => shown?.code ?? null,
+    onSelect: (code) => selectArea(code),
+    onToggle: () => writeLink(),
+    foldControls: () => fold.close(),
+    onRendered: (ms) => {
+      timing.lastTableMs = ms;
+    },
+  });
   function showLegend(): void {
     const metric = mapMetric(selection.metric);
     const frequency = periodFrequency(selection.period) ?? 'year';
@@ -301,6 +320,7 @@ async function start(): Promise<void> {
     areaMap.recolour(colours());
     showLegend();
     if (shown) details.update(viewOf(shown));
+    table.update();
     live.textContent = selectionTitle(selection, isPreliminary(manifest, selection));
     timing.lastApplyMs = performance.now() - started;
     writeLink();
@@ -315,6 +335,8 @@ async function start(): Promise<void> {
     const view = resolveView(next.view);
     if (code !== (shown?.code ?? null)) selectArea(code);
     if (view) areaMap.map.jumpTo({ center: [view.lon, view.lat], zoom: view.zoom });
+    if (next.table === true && !table.isOpen()) void table.open({ focus: false });
+    if (next.table !== true && table.isOpen()) table.close({ focus: false });
     const only = (s: Selection) => serialiseLink({ selection: s, code: null, view: null });
     if (only(target) !== only(chosen)) {
       void apply({
@@ -336,6 +358,7 @@ async function start(): Promise<void> {
   // A linked area is selected the way a tap selects it; a linked map view is kept as it is.
   const linkedArea = resolveArea(link.code, areaExists);
   if (linkedArea !== null) selectArea(linkedArea);
+  if (link.table === true) void table.open({ focus: false });
   writeLink();
   window.addEventListener('hashchange', followLink);
   status.textContent = basemap ? t('map.hint') : `${t('map.basemapUnavailable')} ${t('map.hint')}`;

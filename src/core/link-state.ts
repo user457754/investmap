@@ -4,6 +4,7 @@
 //
 // v: link format version; m: metric; dt: dwelling type (only for metrics that have one);
 // y: period, a year (2025) or a quarter (2026Q3); pno: selected postal code area;
+// view: `table` while the table view is open (any other value is ignored);
 // map: zoom/latitude/longitude. The language is never part of the link, and `cmp` is reserved
 // for an area comparison and ignored.
 //
@@ -51,6 +52,8 @@ export interface RawLinkState {
   dwellingType?: string;
   period?: string;
   code?: string;
+  /** True for `view=table`. */
+  table?: true;
   view?: MapView;
 }
 
@@ -61,6 +64,8 @@ export interface LinkState {
   code: string | null;
   /** The map view, or null for the default view. */
   view: MapView | null;
+  /** The table view is open. */
+  table?: boolean;
 }
 
 const VIEW = /^(-?\d+(?:\.\d+)?)\/(-?\d+(?:\.\d+)?)\/(-?\d+(?:\.\d+)?)$/;
@@ -92,6 +97,7 @@ export function parseLink(hash: string): RawLinkState {
   if (period !== undefined) raw.period = period;
   const code = text('pno');
   if (code !== undefined) raw.code = code;
+  if (text('view') === 'table') raw.table = true;
   const view = text('map');
   const parsed = view === undefined ? undefined : parseView(view);
   if (parsed) raw.view = parsed;
@@ -105,6 +111,7 @@ export function hasLinkState(raw: RawLinkState): boolean {
     raw.dwellingType !== undefined ||
     raw.period !== undefined ||
     raw.code !== undefined ||
+    raw.table !== undefined ||
     raw.view !== undefined
   );
 }
@@ -203,6 +210,7 @@ export function resolveLink(
     selection: resolveSelection(raw, manifest),
     code: resolveArea(raw.code, areaExists),
     view: resolveView(raw.view),
+    ...(raw.table ? { table: true } : {}),
   };
 }
 
@@ -214,11 +222,12 @@ const trimmed = (x: number, digits: number): string => String(Number(x.toFixed(d
  * links. Every value is checked or numeric, so none needs escaping.
  */
 export function serialiseLink(state: LinkState): string {
-  const { selection, code, view } = state;
+  const { selection, code, view, table = false } = state;
   const parts = [`v=${LINK_VERSION}`, `m=${selection.metric}`];
   if (hasDwellingTypes(mapMetric(selection.metric))) parts.push(`dt=${selection.dwellingType}`);
   parts.push(`y=${selection.period}`);
   if (code !== null) parts.push(`pno=${code}`);
+  if (table) parts.push('view=table');
   if (view !== null) {
     parts.push(`map=${trimmed(view.zoom, 2)}/${view.lat.toFixed(4)}/${view.lon.toFixed(4)}`);
   }

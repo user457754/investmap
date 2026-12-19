@@ -10,6 +10,7 @@
   <body>
     <main>
       <div id="map" role="region"></div>
+      <section id="table-view" aria-labelledby="table-heading" hidden></section>
       <div id="panel">
         <div id="search" hidden>
           <label id="search-label" for="search-input"></label>
@@ -72,6 +73,8 @@
             <p id="legend-source"></p>
           </section>
           <button type="button" id="about-open"></button>
+          <button type="button" id="table-open"></button>
+          <p id="table-error" role="alert" hidden></p>
         </div>
         <!-- Always visible: in the panel on wide screens, at the map's bottom edge on narrow ones. -->
         <p id="disclaimer"></p>

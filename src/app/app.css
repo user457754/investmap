@@ -366,7 +366,8 @@ main {
 /* The "About the data" button and the disclaimer: on wide screens the last part of the panel; on
    narrow screens the button is in the fold and the disclaimer one line at the map's bottom edge,
    above the map attribution. */
-#about-open {
+#about-open,
+#table-open {
   align-self: flex-start;
   font: inherit;
   font-size: 0.8125rem;
@@ -731,5 +732,171 @@ dl.figures dd {
   #area-panel.expanded {
     top: var(--sheet-top, 9rem);
     max-height: none;
+  }
+}
+
+/* The table view of all areas: in place of the map, beside the panel on wide screens and below
+   the folded panel on narrow ones. Its own region scrolls, with a sticky header row. */
+#table-open[aria-busy='true'] {
+  cursor: progress;
+}
+
+#table-error {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: #9b1c1c;
+}
+
+#table-view {
+  position: absolute;
+  inset: var(--panel-bottom, 6rem) 0 calc(var(--attribution-height, 0px) + 1.5rem);
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  box-sizing: border-box;
+  padding: 0.4rem 0.5rem 0;
+  background: var(--surface);
+  font-size: 0.875rem;
+}
+
+#table-view[hidden] {
+  display: none;
+}
+
+#table-view h1 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+#table-view .table-close {
+  align-self: flex-start;
+  font: inherit;
+  padding: 0.35rem 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: 0.35rem;
+  background: #f3f6f9;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+#table-view .table-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.6rem;
+}
+
+#table-view .table-tools label {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+#table-filter {
+  font: inherit;
+  font-size: 1rem;
+  min-width: 0;
+  flex: 1 1 12rem;
+  max-width: 20rem;
+  padding: 0.2rem 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: 0.3rem;
+  background: var(--surface);
+  color: var(--ink);
+}
+
+#table-view .table-count,
+#table-view .table-empty {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+
+#table-view .table-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+#table-view table {
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+#table-view caption {
+  padding: 0 0 0.3rem;
+  text-align: left;
+  font-weight: 600;
+}
+
+#table-view th,
+#table-view td {
+  padding: 0.2rem 0.5rem;
+  border-bottom: 1px solid #e3e8ed;
+  text-align: left;
+  vertical-align: top;
+}
+
+#table-view .num {
+  text-align: right;
+}
+
+#table-view td.state {
+  color: var(--muted);
+}
+
+#table-view thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 0;
+  background: #eef2f6;
+  border-bottom: 1px solid var(--border);
+}
+
+#table-view thead button {
+  width: 100%;
+  font: inherit;
+  font-weight: 600;
+  text-align: inherit;
+  padding: 0.3rem 0.5rem;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+#table-view .sort-mark {
+  display: inline-block;
+  min-width: 1em;
+  margin-left: 0.2rem;
+  font-size: 0.75em;
+}
+
+#table-view tbody th button {
+  font: inherit;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--focus);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+#table-view tr.selected {
+  background: #e3edf7;
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+@media (min-width: 48rem) {
+  #table-view {
+    inset: 0 0 0 23rem;
+    padding: 0.5rem 1rem 0;
+  }
+
+  /* The open area panel (22rem wide, 0.75rem from the edge) stays beside the table. */
+  main:has(#area-panel:not([hidden])) #table-view {
+    right: 23.5rem;
   }
 }

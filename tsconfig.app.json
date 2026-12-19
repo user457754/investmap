@@ -1,6 +1,6 @@
 {
-  // Browser app: src/app and the area panel (src/panel, src/charts), plus the environment-free
-  // modules they use (src/core, src/i18n, src/map, src/search).
+  // Browser app: src/app, the area panel (src/panel, src/charts) and the table (src/table), plus
+  // the environment-free modules they use (src/core, src/i18n, src/map, src/search).
   // DOM types, no Node types. Vite bundles it; tsc only type-checks.
   "extends": "./tsconfig.json",
   "compilerOptions": {
@@ -13,6 +13,7 @@
     "src/app",
     "src/panel",
     "src/charts",
+    "src/table",
     "src/core",
     "src/i18n",
     "src/map",

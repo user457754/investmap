@@ -17,7 +17,7 @@ function byId<T extends HTMLElement>(id: string): T {
 export interface Fold {
   /** Shows the selection and its colour range in the bar. */
   render(model: LegendModel): void;
-  /** Closes the open controls (when the area panel's sheet is expanded). */
+  /** Folds the open controls without moving focus (when the area panel's sheet expands). */
   close(): void;
 }
 
