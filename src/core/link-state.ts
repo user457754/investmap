@@ -36,8 +36,8 @@ export const MAX_ZOOM = 14;
 export const DEFAULT_VIEW: MapView = { zoom: 4.3, lat: 64.8, lon: 25.5 };
 
 /** Finland with a margin: a linked view centred outside it is not used. */
-const LAT_RANGE: readonly [number, number] = [58.5, 70.5];
-const LON_RANGE: readonly [number, number] = [19, 32.5];
+export const LAT_RANGE: readonly [number, number] = [58.5, 70.5];
+export const LON_RANGE: readonly [number, number] = [19, 32.5];
 
 export interface MapView {
   zoom: number;

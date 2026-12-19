@@ -1,16 +1,19 @@
-// Release verification: downloads every asset of the statistics release named in
-// data/stats.lock.json (the bundle and every source file) into an empty temporary directory and
-// checks each one's size and SHA-256 against the lock file. Exits with 0 only if every asset
-// matches; otherwise lists every asset that is missing or differs.
+// Release verification: downloads every asset of the release named in a lock file into an empty
+// temporary directory and checks each one's size and SHA-256 against the lock file. Exits with 0
+// only if every asset matches; otherwise lists every asset that is missing or differs.
+//   --kind stats (default)  data/stats.lock.json: the bundle and every source file
+//   --kind shops            data/shops.lock.json: the grocery shop release
 //
-// Usage: npm run etl:verify-release
+// Usage: npm run etl:verify-release [-- --kind shops]
 
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
+import { parseArgs } from 'node:util';
 
 import { ensureLockedAsset, type LockedAsset } from './locked-asset.ts';
 import { parseLock, type StatsLock } from './normalise/lock.ts';
+import { parseShopsLock, SHOPS_LOCK, type ShopsLock } from './shops/lock.ts';
 
 export interface VerifyResult {
   ok: boolean;
@@ -39,11 +42,27 @@ export async function verifyRelease(
   lock: StatsLock,
   doFetch: typeof fetch = fetch,
 ): Promise<VerifyResult> {
+  return verifyAssets(lock.tag, assets(lock), doFetch);
+}
+
+/** The same for a grocery shop release. */
+export async function verifyShopsRelease(
+  lock: ShopsLock,
+  doFetch: typeof fetch = fetch,
+): Promise<VerifyResult> {
+  return verifyAssets(lock.tag, lock.assets, doFetch);
+}
+
+async function verifyAssets(
+  tag: string,
+  list: readonly Asset[],
+  doFetch: typeof fetch,
+): Promise<VerifyResult> {
   const dir = mkdtempSync(join(tmpdir(), 'investmap-verify-'));
   const lines: string[] = [];
   const failed: string[] = [];
   try {
-    for (const asset of assets(lock)) {
+    for (const asset of list) {
       try {
         await ensureLockedAsset(asset, dir, asset.name, doFetch);
         lines.push(`ok       ${asset.name} (${asset.bytes} bytes)`);
@@ -64,16 +83,25 @@ export async function verifyRelease(
   const total = lines.length;
   lines.push(
     failed.length === 0
-      ? `Release ${lock.tag}: all ${total} assets match the lock file.`
-      : `Release ${lock.tag}: ${failed.length} of ${total} assets missing or different: ${failed.join(', ')}`,
+      ? `Release ${tag}: all ${total} assets match the lock file.`
+      : `Release ${tag}: ${failed.length} of ${total} assets missing or different: ${failed.join(', ')}`,
   );
   return { ok: failed.length === 0, lines };
 }
 
 async function main(): Promise<void> {
-  const path = join(import.meta.dirname, '..', 'data', 'stats.lock.json');
-  const lock = parseLock(JSON.parse(readFileSync(path, 'utf8')), 'data/stats.lock.json');
-  const result = await verifyRelease(lock);
+  const { values } = parseArgs({ options: { kind: { type: 'string', default: 'stats' } } });
+  const root = join(import.meta.dirname, '..');
+  let result: VerifyResult;
+  if (values.kind === 'shops') {
+    const json: unknown = JSON.parse(readFileSync(join(root, SHOPS_LOCK), 'utf8'));
+    result = await verifyShopsRelease(parseShopsLock(json, SHOPS_LOCK));
+  } else if (values.kind === 'stats') {
+    const json: unknown = JSON.parse(readFileSync(join(root, 'data', 'stats.lock.json'), 'utf8'));
+    result = await verifyRelease(parseLock(json, 'data/stats.lock.json'));
+  } else {
+    throw new Error(`--kind ${values.kind}: expected stats or shops`);
+  }
   console.log(result.lines.join('\n'));
   if (!result.ok) process.exitCode = 1;
 }

@@ -55,3 +55,35 @@ test('Very long report: the body stays below the limit with a note pointing to t
   assert.ok(body.includes(`${line}\n…\n[Report shortened`));
   assert.match(body, /## Review/);
 });
+
+test('a shop update: its own title, the review steps first, then the release and the report', () => {
+  const tag = 'shops-2027-01-03-0123abcd';
+  const report =
+    'Grocery shops: 2850 (+12 since shops-2026-12-19-89abcdef).\n- without a road within 500 m (shown, no zone): 1\n  - node/104 Saaren kauppa';
+  const body = prBody({
+    kind: 'shops',
+    result: {
+      status: 'released',
+      tag,
+      releaseDir: `.cache/shops/${tag}`,
+      files: ['shops.geojson.gz', 'zones.geojson.gz', 'summary.json'],
+      lockPath: 'data/shops.lock.json',
+      title: 'Grocery shops 2027-01-03',
+      notes: 'ODbL',
+      report,
+    },
+    repo: 'o/r',
+    runUrl: RUN,
+  });
+  assert.equal(prTitle(tag, 'shops'), 'Update grocery shops to shops-2027-01-03-0123abcd');
+  assert.match(body, /^To review: click \*\*Approve and run workflows\*\*/);
+  assert.ok(
+    body.indexOf('- [ ] The shop count') <
+      body.indexOf(`[${tag}](https://github.com/o/r/releases/tag/${tag})`),
+  );
+  assert.ok(body.includes('`data/shops.lock.json`'));
+  assert.ok(body.includes('Open Database License 1.0'));
+  assert.ok(body.includes(`\`\`\`\n${report}\n\`\`\`\n`));
+  assert.ok(body.includes('+12 since') && body.includes('Saaren kauppa'));
+  assert.ok(!body.includes('statistics'));
+});

@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 
 import type { LockSource, StatsLock } from './normalise/lock.ts';
-import { verifyRelease } from './verify-release.ts';
+import { verifyRelease, verifyShopsRelease } from './verify-release.ts';
 
 const sha = (text: string): string => createHash('sha256').update(text).digest('hex');
 const BASE = 'https://github.com/o/r/releases/download/stats-2026-12-16-0123abcd';
@@ -104,4 +104,39 @@ test('a network error is reported as failed, not as a match', async () => {
   const result = await verifyRelease(LOCK, () => Promise.reject(new Error('socket hang up')));
   assert.equal(result.ok, false);
   assert.match(result.lines[0] ?? '', /^failed {3}stats\.0123abcd\.json\.gz: socket hang up$/);
+});
+
+test('a shop release is verified from its own lock file, naming a differing asset', async () => {
+  const base = 'https://github.com/o/r/releases/download/shops-2026-12-19-0123abcd';
+  const files: Record<string, string> = { 'shops.geojson.gz': 'shops', 'summary.json': '{}' };
+  const lock = {
+    tag: 'shops-2026-12-19-0123abcd',
+    osm: '2026-12-18T21:21:19Z',
+    shops: 2850,
+    contentSha256: '0'.repeat(64),
+    assets: Object.entries(files).map(([name, text]) => ({
+      name,
+      url: `${base}/${name}`,
+      sha256: sha(text),
+      bytes: Buffer.byteLength(text),
+    })),
+  };
+  const serve =
+    (published: Record<string, string>): typeof fetch =>
+    (input) => {
+      const url = input instanceof Request ? input.url : input.toString();
+      const body = published[url.slice(base.length + 1)];
+      return Promise.resolve(
+        body === undefined ? new Response('', { status: 404 }) : new Response(body),
+      );
+    };
+  const ok = await verifyShopsRelease(lock, serve(files));
+  assert.equal(ok.ok, true);
+  assert.equal(
+    ok.lines.at(-1),
+    'Release shops-2026-12-19-0123abcd: all 2 assets match the lock file.',
+  );
+  const bad = await verifyShopsRelease(lock, serve({ ...files, 'summary.json': '{"x":1}' }));
+  assert.equal(bad.ok, false);
+  assert.match(bad.lines[1] ?? '', /^differs {2}summary\.json: /);
 });

@@ -1,29 +1,36 @@
-// Title and body of the statistics update pull request, built from the result file that
-// `npm run etl:normalise -- --result <file>` writes. Used by the scheduled update workflow.
+// Title and body of an update pull request, built from the result file that
+// `npm run etl:normalise -- --result <file>` (statistics) or `npm run etl:shops -- --result <file>`
+// (grocery shops) writes. Used by the scheduled update workflow.
 //
-// Usage: node etl/update/pr-body.ts --result <file> --repo <owner/name> --run-url <url> --body <out>
+// Usage: node etl/update/pr-body.ts [--kind stats|shops] --result <file> --repo <owner/name>
+//          --run-url <url> --body <out>
 // Prints the title and writes the body to <out>.
 
 import { readFileSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 
 import type { ResultFile } from '../normalise-data.ts';
+import type { ShopsResultFile } from '../shops/run.ts';
 
 /** GitHub rejects pull request bodies longer than this many characters. */
 export const BODY_LIMIT = 65_536;
 /** Room left for the text around the report. */
 const MARGIN = 2_000;
 
+export type UpdateKind = 'stats' | 'shops';
+
 export interface BodyInput {
-  result: Extract<ResultFile, { status: 'released' }>;
+  result: Extract<ResultFile | ShopsResultFile, { status: 'released' }>;
+  /** Which update: the statistics (the default) or the grocery shops. */
+  kind?: UpdateKind;
   /** `owner/name`. */
   repo: string;
   /** Link to the workflow run, whose artifact holds the full report. */
   runUrl: string;
 }
 
-export function prTitle(tag: string): string {
-  return `Update statistics to ${tag}`;
+export function prTitle(tag: string, kind: UpdateKind = 'stats'): string {
+  return kind === 'shops' ? `Update grocery shops to ${tag}` : `Update statistics to ${tag}`;
 }
 
 /** A code fence longer than any backtick run in `text`, so the report cannot close it. */
@@ -50,8 +57,44 @@ function shortened(report: string, room: number, runUrl: string): string {
   );
 }
 
-export function prBody({ result, repo, runUrl }: BodyInput): string {
+function shopsHeadAndTail(
+  result: BodyInput['result'],
+  releaseUrl: string,
+  runUrl: string,
+): { head: string; tail: string } {
+  const head = [
+    'To review: click **Approve and run workflows** so the required checks run, check the shop counts, their change and the shops without a road in the report below, then approve and merge.',
+    '',
+    '- [ ] The shop count and its change since the last release are plausible, and no chain dropped sharply.',
+    '- [ ] The shops without a road within 500 m are genuinely off the road network.',
+    '- [ ] Every reference point is within its tolerance (the run fails otherwise).',
+    '- [ ] Every required check passed on this pull request.',
+    '',
+    `The monthly grocery shop update processed a new OpenStreetMap extract and published the release [${result.tag}](${releaseUrl}).`,
+    `Every asset was downloaded again and matched \`${result.lockPath}\` before this pull request was opened.`,
+    `This pull request changes only \`${result.lockPath}\`; the site keeps the current shop data until it is merged.`,
+    'The data is © OpenStreetMap contributors, under the Open Database License 1.0.',
+    '',
+    `Run: ${runUrl}`,
+    '',
+    '## Report',
+    '',
+  ].join('\n');
+  return { head, tail: '' };
+}
+
+export function prBody({ result, repo, runUrl, kind = 'stats' }: BodyInput): string {
   const releaseUrl = `https://github.com/${repo}/releases/tag/${result.tag}`;
+  if (kind === 'shops') {
+    const { head, tail } = shopsHeadAndTail(result, releaseUrl, runUrl);
+    const report = shortened(
+      result.report,
+      BODY_LIMIT - MARGIN - head.length - tail.length,
+      runUrl,
+    );
+    const f = fence(report);
+    return `${head}${f}\n${report}\n${f}\n${tail}`;
+  }
   const head = [
     `The monthly statistics update found new data and published the release [${result.tag}](${releaseUrl}).`,
     `Every asset was downloaded again and matched \`${result.lockPath}\` before this pull request was opened.`,
@@ -83,24 +126,25 @@ export function prBody({ result, repo, runUrl }: BodyInput): string {
 function main(): void {
   const { values } = parseArgs({
     options: {
+      kind: { type: 'string', default: 'stats' },
       result: { type: 'string' },
       repo: { type: 'string' },
       'run-url': { type: 'string' },
       body: { type: 'string' },
     },
   });
-  const { result: resultPath, repo, 'run-url': runUrl, body } = values;
-  if (!resultPath || !repo || !runUrl || !body) {
+  const { kind, result: resultPath, repo, 'run-url': runUrl, body } = values;
+  if (!resultPath || !repo || !runUrl || !body || (kind !== 'stats' && kind !== 'shops')) {
     throw new Error(
-      'usage: pr-body.ts --result <file> --repo <owner/name> --run-url <url> --body <out>',
+      'usage: pr-body.ts [--kind stats|shops] --result <file> --repo <owner/name> --run-url <url> --body <out>',
     );
   }
-  const result = JSON.parse(readFileSync(resultPath, 'utf8')) as ResultFile;
+  const result = JSON.parse(readFileSync(resultPath, 'utf8')) as ResultFile | ShopsResultFile;
   if (result.status !== 'released') {
     throw new Error(`${resultPath}: status ${result.status}, no pull request to describe`);
   }
-  writeFileSync(body, prBody({ result, repo, runUrl }));
-  console.log(prTitle(result.tag));
+  writeFileSync(body, prBody({ result, repo, runUrl, kind }));
+  console.log(prTitle(result.tag, kind));
 }
 
 if (import.meta.main) {
