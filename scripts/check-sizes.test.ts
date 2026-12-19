@@ -22,6 +22,7 @@ function incompressible(bytes: number, seed = 1): Buffer {
 
 interface FixtureOptions {
   tileBytes?: number;
+  seriesBytes?: number;
   extraFiles?: number;
   bigFile?: number;
 }
@@ -29,6 +30,8 @@ interface FixtureOptions {
 const DEFAULT_VALUES = 'data/m/price_m2-flat2-2025.0a0b0c0d.json';
 const OLDER_VALUES = 'data/m/price_m2-flat2-2024.1a1b1c1d.json';
 const SEARCH = 'data/search.4567abcd.json';
+const SERIES_00 = 'data/s/00.5a5b5c5d.json';
+const SERIES_40 = 'data/s/40.6a6b6c6d.json';
 
 let fixtures = 0;
 function fixture(options: FixtureOptions = {}): string {
@@ -43,11 +46,19 @@ function fixture(options: FixtureOptions = {}): string {
       '_shared.js': { file: 'assets/shared-b.js', imports: ['_maplibre.js'] },
       '_maplibre.js': { file: 'assets/maplibre-c.js', name: 'maplibre' },
       'src/lazy.ts': { file: 'assets/lazy-d.js', isDynamicEntry: true },
+      'src/panel/panel.ts': {
+        file: 'assets/panel-e.js',
+        isDynamicEntry: true,
+        imports: ['_shared.js', '_charts.js'],
+      },
+      '_charts.js': { file: 'assets/charts-f.js' },
     }),
     'assets/index-a.js': incompressible(10_000, 1),
     'assets/shared-b.js': incompressible(5_000, 2),
     'assets/maplibre-c.js': incompressible(200_000, 3),
     'assets/lazy-d.js': incompressible(1_000, 4),
+    'assets/panel-e.js': incompressible(8_000, 14),
+    'assets/charts-f.js': incompressible(4_000, 15),
     'assets/index-a.css': incompressible(2_000, 5),
     'assets/maplibre-c.css': incompressible(3_000, 6),
     'maplibre/maplibre-gl-worker.6.22.0.mjs': incompressible(120_000, 7),
@@ -73,11 +84,14 @@ function fixture(options: FixtureOptions = {}): string {
       },
       default: { metric: 'price_m2', dwellingType: 'flat2', period: '2025' },
       search: SEARCH,
+      series: { '00': SERIES_00, '40': SERIES_40 },
     }),
     'data/areas.0123abcd.json': incompressible(30_000, 8),
     [DEFAULT_VALUES]: incompressible(4_000, 11),
     [OLDER_VALUES]: incompressible(4_000, 12),
     [SEARCH]: incompressible(40_000, 13),
+    [SERIES_00]: incompressible(options.seriesBytes ?? 30_000, 16),
+    [SERIES_40]: incompressible(10_000, 17),
     't/89abcdef/4/9/4.pbf': incompressible(options.tileBytes ?? 50_000, 9),
     't/89abcdef/10/582/284.pbf': incompressible(1_000, 10),
     'index.html': '<!doctype html>',
@@ -127,6 +141,19 @@ describe('measure', () => {
     assert.ok(!m.get('startupData')?.files.includes(SEARCH));
   });
 
+  it('Panel code kept out of start-up: the panel and chart chunks have their own budget', () => {
+    assert.deepEqual(m.get('panel')?.files, ['assets/panel-e.js', 'assets/charts-f.js']);
+    assert.ok(Math.abs((m.get('panel')?.bytes ?? 0) - 12_000) < 100);
+    assert.equal(m.get('panel')?.budget, 30_000);
+    assert.ok(!m.get('appStartup')?.files.includes('assets/panel-e.js'));
+  });
+
+  it('Largest area series file: the largest file is named and measured', () => {
+    assert.deepEqual(m.get('areaSeries')?.files, [SERIES_00]);
+    assert.ok(Math.abs((m.get('areaSeries')?.bytes ?? 0) - 30_000) < 100);
+    assert.ok(!m.get('startupData')?.files.includes(SERIES_00));
+  });
+
   it('reports the largest tile', () => {
     assert.deepEqual(m.get('tile')?.files, ['t/89abcdef/4/9/4.pbf']);
   });
@@ -146,8 +173,17 @@ describe('budgets', () => {
     );
   });
 
+  it('fails when an area series file is over 60 KB and names it', () => {
+    const report = measure(fixture({ seriesBytes: 61_000 }));
+    assert.equal(report.problems.length, 1);
+    assert.match(
+      report.problems[0] ?? '',
+      /areaSeries data\/s\/00\.5a5b5c5d\.json is 61\.\d\d KB, over 60\.00 KB/,
+    );
+  });
+
   it('fails at 20,000 files', () => {
-    const report = measure(fixture({ extraFiles: 20_000 - 16 }));
+    const report = measure(fixture({ extraFiles: 20_000 - 20 }));
     assert.equal(report.fileCount, 20_000);
     assert.ok(report.problems.some((p) => /20000 files/.test(p)));
   });
@@ -164,7 +200,7 @@ describe('formatReport', () => {
     for (const name of Object.keys(BUDGETS)) assert.match(text, new RegExp(`^${name} `, 'm'));
     assert.match(text, /^tile +104\.\d\d KB +100\.00 KB +OVER/m);
     assert.match(text, /^mapEngine +200\.\d\d KB +300\.00 KB +ok/m);
-    assert.match(text, /^files +16 /m);
+    assert.match(text, /^files +20 /m);
     assert.match(text, /^largest file /m);
     assert.match(text, /^FAIL: tile /m);
   });

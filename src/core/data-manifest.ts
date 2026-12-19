@@ -2,7 +2,8 @@
 // content-hashed data files: the area index, the tiles, one value file per map metric series and
 // period (a year, or a quarter for the quarterly series of price and rent areas), per quarterly
 // table the file that assigns each postal code area to its price or rent area, and per yearly
-// series its reference values (medians) and percentile files for the area panel.
+// series its reference values (medians) and percentile files, and per two-digit postal code prefix
+// the area series file of the area panel.
 // The app validates it, since it arrives over the network.
 
 import type { AreaIndex } from './area-index.ts';
@@ -87,6 +88,8 @@ export interface DataManifest {
   /** Path of the sources file, loaded when the "About the data" view is opened, e.g.
    * `data/sources.0123abcd.json`. */
   sources?: string;
+  /** Two-digit postal code prefix → its area series file, e.g. `data/s/40.0123abcd.json`. */
+  series?: Record<string, string>;
 }
 
 /** One value file: values (or null) and states, one entry per area in area index order. */
@@ -259,6 +262,7 @@ export function parseManifest(json: unknown): DataManifest {
     default: { metric, dwellingType, period },
     ...searchField(json['search']),
     ...sourcesField(json['sources']),
+    ...areaSeriesField(json['series']),
   };
 }
 
@@ -382,4 +386,25 @@ function sourcesField(sources: unknown): { sources?: string } {
   if (sources === undefined) return {};
   if (typeof sources !== 'string' || !SOURCES_PATH.test(sources)) invalid();
   return { sources };
+}
+
+// --- Area series files -------------------------------------------------------------------------
+
+export const AREA_SERIES_PREFIX = /^\d{2}$/;
+export const AREA_SERIES_PATH = /^data\/s\/(\d{2})\.[0-9a-f]{8}\.json$/;
+
+function areaSeriesField(series: unknown): { series?: Record<string, string> } {
+  if (series === undefined) return {};
+  if (!isObject(series)) invalid();
+  for (const [prefix, path] of Object.entries(series)) {
+    if (!AREA_SERIES_PREFIX.test(prefix) || typeof path !== 'string') invalid();
+    if (AREA_SERIES_PATH.exec(path)?.[1] !== prefix) invalid();
+  }
+  return { series: series as Record<string, string> };
+}
+
+/** The area series file of a postal code, if the manifest names one for its prefix. */
+export function areaSeriesPath(manifest: DataManifest, code: string): string | undefined {
+  const prefix = code.slice(0, 2);
+  return AREA_SERIES_PREFIX.test(prefix) ? manifest.series?.[prefix] : undefined;
 }

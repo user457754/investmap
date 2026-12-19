@@ -25,6 +25,10 @@ export const BUDGETS = {
   tile: 100_000,
   /** The search file, loaded when search is first used; not start-up data. */
   search: 80_000,
+  /** The area panel and chart code, loaded when an area is first selected; not start-up code. */
+  panel: 30_000,
+  /** Any single area series file, loaded when an area of its prefix is selected. */
+  areaSeries: 60_000,
 } as const;
 
 export const LIMITS = {
@@ -38,10 +42,10 @@ export type BudgetName = keyof typeof BUDGETS;
 
 export interface Measurement {
   name: BudgetName;
-  /** gzip bytes; for `tile`, the largest tile. */
+  /** gzip bytes; for `tile` and `areaSeries`, the largest file. */
   bytes: number;
   budget: number;
-  /** The files counted, or for `tile` the largest one. */
+  /** The files counted, or for `tile` and `areaSeries` the largest one. */
   files: string[];
 }
 
@@ -61,6 +65,10 @@ interface ViteChunk {
 
 const WORKER = /^maplibre\/maplibre-gl-worker\.[^/]+\.mjs$/;
 const MAP_ENGINE_CHUNK = 'maplibre';
+/** The source module the area panel's code is loaded from on demand. */
+export const PANEL_ENTRY = 'src/panel/panel.ts';
+/** Budgets measured as their largest file rather than as a sum. */
+const LARGEST: readonly BudgetName[] = ['tile', 'areaSeries'];
 
 function listFiles(dir: string): string[] {
   return readdirSync(dir, { recursive: true, encoding: 'utf8' })
@@ -92,6 +100,19 @@ function startupChunks(manifest: Record<string, ViteChunk>): {
   return { app: [...app], engine: [...engine] };
 }
 
+/** The chunks loaded with the area panel that are not already loaded at start-up. */
+function panelChunks(manifest: Record<string, ViteChunk>, startup: readonly string[]): string[] {
+  const out = new Set<string>();
+  const visit = (key: string) => {
+    const chunk = manifest[key];
+    if (!chunk || out.has(chunk.file) || startup.includes(chunk.file)) return;
+    out.add(chunk.file);
+    for (const imported of chunk.imports ?? []) visit(imported);
+  };
+  visit(PANEL_ENTRY);
+  return [...out];
+}
+
 export function measure(dir: string): SizeReport {
   const files = listFiles(dir);
   const problems: string[] = [];
@@ -117,6 +138,8 @@ export function measure(dir: string): SizeReport {
     ],
     tile: files.filter((f) => f.startsWith(tilePrefix) && f.endsWith('.pbf')),
     search: dataManifest.search ? [dataManifest.search] : [],
+    panel: panelChunks(viteManifest, [...chunks.app, ...chunks.engine]),
+    areaSeries: Object.values(dataManifest.series ?? {}),
   };
 
   const measurements: Measurement[] = [];
@@ -129,11 +152,11 @@ export function measure(dir: string): SizeReport {
       continue;
     }
     const sizes = group.map((file) => ({ file, bytes: gzipSize(dir, file) }));
-    if (name === 'tile') {
+    if (LARGEST.includes(name)) {
       const largest = sizes.reduce((a, b) => (b.bytes > a.bytes ? b : a));
       measurements.push({ name, bytes: largest.bytes, budget, files: [largest.file] });
       for (const { file, bytes } of sizes) {
-        if (bytes > budget) problems.push(`tile ${file} is ${kb(bytes)}, over ${kb(budget)}`);
+        if (bytes > budget) problems.push(`${name} ${file} is ${kb(bytes)}, over ${kb(budget)}`);
       }
     } else {
       const bytes = sizes.reduce((sum, s) => sum + s.bytes, 0);
@@ -162,7 +185,7 @@ export function formatReport(report: SizeReport): string {
     kb(m.bytes),
     kb(m.budget),
     m.bytes <= m.budget && m.files.length > 0 ? 'ok' : 'OVER',
-    m.name === 'tile' ? `largest: ${m.files[0] ?? '-'}` : `${m.files.length} file(s)`,
+    LARGEST.includes(m.name) ? `largest: ${m.files[0] ?? '-'}` : `${m.files.length} file(s)`,
   ]);
   rows.push(
     [

@@ -7,6 +7,8 @@
 //   dist/data/r/<series>.<hash>.json   national and municipal medians of a series per year
 //   dist/data/p/<series>-<year>.<hash>.json
 //                                      national percentile of each area, in area index order
+//   dist/data/s/<prefix>.<hash>.json  per two-digit postal code prefix, everything the area panel
+//                                      shows for its areas (chart series, latest figures, context)
 //   dist/data/search.<hash>.json       Swedish names and bounding boxes of the areas, for search
 //   dist/data/sources.<hash>.json      the statistics release and its sources, for the about view
 //   dist/data-manifest.json            tells the app the current file names, metrics and default
@@ -48,6 +50,7 @@ import { deriveForMap } from './derive.ts';
 import type { AreaRecord } from '../etl/geometry/validate.ts';
 import type { GeometryLock } from '../etl/geometry/snapshot.ts';
 import { checkAreaOrder, writeValueFiles } from './value-files.ts';
+import { checkAreaSeries, writeAreaSeries } from './area-series.ts';
 import { searchData } from './search-data.ts';
 
 export const TIPPECANOE_VERSION = 'v2.53.0';
@@ -262,12 +265,8 @@ export async function buildData(options: BuildOptions): Promise<DataManifest> {
     options.fetch,
   );
   const metrics = options.mapMetrics ?? MAP_METRICS;
-  const figures = deriveForMap(
-    bundle,
-    metrics,
-    codes,
-    areas.map((a) => a.municipalityCode),
-  );
+  const municipalityOf = areas.map((a) => a.municipalityCode);
+  const figures = deriveForMap(bundle, metrics, codes, municipalityOf);
 
   mkdirSync(join(root, '.cache'), { recursive: true });
   const work = mkdtempSync(join(root, '.cache', 'build-data-'));
@@ -290,6 +289,22 @@ export async function buildData(options: BuildOptions): Promise<DataManifest> {
     mkdirSync(join(distDir, 'data'), { recursive: true });
     writeFileSync(join(distDir, indexName), indexJson);
     const values = writeValueFiles(figures.bundle, codes, distDir, metrics, figures.panel);
+    const areaSeries = writeAreaSeries(
+      { bundle: figures.bundle, municipalityOf, metrics: values.metrics, panel: figures.panel },
+      distDir,
+    );
+    const problems = checkAreaSeries({
+      codes,
+      municipalityOf,
+      metrics: values.metrics,
+      series: areaSeries.series,
+      read: readPublished(distDir),
+    });
+    if (problems.length > 0) {
+      throw new Error(
+        `area series files fail ${problems.length} data tests:\n- ${problems.slice(0, 50).join('\n- ')}`,
+      );
+    }
     const searchJson = JSON.stringify(searchData(areas, layer));
     const searchName = `data/search.${sha256(Buffer.from(searchJson)).slice(0, 8)}.json`;
     writeFileSync(join(distDir, searchName), searchJson);
@@ -307,12 +322,25 @@ export async function buildData(options: BuildOptions): Promise<DataManifest> {
       default: values.default,
       search: searchName,
       sources: sourcesName,
+      series: areaSeries.series,
     };
     writeFileSync(join(distDir, 'data-manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
     return manifest;
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
+}
+
+/** Reads published JSON files from `distDir` by path, each once; undefined when absent. */
+export function readPublished(distDir: string): (path: string) => unknown {
+  const cache = new Map<string, unknown>();
+  return (path) => {
+    if (!cache.has(path)) {
+      const file = join(distDir, path);
+      cache.set(path, existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : undefined);
+    }
+    return cache.get(path);
+  };
 }
 
 function sha256(bytes: Uint8Array): string {
@@ -331,7 +359,7 @@ if (import.meta.main) {
   console.log(
     `areas ${manifest.areas}, ${tiles} tiles in ${manifest.tiles}, ${count('m')} value files, ` +
       `${count('r')} reference files, ${count('p')} percentile files, ` +
-      `${count('z')} area assignment files, ` +
+      `${count('z')} area assignment files, ${count('s')} area series files, ` +
       `default ${manifest.default.metric} ${manifest.default.dwellingType} ${manifest.default.period}`,
   );
 }

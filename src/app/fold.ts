@@ -17,9 +17,16 @@ function byId<T extends HTMLElement>(id: string): T {
 export interface Fold {
   /** Shows the selection and its colour range in the bar. */
   render(model: LegendModel): void;
+  /** Closes the open controls (when the area panel's sheet is expanded). */
+  close(): void;
 }
 
-export function createFold(): Fold {
+export interface FoldOptions {
+  /** Called when the controls open, so that the area panel's sheet can collapse. */
+  onOpen?: () => void;
+}
+
+export function createFold(options: FoldOptions = {}): Fold {
   const panel = byId<HTMLElement>('panel');
   const bar = byId<HTMLElement>('fold-bar');
   const region = byId<HTMLElement>('fold');
@@ -45,6 +52,7 @@ export function createFold(): Fold {
 
   toggle.addEventListener('click', () => {
     setOpen(!isOpen());
+    if (isOpen()) options.onOpen?.();
   });
   region.addEventListener('pointerdown', () => {
     pointer = true;
@@ -82,6 +90,9 @@ export function createFold(): Fold {
       }
       if (range) range.textContent = model.range;
       bar.hidden = false;
+    },
+    close() {
+      if (isOpen()) setOpen(false, { refocus: false });
     },
   };
 }

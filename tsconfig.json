@@ -1,9 +1,10 @@
 {
   // Node code: ETL, scripts, tests and tool configs. Type-check only: Node runs the .ts files
   // directly (type stripping), nothing is emitted. No DOM lib, so Node code can't use browser APIs.
-  // DOM-dependent browser code (src/app) is checked only by tsconfig.app.json; the
-  // environment-free browser modules (src/core, src/i18n, src/map, src/search) are in both programs. The
-  // browser tests (e2e) are checked by tsconfig.e2e.json.
+  // DOM-dependent browser code (src/app, and the panel and chart renderers) is checked only by
+  // tsconfig.app.json; the environment-free browser modules (src/core, src/i18n, src/map,
+  // src/search, and the rest of src/panel and src/charts) are in both programs. The browser tests
+  // (e2e) are checked by tsconfig.e2e.json.
   "compilerOptions": {
     "target": "ES2024",
     "lib": ["ES2024"],
@@ -23,5 +24,13 @@
     "skipLibCheck": true
   },
   "include": ["etl", "scripts", "src", "e2e", "*.js", "*.ts"],
-  "exclude": ["node_modules", "dist", "coverage", "src/app", "e2e"]
+  "exclude": [
+    "node_modules",
+    "dist",
+    "coverage",
+    "src/app",
+    "src/panel/panel.ts",
+    "src/charts/chart.ts",
+    "e2e"
+  ]
 }

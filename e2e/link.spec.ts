@@ -88,8 +88,8 @@ test('Shared link to Jyväskylä: row house prices for 2024, area 40100 and its 
   const link = '#v=1&m=price_m2&dt=row&y=2024&pno=40100&map=11/62.2420/25.7470';
   const session = await openMap(page, link);
   await expect(legendHeading(page)).toHaveText('Neliöhinta, rivitalot, 2024');
-  await expect(page.locator('#details')).toBeVisible();
-  await expect(page.locator('#details-list')).toContainText('Neliöhinta, rivitalot, 2024');
+  await expect(page.locator('#area-panel')).toBeVisible();
+  await expect(page.locator('#area-panel-list')).toContainText('Neliöhinta, rivitalot, 2024');
   await expect.poll(() => selectedState(page, 40100)).toBe(true);
   const restored = await view(page);
   expect(restored?.zoom).toBeCloseTo(11, 2);
@@ -117,7 +117,7 @@ test('Unknown metric: the default metric is shown, area 40100 is selected and th
 }) => {
   await openMap(page, '#v=1&m=rent_yield&pno=40100');
   await expect(legendHeading(page)).toHaveText('Neliöhinta, kerrostalokaksiot, 2025');
-  await expect(page.locator('#details')).toBeVisible();
+  await expect(page.locator('#area-panel')).toBeVisible();
   await expect.poll(() => selectedState(page, 40100)).toBe(true);
   expect(await hash(page)).toMatch(/^#v=1&m=price_m2&dt=flat2&y=2025&pno=40100&map=/);
 });
@@ -127,7 +127,7 @@ test('Removed postal code: no area is selected, the rest of the link is restored
 }) => {
   await openMap(page, '#v=1&m=population&y=2030&pno=42720&map=abc');
   await expect(legendHeading(page)).toHaveText('Asukkaat, 2024');
-  await expect(page.locator('#details')).toBeHidden();
+  await expect(page.locator('#area-panel')).toBeHidden();
   const restored = await view(page);
   expect(restored?.zoom).toBeCloseTo(4.3, 1);
   expect(await hash(page)).toMatch(/^#v=1&m=population&y=2024&map=[\d.]+\/[\d.]+\/[\d.]+$/);
@@ -156,10 +156,10 @@ test('Moving the map: the view in the hash follows', async ({ page }) => {
 
 test('Closing the details: pno is removed from the hash', async ({ page }) => {
   await openMap(page, '#v=1&m=price_m2&dt=flat2&y=2025&pno=40100&map=11/62.2420/25.7470');
-  await expect(page.locator('#details')).toBeVisible();
+  await expect(page.locator('#area-panel')).toBeVisible();
   expect(await hash(page)).toContain('&pno=40100&');
-  await page.locator('#details-close').click();
-  await expect(page.locator('#details')).toBeHidden();
+  await page.locator('#area-panel-close').click();
+  await expect(page.locator('#area-panel')).toBeHidden();
   expect(await hash(page)).toBe('#v=1&m=price_m2&dt=flat2&y=2025&map=11/62.2420/25.7470');
   expect(await selectedState(page, 40100)).toBe(false);
 });
@@ -173,7 +173,7 @@ test('Hash edited by hand: the map shows 2020 without a reload', async ({ page }
     location.hash = '#v=1&m=price_m2&dt=flat2&y=2020&pno=40100&map=11/62.2420/25.7470';
   });
   await expect(legendHeading(page)).toHaveText('Neliöhinta, kerrostalokaksiot, 2020');
-  await expect(page.locator('#details')).toBeVisible();
+  await expect(page.locator('#area-panel')).toBeVisible();
   await expect.poll(() => selectedState(page, 40100)).toBe(true);
   expect((await view(page))?.zoom).toBeCloseTo(11, 2);
   // The same page: no reload happened.

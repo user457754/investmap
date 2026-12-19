@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
 import {
+  areaSeriesPath,
   parseAreaIndex,
   parseManifest,
   parseSearchData,
@@ -340,6 +341,37 @@ describe('sources file', () => {
       7,
     ]) {
       assert.throws(() => parseManifest({ ...MANIFEST, sources }), /data manifest is not valid/);
+    }
+  });
+});
+
+describe('area series files', () => {
+  const SERIES = { '00': 'data/s/00.0123abcd.json', '40': 'data/s/40.89abcdef.json' };
+
+  test('a valid map names the file of each prefix', () => {
+    const manifest = parseManifest({ ...MANIFEST, series: SERIES });
+    assert.deepEqual(manifest.series, SERIES);
+    assert.equal(areaSeriesPath(manifest, '40100'), 'data/s/40.89abcdef.json');
+    assert.equal(parseManifest(MANIFEST).series, undefined);
+  });
+
+  test('a code whose prefix has no file has no path', () => {
+    const manifest = parseManifest({ ...MANIFEST, series: SERIES });
+    assert.equal(areaSeriesPath(manifest, '99999'), undefined);
+    assert.equal(areaSeriesPath(parseManifest(MANIFEST), '40100'), undefined);
+    assert.equal(areaSeriesPath(manifest, 'x'), undefined);
+  });
+
+  test('a bad path or prefix is rejected', () => {
+    for (const series of [
+      { '40': 'https://example.com/data/s/40.0123abcd.json' },
+      { '40': 'data/s/41.0123abcd.json' },
+      { '40': 'data/s/40.json' },
+      { '4': 'data/s/4.0123abcd.json' },
+      { '40': 7 },
+      ['data/s/40.0123abcd.json'],
+    ]) {
+      assert.throws(() => parseManifest({ ...MANIFEST, series }), /data manifest is not valid/);
     }
   });
 });
