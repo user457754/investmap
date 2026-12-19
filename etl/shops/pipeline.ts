@@ -106,11 +106,23 @@ function osmTimestamp(pbf: string): string {
   return last;
 }
 
-function toolVersions(): { osmium: string; gdal: string } {
-  const osmium = /osmium version (\S+)/.exec(runTool('osmium', ['--version'], OSMIUM))?.[1];
-  const gdal = /GDAL (\S+?),/.exec(runTool('ogr2ogr', ['--version'], GDAL))?.[1];
+/** Reads the version numbers from `osmium --version` and `ogr2ogr --version`. GDAL prints
+ * `GDAL 3.10.3, released …` and, from 3.12, `GDAL 3.12.2 "Chicoutimi", released …`. */
+export function parseToolVersions(
+  osmiumOut: string,
+  gdalOut: string,
+): { osmium: string; gdal: string } {
+  const osmium = /osmium version (\d+(?:\.\d+)+)/.exec(osmiumOut)?.[1];
+  const gdal = /GDAL (\d+(?:\.\d+)+)/.exec(gdalOut)?.[1];
   if (!osmium || !gdal) throw new Error('could not read the osmium or GDAL version');
   return { osmium, gdal };
+}
+
+function toolVersions(): { osmium: string; gdal: string } {
+  return parseToolVersions(
+    runTool('osmium', ['--version'], OSMIUM),
+    runTool('ogr2ogr', ['--version'], GDAL),
+  );
 }
 
 /** The grid of 100 m cells covering the network with a 1 km margin, aligned to whole cells. */
