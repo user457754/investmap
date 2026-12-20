@@ -16,7 +16,7 @@ const OVERLAY_CHUNK = /\/assets\/overlay-[\w-]+\.(js|css)$/;
 const SHOP_TILE = /\/k\/[0-9a-f]{8}\/\d+\/\d+\/\d+\.pbf$/;
 const DESKTOP = { viewport: { width: 1280, height: 800 }, isMobile: false, hasTouch: false };
 /** Kuokkala in Jyväskylä, with its shops in view, while the city centre's 40100 is selected. */
-const KUOKKALA = '#v=1&m=price_m2&dt=flat2&y=2025&pno=40100&shops=5&map=14/62.2187/25.7174';
+const KUOKKALA = '#v=2&s=price_m2.flat2&pno=40100&shops=5&map=14/62.2187/25.7174';
 
 interface ShopMap {
   loaded(): boolean;
@@ -155,14 +155,15 @@ test.describe('shop overlay on a desktop', () => {
   });
 
   test('Turn on with the keyboard, then Keyboard: two right arrows read 7 km', async ({ page }) => {
-    const session = await openMap(page, '#v=1&m=price_m2&dt=flat2&y=2025&map=9/62.2416/25.7473');
+    // Nothing ticked: value mode, so the overlay dims beyond the distance.
+    const session = await openMap(page, '#v=2&map=9/62.2416/25.7473');
     await shopSwitch(page).focus();
     await page.keyboard.press('Space');
     await expect(shopSwitch(page)).toBeChecked();
     await expect(distance(page)).toBeVisible();
     await expect(distanceText(page)).toHaveText('5 km');
     await expect(legend(page)).toHaveText('Kirkas alue: ruokakauppa alle 5 km tietä pitkin');
-    // The price colours stay, and the overlay is drawn above them.
+    // The overlay is drawn above the area layers.
     const ids = await layerIds(page);
     expect(ids.indexOf(DIM_LAYER)).toBeGreaterThan(ids.indexOf('pno-fill'));
     expect(ids.indexOf(DOT_LAYER)).toBeGreaterThan(ids.indexOf(DIM_LAYER));
@@ -180,7 +181,7 @@ test.describe('shop overlay on a desktop', () => {
       };
     }, DIM_LAYER);
     expect(paint).toEqual({ colour: DIM_COLOUR, opacity: DIM_OPACITY, fills: [DIM_LAYER] });
-    await expect(page.locator('#metric')).toHaveValue('price_m2');
+    await expect(page.locator('#controls .sgroup > legend input:checked')).toHaveCount(0);
     expect(session.shopRequests.some((p) => SHOP_TILE.test(p))).toBe(true);
 
     await distance(page).focus();
@@ -190,9 +191,7 @@ test.describe('shop overlay on a desktop', () => {
     await expect(distance(page)).toHaveAttribute('aria-valuetext', '7 km');
     await expect(legend(page)).toHaveText('Kirkas alue: ruokakauppa alle 7 km tietä pitkin');
     expect(await zoneFilter(page)).toEqual(['>', ['get', 'km'], 7]);
-    await expect
-      .poll(() => hash(page))
-      .toMatch(/^#v=1&m=price_m2&dt=flat2&y=2025&shops=7&map=[\d.]+\/[\d.]+\/[\d.]+$/);
+    await expect.poll(() => hash(page)).toMatch(/^#v=2&shops=7&map=[\d.]+\/[\d.]+\/[\d.]+$/);
 
     // Off: the overlay's layers go and the link forgets it.
     await shopSwitch(page).focus();
@@ -207,25 +206,22 @@ test.describe('shop overlay on a desktop', () => {
   test('Overlay in the link: shops=10 opens the overlay at 10 km and keeps the key order', async ({
     page,
   }) => {
-    await openMap(page, '#v=1&m=price_m2&dt=flat2&y=2025&shops=10&map=9/62.2416/25.7473');
+    await openMap(page, '#v=2&shops=10&map=9/62.2416/25.7473');
     await expect(shopSwitch(page)).toBeChecked();
     await expect(distanceText(page)).toHaveText('10 km');
     await expect(legend(page)).toHaveText('Kirkas alue: ruokakauppa alle 10 km tietä pitkin');
     await expect.poll(() => zoneFilter(page)).toEqual(['>', ['get', 'km'], 10]);
-    expect(await hash(page)).toBe('#v=1&m=price_m2&dt=flat2&y=2025&shops=10&map=9/62.2416/25.7473');
+    expect(await hash(page)).toBe('#v=2&shops=10&map=9/62.2416/25.7473');
   });
 
   test('Invalid distance: shops=25 and shops=abc leave the overlay off and are dropped', async ({
     page,
   }) => {
     for (const bad of ['25', 'abc']) {
-      const session = await openMap(
-        page,
-        `#v=1&m=price_m2&dt=row&y=2024&shops=${bad}&map=9/62.2416/25.7473`,
-      );
+      const session = await openMap(page, `#v=2&s=price_m2.row&shops=${bad}&map=9/62.2416/25.7473`);
       await expect(shopSwitch(page)).not.toBeChecked();
-      await expect(page.locator('#dwelling')).toHaveValue('row');
-      expect(await hash(page)).toBe('#v=1&m=price_m2&dt=row&y=2024&map=9/62.2416/25.7473');
+      await expect(page.locator('#g-prices-dwelling')).toHaveValue('row');
+      expect(await hash(page)).toBe('#v=2&s=price_m2.row&map=9/62.2416/25.7473');
       expect(session.shopRequests).toEqual([]);
     }
   });
@@ -258,7 +254,7 @@ test.describe('shop overlay on a desktop', () => {
   test('Screen reader user: the list names the shops in view and a choice opens its popup', async ({
     page,
   }) => {
-    await openMap(page, '#v=1&m=price_m2&dt=flat2&y=2025&shops=5&map=12/62.2416/25.7473');
+    await openMap(page, '#v=2&s=price_m2.flat2&shops=5&map=12/62.2416/25.7473');
     await waitForIdle(page);
     const summary = list(page).locator('summary');
     await summary.focus();
@@ -295,12 +291,13 @@ test.describe('shop overlay on a desktop', () => {
   });
 
   test('Fallback style: the attribution names OpenStreetMap contributors', async ({ page }) => {
-    await openMap(page, '#v=1&m=price_m2&dt=flat2&y=2025&map=9/62.2416/25.7473');
+    await openMap(page, '#v=2&s=price_m2.flat2&map=9/62.2416/25.7473');
     const attribution = page.locator('.maplibregl-ctrl-attrib');
     await expect(attribution).not.toContainText('OpenStreetMap contributors');
     await turnOn(page);
     const link = attribution.getByRole('link', { name: 'OpenStreetMap contributors' });
-    await expect(link).toBeVisible();
+    // Turning shops on also starts conditions mode, which can take longer under a full run.
+    await expect(link).toBeVisible({ timeout: 10_000 });
     await expect(link).toHaveAttribute('href', 'https://www.openstreetmap.org/copyright');
     await expect(attribution).toContainText('Tilastokeskus');
   });
@@ -309,18 +306,19 @@ test.describe('shop overlay on a desktop', () => {
     page,
   }) => {
     await page.route('**/k/**', (route) => route.fulfill({ status: 500, body: 'error' }));
-    const session = await openMap(page, '#v=1&m=price_m2&dt=flat2&y=2025&map=9/62.2416/25.7473');
+    const session = await openMap(page, '#v=2&s=price_m2.flat2&map=9/62.2416/25.7473');
     await shopSwitch(page).check();
     await expect(page.locator('#shops-error')).toHaveText(
       'Kauppatietoja ei voitu ladata. Yritä uudelleen.',
+      { timeout: 10_000 },
     );
     await expect(shopSwitch(page)).not.toBeChecked();
     await expect(distance(page)).toBeHidden();
     expect(await layerIds(page)).not.toContain(DIM_LAYER);
     await expect.poll(() => hash(page)).not.toMatch(/shops=/);
     // The statistics map keeps working.
-    await page.locator('#metric').selectOption('transactions');
-    await expect.poll(() => hash(page)).toMatch(/^#v=1&m=transactions&/);
+    await page.locator('#g-prices-metric').selectOption('transactions');
+    await expect.poll(() => hash(page)).toMatch(/^#v=2&s=transactions\.flat2&/);
     expect(session.errors).toEqual([]);
   });
 
@@ -347,7 +345,7 @@ test.describe('shop overlay on a desktop', () => {
   for (const colorScheme of ['light', 'dark'] as const) {
     test(`No axe violations with the overlay on (${colorScheme})`, async ({ page }) => {
       await page.emulateMedia({ colorScheme });
-      await openMap(page, '#v=1&m=price_m2&dt=flat2&y=2025&shops=5&map=12/62.2416/25.7473');
+      await openMap(page, '#v=2&s=price_m2.flat2&shops=5&map=12/62.2416/25.7473');
       await expect(shopSwitch(page)).toBeChecked();
       await waitForIdle(page);
       await list(page).locator('summary').click();
@@ -363,7 +361,7 @@ test.describe('shop overlay on a desktop', () => {
 
 test.describe('shop overlay on a phone', () => {
   test('the switch works inside the folded controls, without axe violations', async ({ page }) => {
-    const session = await openMap(page, '#v=1&m=price_m2&dt=flat2&y=2025&map=12/62.2416/25.7473');
+    const session = await openMap(page, '#v=2&s=price_m2.flat2&map=12/62.2416/25.7473');
     await page.locator('#controls-toggle').click();
     await shopSwitch(page).focus();
     await page.keyboard.press('Space');

@@ -1,13 +1,17 @@
 // The grocery shop overlay's tiles, built into dist/k/<hash>/{z}/{x}/{y}.pbf (zoom 4-10,
 // uncompressed) from the shop release named in data/shops.lock.json:
 //   layer `zones`: non-overlapping road distance bands, property `km` 1-20, and 21 for the rest of
-//                  Finland (from releases that have it)
+//                  Finland (from releases that have it), cut along the postal code area borders,
+//                  with each piece's area in `pno` (the area tiles' feature id), so that the map
+//                  can outline a band only inside chosen areas; pieces outside every area (sea)
+//                  are dropped
 //   layer `shops`: the shop points with `type`, `id`, `name` and `chain`, from zoom 8
 // The assets are downloaded and checked against the lock file like the statistics bundle, and
 // their content is checked before tiles are made. The build never contacts OpenStreetMap.
 //
 // The shop data is a derived database of OpenStreetMap under ODbL 1.0, and so are the tiles.
 
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
@@ -118,6 +122,61 @@ export function shopsWithMinZoom(shopsText: string): string {
   return JSON.stringify(json);
 }
 
+/**
+ * The SQL that cuts the zone bands along the postal code area borders: each band and area that
+ * meet give one piece, found through the areas' spatial index, with the area's code as a number.
+ */
+export const SPLIT_SQL =
+  'SELECT z.km AS km, CAST(a.posti_alue AS INTEGER) AS pno, ' +
+  'ST_Intersection(z.GEOMETRY, a.GEOMETRY) AS geometry ' +
+  'FROM zones z JOIN areas a ON a.ROWID IN (' +
+  "SELECT ROWID FROM SpatialIndex WHERE f_table_name = 'areas' AND search_frame = z.GEOMETRY) " +
+  'WHERE ST_Intersects(z.GEOMETRY, a.GEOMETRY)';
+
+/**
+ * Cuts the zones in `zonesPath` along the areas in `areasPath` (GeoJSON with `posti_alue`) into
+ * `outPath`, with GDAL's ogr2ogr and SpatiaLite: both are loaded into one database in `work`, and
+ * the pieces written one part each, with 5 decimals (about 1 m).
+ */
+export async function splitZones(
+  run: Run,
+  zonesPath: string,
+  areasPath: string,
+  outPath: string,
+  work: string,
+): Promise<void> {
+  const db = join(work, 'split.sqlite');
+  rmSync(db, { force: true });
+  await run('ogr2ogr', ['-f', 'SQLite', '-dsco', 'SPATIALITE=YES', '-nln', 'zones', db, zonesPath]);
+  await run('ogr2ogr', ['-update', '-nln', 'areas', '-select', 'posti_alue', db, areasPath]);
+  rmSync(outPath, { force: true });
+  await run('ogr2ogr', [
+    '-f',
+    'GeoJSON',
+    '-sql',
+    SPLIT_SQL,
+    '-nln',
+    'zones',
+    '-nlt',
+    'MULTIPOLYGON',
+    '-explodecollections',
+    '-lco',
+    'COORDINATE_PRECISION=5',
+    outPath,
+    db,
+  ]);
+  rmSync(db, { force: true });
+}
+
+/** Fails unless GDAL's ogr2ogr can be run. */
+export async function checkOgr2ogr(run: Run): Promise<void> {
+  try {
+    await run('ogr2ogr', ['--version']);
+  } catch {
+    throw new Error('ogr2ogr (GDAL with SpatiaLite, Debian package gdal-bin) is required');
+  }
+}
+
 export interface ShopTilesOptions {
   root: string;
   /** A fresh directory for the unpacked assets and the tiles before they are moved into place. */
@@ -127,6 +186,10 @@ export interface ShopTilesOptions {
   /** Content hash of a directory, the same as the area tiles use. */
   hashDirectory: (dir: string) => string;
   distDir: string;
+  /** The postal code areas (GeoJSON with `posti_alue`) the zones are cut along. */
+  areasPath: string;
+  /** Names the areas' version in the cache key of the cut zones, e.g. the geometry's SHA-256. */
+  areasKey: string;
 }
 
 /**
@@ -163,13 +226,29 @@ export async function buildShopTiles(
   const zonesPath = join(options.work, 'zones.geojson');
   writeFileSync(shopsPath, shopsWithMinZoom(shopsText));
   writeFileSync(zonesPath, zonesText);
+  // Cutting takes minutes, so the result is kept for the same zones and areas.
+  const zonesAsset = lock.assets.find((a) => a.name === 'zones.geojson.gz');
+  const key = createHash('sha256')
+    .update(`${zonesAsset?.sha256 ?? ''} ${options.areasKey}`)
+    .digest('hex')
+    .slice(0, 16);
+  const splitDir = join(options.root, '.cache', 'shop-split');
+  const splitPath = join(splitDir, `zones.${key}.geojson`);
+  if (!existsSync(splitPath)) {
+    await checkOgr2ogr(options.run);
+    const tmp = join(options.work, 'zones-split.geojson');
+    await splitZones(options.run, zonesPath, options.areasPath, tmp, options.work);
+    rmSync(splitDir, { recursive: true, force: true });
+    mkdirSync(splitDir, { recursive: true });
+    renameSync(tmp, splitPath);
+  }
   const tilesTmp = join(options.work, 'shop-tiles');
   await options.run('tippecanoe', [
     ...SHOP_TILE_ARGS,
     '-e',
     tilesTmp,
     '-L',
-    `zones:${zonesPath}`,
+    `zones:${splitPath}`,
     '-L',
     `shops:${shopsPath}`,
   ]);

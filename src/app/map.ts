@@ -117,6 +117,9 @@ export function createMap(options: {
     map.setFeatureState({ source: SOURCE_ID, sourceLayer: SOURCE_LAYER, id }, { selected: on });
   const ready = new Promise<void>((resolve) => {
     map.once('style.load', () => {
+      // Add the hatch before any area tile is laid out: a tile laid out without the image keeps
+      // its no-data areas unhatched until it is loaded again.
+      if (!map.hasImage(HATCH_IMAGE)) map.addImage(HATCH_IMAGE, hatchImage());
       styleLoaded = true;
       if (selected !== null) highlight(selected, true);
       resolve();

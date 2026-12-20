@@ -10,17 +10,24 @@ import './overlay.css';
 
 import type { Map as MapLibreMap } from 'maplibre-gl';
 
-import { isLayerKm, type DistanceLayerInfo } from '../core/distance-layers.ts';
+import { isLayerKm, type CountMode, type DistanceLayerInfo } from '../core/distance-layers.ts';
 import { t, type MessageId } from '../i18n/index.ts';
+import { NO_DATA_LAYER } from '../map/style.ts';
 import { placeEntry, placeList, type PlaceEntry, type PlaceFields } from './list.ts';
 import {
+  COUNT_COLOUR,
+  DIM_COLOUR,
+  DIM_OPACITY,
   beforeId,
+  countFilter,
   dimFilter,
   dimLayer,
   dimLayerId,
   dotLayer,
   dotLayerId,
   layerSource,
+  outlineLayer,
+  outlineLayerId,
   sourceId,
 } from './style.ts';
 import type { DistanceLayer } from './types.ts';
@@ -48,6 +55,8 @@ export interface DistanceOverlay {
   /** Draws the layer at `km`; resolves false when its tiles cannot be loaded. */
   show(km: number): Promise<boolean>;
   hide(): void;
+  /** Conditions mode, or back to dimming with null. */
+  setCount(mode: CountMode | null): void;
 }
 
 /** Pixels around a tap within which a dot counts as hit. */
@@ -165,6 +174,34 @@ export function createDistanceOverlay(options: DistanceOverlayOptions): Distance
   let failed = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let announced = '';
+  let counting: CountMode | null = null;
+
+  /**
+   * Dimming beyond the distance, or in conditions mode one layer of the conditions colour within
+   * it, with the zone's edge outlined inside the areas that meet every statistic condition.
+   */
+  function paint(km: number): void {
+    const fill = dimLayerId(layer);
+    if (!shown || !map.getLayer(fill)) return;
+    map.setFilter(fill, counting ? countFilter(km) : dimFilter(km));
+    map.setPaintProperty(fill, 'fill-color', counting ? COUNT_COLOUR : DIM_COLOUR);
+    map.setPaintProperty(fill, 'fill-opacity', counting ? counting.opacity : DIM_OPACITY);
+    legend.hidden = counting !== null;
+    // A condition layer goes with the others, under the hatching and the area outlines; the
+    // dimming goes over the areas.
+    const below =
+      counting && map.getLayer(NO_DATA_LAYER)
+        ? NO_DATA_LAYER
+        : beforeId(map.getStyle().layers, 'dim');
+    map.moveLayer(fill, below);
+    if (map.getLayer(outlineLayerId(layer))) map.removeLayer(outlineLayerId(layer));
+    if (counting?.allMet) {
+      map.addLayer(
+        outlineLayer(layer, km, counting.allMet),
+        beforeId(map.getStyle().layers, 'dim'),
+      );
+    }
+  }
 
   function distance(): number {
     const km = Number(range.value);
@@ -181,7 +218,7 @@ export function createDistanceOverlay(options: DistanceOverlayOptions): Distance
   range.addEventListener('input', () => {
     const km = distance();
     renderDistance(km);
-    if (shown && map.getLayer(dimLayerId(layer))) map.setFilter(dimLayerId(layer), dimFilter(km));
+    paint(km);
     options.onDistance(km);
   });
 
@@ -281,7 +318,7 @@ export function createDistanceOverlay(options: DistanceOverlayOptions): Distance
       map.addLayer(dimLayer(layer, km), beforeId(map.getStyle().layers, 'dim'));
       map.addLayer(dotLayer(layer), beforeId(map.getStyle().layers, 'dot'));
     }
-    map.setFilter(dimLayerId(layer), dimFilter(km));
+    paint(km);
     options.setClickFilter(onClick);
     controls.hidden = false;
     // The first tiles in view have loaded, or failed, when the map is next idle.
@@ -296,7 +333,7 @@ export function createDistanceOverlay(options: DistanceOverlayOptions): Distance
     clearTimeout(timer);
     options.setClickFilter(null);
     popup.hide();
-    for (const lid of [dotLayerId(layer), dimLayerId(layer)]) {
+    for (const lid of [outlineLayerId(layer), dotLayerId(layer), dimLayerId(layer)]) {
       if (map.getLayer(lid)) map.removeLayer(lid);
     }
     if (map.getSource(sourceId(layer))) map.removeSource(sourceId(layer));
@@ -305,12 +342,21 @@ export function createDistanceOverlay(options: DistanceOverlayOptions): Distance
     announce('');
   }
 
-  return { show, hide };
+  return {
+    show,
+    hide,
+    setCount(mode) {
+      counting = mode;
+      paint(distance());
+    },
+  };
 }
 
 export interface LayerSwitch {
   /** Turns the layer on at `km`, or off with null. */
   set(km: number | null): void;
+  /** Conditions mode, or back to dimming with null. */
+  count(mode: CountMode | null): void;
 }
 
 /** Each layer's definition, loaded with the first use of that layer. */
@@ -378,6 +424,7 @@ export async function connectLayer(options: ConnectOptions): Promise<LayerSwitch
   });
 
   return {
+    count: (mode) => overlay.setCount(mode),
     set(km) {
       if (km === null) {
         off();

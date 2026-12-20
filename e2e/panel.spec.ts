@@ -76,7 +76,7 @@ const body = (page: Page) => page.locator('#area-panel-body');
 const expand = (page: Page) => page.locator('#area-panel-expand');
 const figures = (page: Page) => page.locator('#area-panel .panel-figures');
 const charts = (page: Page) => page.locator('#area-panel .panel-charts');
-const link = (pno: string, rest = 'm=price_m2&dt=flat2&y=2025') => `#v=1&${rest}&pno=${pno}`;
+const link = (pno: string, rest = 's=price_m2.flat2') => `#v=2&${rest}&pno=${pno}`;
 
 /** Expands the phone sheet, so the figures and charts are shown. */
 async function expandSheet(page: Page): Promise<void> {
@@ -199,7 +199,7 @@ test('Series break: the sales chart marks 2019', async ({ page }) => {
 });
 
 test('the price chart follows the dwelling type', async ({ page }) => {
-  await openMap(page, link('40100', 'm=price_m2&dt=studio&y=2025'));
+  await openMap(page, link('40100', 's=price_m2.studio'));
   await expandSheet(page);
   await expect(charts(page).locator('figcaption').first()).toHaveText(
     'Neliöhinta, kerrostaloyksiöt',

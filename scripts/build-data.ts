@@ -333,6 +333,8 @@ export async function buildData(options: BuildOptions): Promise<DataManifest> {
       ...(options.fetch ? { fetch: options.fetch } : {}),
       hashDirectory,
       distDir,
+      areasPath: rawPath,
+      areasKey: lock.sha256,
     });
 
     const manifest: DataManifest = {

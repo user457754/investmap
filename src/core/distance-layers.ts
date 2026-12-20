@@ -22,6 +22,17 @@ export const DISTANCE_LAYERS: readonly DistanceLayerInfo[] = [
   { id: 'shops', min: 1, max: 20, defaultKm: 5 },
 ];
 
+/**
+ * Conditions mode: instead of dimming beyond its distance, each layer that is on adds one
+ * translucent layer of the conditions colour within its distance, at `opacity`. `allMet` lists the
+ * postal code areas (feature ids) that meet every statistic condition, inside which the zone's
+ * edge is outlined; null for no outline.
+ */
+export interface CountMode {
+  opacity: number;
+  allMet: readonly number[] | null;
+}
+
 /** Each layer that is on, by id, with its distance in km. */
 export type LayerDistances = Readonly<Record<string, number>>;
 

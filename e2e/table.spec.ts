@@ -79,9 +79,12 @@ async function openTable(page: Page): Promise<void> {
 
 /** Chooses quarterly data with the keyboard: the arrow key moves from the yearly radio button. */
 async function chooseQuarterly(page: Page): Promise<void> {
-  await page.locator('#frequency-field input[value="year"]').focus();
+  const frequency = page
+    .locator('.sgroup', { has: page.locator('#g-prices-on') })
+    .locator('.sgroup-frequency');
+  await frequency.locator('input[value="year"]').focus();
   await page.keyboard.press('ArrowRight');
-  await expect(page.locator('#frequency-field input[value="quarter"]')).toBeChecked();
+  await expect(frequency.locator('input[value="quarter"]')).toBeChecked();
 }
 
 test.describe('table on a desktop', () => {
@@ -117,7 +120,7 @@ test.describe('table on a desktop', () => {
   test('Back to the map: same position, focus on the Taulukko button, hash without view', async ({
     page,
   }) => {
-    await openMap(page, '#v=1&m=price_m2&dt=flat2&y=2025&map=11/62.2420/25.7470');
+    await openMap(page, '#v=2&s=price_m2.flat2&map=11/62.2420/25.7470');
     const before = await hash(page);
     const length = await page.evaluate(() => history.length);
     await openTable(page);
@@ -141,9 +144,25 @@ test.describe('table on a desktop', () => {
     await expect(row(page, '40100').locator('td').nth(2)).toHaveText('2 716 €/m²');
     await expect(row(page, '40100').locator('td').nth(3)).toHaveText('179 kpl');
     // Population has no transactions column, and a value of every area.
-    await page.locator('#metric').selectOption('population');
+    await page.locator('#g-prices-on').uncheck();
+    await page.locator('#g-population-on').check();
     await expect(page.locator('#table-view caption')).toContainText('Asukkaat');
     await expect(header(page, 'Kauppoja')).toHaveCount(0);
+  });
+
+  test('The table follows the first ticked statistic, or the default one when none is ticked', async ({
+    page,
+  }) => {
+    await openMap(page, '#v=2&s=price_m2.flat2:-2500,income_median:26606-&view=table');
+    await expect(page.locator('#table-view caption')).toContainText(
+      'Neliöhinta, kerrostalokaksiot, 2025',
+    );
+    await page.locator('#g-prices-on').uncheck();
+    await expect(page.locator('#table-view caption')).toContainText('Mediaanitulot, 2024');
+    await page.locator('#g-income-on').uncheck();
+    await expect(page.locator('#table-view caption')).toContainText(
+      'Neliöhinta, kerrostalokaksiot, 2025',
+    );
   });
 
   test('The table follows the dwelling type and the quarterly period, without closing', async ({
@@ -153,11 +172,11 @@ test.describe('table on a desktop', () => {
     test.slow();
     await openMap(page);
     await openTable(page);
-    await page.locator('#dwelling').selectOption('row');
+    await page.locator('#g-prices-dwelling').selectOption('row');
     await expect(page.locator('#table-view caption')).toContainText('Neliöhinta, rivitalot, 2025');
     await expect(tableView(page)).toBeVisible();
 
-    await page.locator('#dwelling').selectOption('flat2');
+    await page.locator('#g-prices-dwelling').selectOption('flat2');
     await chooseQuarterly(page);
     await expect(page.locator('#table-view caption')).toContainText('2026 Q3 (ennakko)');
     await expect(header(page, 'Hinta-alue')).toBeVisible();
@@ -258,17 +277,15 @@ test.describe('table on a desktop', () => {
   test('A link with view=table opens the table; another view value is ignored', async ({
     page,
   }) => {
-    const session = await openMap(page, '#v=1&m=population&y=2024&view=table&map=8/62.2/25.7');
+    const session = await openMap(page, '#v=2&s=population&view=table&map=8/62.2/25.7');
     await expect(tableView(page)).toBeVisible();
     await expect(page.locator('#map')).toBeHidden();
     await expect(page.locator('#table-view caption')).toContainText('Asukkaat, 2024');
     await expect(header(page, 'Postinumero')).toHaveAttribute('aria-sort', 'ascending');
-    await expect
-      .poll(() => hash(page))
-      .toBe('#v=1&m=population&y=2024&view=table&map=8/62.2000/25.7000');
+    await expect.poll(() => hash(page)).toBe('#v=2&s=population&view=table&map=8/62.2000/25.7000');
     expect(session.errors).toEqual([]);
 
-    await page.goto('/?e2e#v=1&m=population&y=2024&view=chart');
+    await page.goto('/?e2e#v=2&s=population&view=chart');
     await page.waitForFunction(
       () => (window as unknown as E2eWindow).__investmap?.map.loaded() === true,
     );

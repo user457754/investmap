@@ -9,9 +9,11 @@
 
 import type {
   CircleLayerSpecification,
+  ExpressionSpecification,
   FillLayerSpecification,
   FilterSpecification,
   LayerSpecification,
+  LineLayerSpecification,
   VectorSourceSpecification,
 } from 'maplibre-gl';
 
@@ -28,12 +30,21 @@ export const TILE_ZOOM = { min: 4, max: 10 } as const;
 export const DIM_COLOUR = '#808080';
 export const DIM_OPACITY = 0.45;
 
+/**
+ * Conditions mode: every met condition adds one translucent layer of this purple, which no
+ * statistics palette uses, and the places that meet every condition get an amber outline.
+ */
+export const COUNT_COLOUR = '#4a1486';
+export const OUTLINE_COLOUR = '#ffb000';
+export const OUTLINE_WIDTH = 2.5;
+
 /** Marks a layer's dots in the style, so that every layer's dimming goes below all dots. */
 const ROLE = 'distance-layer-role';
 
 export const sourceId = (layer: DistanceLayer): string => layer.id;
 export const dimLayerId = (layer: DistanceLayer): string => `${layer.id}-dim`;
 export const dotLayerId = (layer: DistanceLayer): string => `${layer.id}-dot`;
+export const outlineLayerId = (layer: DistanceLayer): string => `${layer.id}-outline`;
 
 export function layerSource(layer: DistanceLayer, tilesUrl: string): VectorSourceSpecification {
   return {
@@ -48,6 +59,30 @@ export function layerSource(layer: DistanceLayer, tilesUrl: string): VectorSourc
 /** The bands beyond `km`: everything the layer dims. */
 export function dimFilter(km: number): FilterSpecification {
   return ['>', ['get', 'km'], km];
+}
+
+/** Conditions mode: the bands within `km`, where the layer's condition is met. */
+export function countFilter(km: number): ExpressionSpecification {
+  return ['<=', ['get', 'km'], km];
+}
+
+/**
+ * The zone's edge within `km`, inside the postal code areas (`pno` of each zone piece) that meet
+ * every statistic condition.
+ */
+export function outlineLayer(
+  layer: DistanceLayer,
+  km: number,
+  allMet: readonly number[],
+): LineLayerSpecification {
+  return {
+    id: outlineLayerId(layer),
+    type: 'line',
+    source: sourceId(layer),
+    'source-layer': layer.zonesLayer,
+    filter: ['all', countFilter(km), ['in', ['get', 'pno'], ['literal', [...allMet]]]],
+    paint: { 'line-color': OUTLINE_COLOUR, 'line-width': OUTLINE_WIDTH },
+  };
 }
 
 export function dimLayer(layer: DistanceLayer, km: number): FillLayerSpecification {

@@ -191,9 +191,14 @@ function serving(bytes: Buffer, calls: string[] = [], stats: Uint8Array = STATS.
   };
 }
 
-/** Stands in for mapshaper and tippecanoe at the process boundary. */
+/** Stands in for mapshaper, tippecanoe and ogr2ogr at the process boundary. */
 function fakeTools(version = 'tippecanoe v2.53.0', tileBytes = 'tile'): Run {
   return (file, args) => {
+    if (file === 'ogr2ogr') {
+      // The cut zones: the last but one argument is the output.
+      if (args.includes('-sql')) writeFileSync(args.at(-2) ?? '', SPLIT_ZONES);
+      return Promise.resolve({ stdout: '', stderr: '' });
+    }
     if (file === 'tippecanoe' && args[0] === '--version')
       return Promise.resolve({ stdout: '', stderr: version });
     if (file === 'tippecanoe') {
@@ -208,6 +213,11 @@ function fakeTools(version = 'tippecanoe v2.53.0', tileBytes = 'tile'): Run {
     return Promise.resolve({ stdout: '', stderr: '' });
   };
 }
+
+const SPLIT_ZONES = JSON.stringify({
+  type: 'FeatureCollection',
+  features: [{ type: 'Feature', properties: { km: 1, pno: 100 }, geometry: null }],
+});
 
 const SHOPS_TAG = 'shops-2026-12-19-00000000';
 const SHOPS_BASE = `https://github.com/o/r/releases/download/${SHOPS_TAG}`;
@@ -980,6 +990,7 @@ describe('build-data', () => {
     const calls: string[] = [];
     const tippecanoe: (readonly string[])[] = [];
     let shopMinZoom: unknown;
+    const ogr: (readonly string[])[] = [];
     const tools = fakeTools();
     const manifest = await buildData({
       catalogue: STATS_CATALOGUE,
@@ -987,6 +998,7 @@ describe('build-data', () => {
       distDir,
       fetch: shops.serving(serving(asset, calls)),
       run: (file, args) => {
+        if (file === 'ogr2ogr') ogr.push(args);
         if (file === 'tippecanoe' && args.includes('-L')) {
           tippecanoe.push(args);
           const shopsPath = args.find((a) => a.startsWith('shops:'))?.slice('shops:'.length);
@@ -1015,6 +1027,22 @@ describe('build-data', () => {
       ['zones', 'shops'],
     );
     assert.deepEqual(shopMinZoom, { minzoom: 8 });
+    // The zones are cut along the area borders once, and the cut zones are kept for next time.
+    const zonesPath = layers[0]?.slice('zones:'.length) ?? '';
+    assert.match(zonesPath, /\.cache\/shop-split\/zones\.[0-9a-f]{16}\.geojson$/);
+    assert.equal(readFileSync(zonesPath, 'utf8'), SPLIT_ZONES);
+    assert.deepEqual(ogr.filter((a) => a.includes('-sql')).length, 1);
+    await buildData({
+      catalogue: STATS_CATALOGUE,
+      root,
+      distDir,
+      fetch: shops.serving(serving(asset)),
+      run: (file, args) => {
+        if (file === 'ogr2ogr') ogr.push(args);
+        return tools(file, args);
+      },
+    });
+    assert.deepEqual(ogr.filter((a) => a.includes('-sql')).length, 1);
     // The about view's sources file names the same release.
     assert.deepEqual(parseSources(readJson(join(distDir, manifest.sources ?? ''))).shops, {
       tag: SHOPS_TAG,

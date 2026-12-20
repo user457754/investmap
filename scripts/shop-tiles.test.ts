@@ -1,8 +1,15 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, test } from 'node:test';
 
 import type { ShopsLock } from '../etl/shops/lock.ts';
-import { SHOP_TILE_ARGS, checkShopAssets, shopsWithMinZoom } from './shop-tiles.ts';
+import { runProcess } from './build-data.ts';
+import { SHOP_TILE_ARGS, checkShopAssets, shopsWithMinZoom, splitZones } from './shop-tiles.ts';
+
+const HAS_OGR2OGR = spawnSync('ogr2ogr', ['--version']).status === 0;
 
 const LOCK: ShopsLock = {
   tag: 'shops-2026-12-19-00000000',
@@ -60,4 +67,69 @@ describe('shop tiles', () => {
     assert.ok(SHOP_TILE_ARGS.includes('--no-tile-compression'));
     for (const arg of SHOP_TILE_ARGS) assert.doesNotMatch(arg, /drop|coalesce-densest/);
   });
+});
+
+const square = (x0: number, y0: number, x1: number, y1: number) => ({
+  type: 'Polygon',
+  coordinates: [
+    [
+      [x0, y0],
+      [x1, y0],
+      [x1, y1],
+      [x0, y1],
+      [x0, y0],
+    ],
+  ],
+});
+const collection = (features: { properties: object; geometry: object }[]) =>
+  JSON.stringify({
+    type: 'FeatureCollection',
+    features: features.map((f) => ({ type: 'Feature', ...f })),
+  });
+
+describe('cutting the zones along the postal code areas', () => {
+  test(
+    'each band gets one piece per area it meets, with the area code as a number; sea is dropped',
+    { skip: HAS_OGR2OGR ? false : 'needs ogr2ogr (gdal-bin)' },
+    async () => {
+      const work = mkdtempSync(join(tmpdir(), 'split-'));
+      try {
+        // Two areas side by side, 00100 west and 00200 east; the 1 km band reaches over both and
+        // out to sea in the south, the 2 km band lies in the east area only.
+        const areas = join(work, 'areas.geojson');
+        writeFileSync(
+          areas,
+          collection([
+            { properties: { posti_alue: '00100' }, geometry: square(25, 62, 25.1, 62.1) },
+            { properties: { posti_alue: '00200' }, geometry: square(25.1, 62, 25.2, 62.1) },
+          ]),
+        );
+        const zones = join(work, 'zones.geojson');
+        writeFileSync(
+          zones,
+          collection([
+            { properties: { km: 1 }, geometry: square(25.05, 61.95, 25.15, 62.05) },
+            { properties: { km: 2 }, geometry: square(25.16, 62.06, 25.19, 62.09) },
+          ]),
+        );
+        const out = join(work, 'out.geojson');
+        await splitZones(runProcess, zones, areas, out, work);
+        const pieces = (
+          JSON.parse(readFileSync(out, 'utf8')) as {
+            features: { properties: { km: number; pno: number }; geometry: { type: string } }[];
+          }
+        ).features;
+        assert.deepEqual(
+          pieces.map((f) => [f.properties.km, f.properties.pno, f.geometry.type]).sort(),
+          [
+            [1, 100, 'MultiPolygon'],
+            [1, 200, 'MultiPolygon'],
+            [2, 200, 'MultiPolygon'],
+          ],
+        );
+      } finally {
+        rmSync(work, { recursive: true, force: true });
+      }
+    },
+  );
 });
