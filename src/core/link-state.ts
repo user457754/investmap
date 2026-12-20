@@ -1,35 +1,28 @@
 // The view in the URL hash, so that a view can be shared and bookmarked:
 //
-//   #v=1&m=price_m2&dt=flat2&y=2025&pno=40100&map=11/62.2420/25.7470
+//   #v=2&s=price_m2.flat2:-2500,income_median:26606-&pno=40100&map=11/62.2420/25.7470
 //
-// v: link format version; m: metric; dt: dwelling type (only for metrics that have one);
-// y: period, a year (2025) or a quarter (2026Q3); pno: selected postal code area;
-// view: `table` while the table view is open (any other value is ignored);
-// shops: the grocery shop layer's road distance in whole km, 1-20, while the layer is on (any
-// other value is ignored); each distance layer of distance-layers.ts has such a key, in that order;
-// map: zoom/latitude/longitude. The language is never part of the link, and `cmp` is reserved
-// for an area comparison and ignored.
+// v: link format version; s: the ticked statistics in group order, each
+// `<metric>[.<dwelling type>][.q][:<min>-<max>]` (see filters.ts), absent when none is ticked;
+// pno: selected postal code area; view: `table` while the table view is open (any other value is
+// ignored); shops: the grocery shop layer's road distance in whole km, 1-20, while the layer is on
+// (any other value is ignored); each distance layer of distance-layers.ts has such a key, in that
+// order; map: zoom/latitude/longitude. The link holds no period: every statistic is shown in its
+// latest one. The language is never part of the link, and `cmp` is reserved for an area
+// comparison and ignored.
 //
 // Reading is in two steps. `parseLink` turns the hash into raw values without knowing the data.
-// `resolveLink` checks each value on its own against the manifest and replaces an invalid one:
-// an unknown metric by the default, a dwelling type that is not offered by the metric's default,
-// a missing period by the nearest one of the same frequency, an unknown postal code by no
-// selection, and a bad map view by the default view. A link without `v`, or with a higher
-// version, is read with these version 1 rules. Every later link format must keep reading them.
+// `resolveLink` checks each value on its own against the manifest and replaces an invalid one.
+// Version 1 links (`m=price_m2&dt=flat2&y=2025`, and links without `v`) still open: their metric
+// and dwelling type become the one ticked statistic, quarterly when `y` is a quarter, and the
+// period itself is ignored. A link with a higher version is read with the version 2 rules.
 
-import { periodFrequency, type DataManifest } from './data-manifest.ts';
+import type { DataManifest } from './data-manifest.ts';
 import { DISTANCE_LAYERS, isLayerKm, type LayerDistances } from './distance-layers.ts';
-import { hasDwellingTypes, isMetricId, mapMetric, type MetricId } from './map-metrics.ts';
+import { choiceText, defaultChoice, parseChoices, type StatChoice } from './filters.ts';
 import { isPostalCode } from './postal-code.ts';
-import {
-  availableDwellingTypes,
-  availableFrequencies,
-  availableMetrics,
-  availablePeriods,
-  type Selection,
-} from './selection.ts';
 
-export const LINK_VERSION = 1;
+export const LINK_VERSION = 2;
 
 /** The map's zoom limits; a linked view outside them is not used. */
 export const MIN_ZOOM = 3.5;
@@ -51,6 +44,8 @@ export interface MapView {
 /** The hash as read, before it is checked against the data. */
 export interface RawLinkState {
   version?: number;
+  /** Version 2: the statistics as written. */
+  stats?: string;
   metric?: string;
   dwellingType?: string;
   period?: string;
@@ -64,7 +59,8 @@ export interface RawLinkState {
 
 /** The view a link stands for, every value checked. */
 export interface LinkState {
-  selection: Selection;
+  /** The ticked statistics in group order; empty when none is ticked. */
+  choices: StatChoice[];
   /** The selected postal code area, or null. */
   code: string | null;
   /** The map view, or null for the default view. */
@@ -96,6 +92,8 @@ export function parseLink(hash: string): RawLinkState {
   };
   const version = text('v');
   if (version !== undefined && VERSION.test(version)) raw.version = Number(version);
+  const stats = text('s');
+  if (stats !== undefined) raw.stats = stats;
   const metric = text('m');
   if (metric !== undefined) raw.metric = metric;
   const dwellingType = text('dt');
@@ -122,6 +120,7 @@ export function parseLink(hash: string): RawLinkState {
 /** Whether the hash holds any value of the link format. */
 export function hasLinkState(raw: RawLinkState): boolean {
   return (
+    raw.stats !== undefined ||
     raw.metric !== undefined ||
     raw.dwellingType !== undefined ||
     raw.period !== undefined ||
@@ -130,26 +129,6 @@ export function hasLinkState(raw: RawLinkState): boolean {
     raw.layers !== undefined ||
     raw.view !== undefined
   );
-}
-
-/** A position on one time axis: years as is, quarters as four steps a year. */
-function periodIndex(period: string): number {
-  const year = Number(period.slice(0, 4));
-  return period.length === 4 ? year : year * 4 + Number(period.slice(5)) - 1;
-}
-
-/** The period closest to the wanted one; the later one when two are equally close. */
-function nearestPeriod(wanted: string, latestFirst: readonly string[]): string | undefined {
-  let best: string | undefined;
-  let bestDistance = Infinity;
-  for (const p of latestFirst) {
-    const distance = Math.abs(periodIndex(p) - periodIndex(wanted));
-    if (distance < bestDistance) {
-      best = p;
-      bestDistance = distance;
-    }
-  }
-  return best;
 }
 
 /** The linked map view if it is within the map's zoom limits and around Finland. */
@@ -170,50 +149,19 @@ export function resolveArea(
   return code !== undefined && isPostalCode(code) && areaExists(code) ? code : null;
 }
 
-/** The metric, dwelling type and period of a link, each replaced on its own when invalid. */
-export function resolveSelection(raw: RawLinkState, manifest: DataManifest): Selection {
-  const fallback: Selection = { ...manifest.default };
-  const metrics = availableMetrics(manifest);
-  const metric: MetricId =
-    raw.metric !== undefined && isMetricId(raw.metric) && metrics.includes(raw.metric)
-      ? raw.metric
-      : fallback.metric;
-
-  const frequencies = availableFrequencies(manifest, metric);
-  const wantedFrequency = raw.period === undefined ? undefined : periodFrequency(raw.period);
-  const frequency =
-    wantedFrequency && frequencies.includes(wantedFrequency)
-      ? wantedFrequency
-      : metric === fallback.metric
-        ? (periodFrequency(fallback.period) ?? frequencies[0])
-        : frequencies[0];
-  if (!frequency) return fallback;
-
-  const m = mapMetric(metric);
-  let dwellingType = fallback.dwellingType;
-  if (hasDwellingTypes(m)) {
-    const offered = availableDwellingTypes(manifest, metric, frequency);
-    const linked = offered.find((d) => d === raw.dwellingType);
-    const byDefault = metric === fallback.metric ? fallback.dwellingType : m.defaultDwellingType;
-    dwellingType = linked ?? offered.find((d) => d === byDefault) ?? offered[0] ?? dwellingType;
-  }
-
-  const periods = availablePeriods(manifest, metric, dwellingType, frequency);
-  const latest = periods[0];
-  if (latest === undefined) return fallback;
-  let period = latest;
-  if (raw.period !== undefined && wantedFrequency === frequency) {
-    period = periods.includes(raw.period)
-      ? raw.period
-      : (nearestPeriod(raw.period, periods) ?? latest);
-  } else if (
-    raw.period === undefined &&
-    metric === fallback.metric &&
-    periods.includes(fallback.period)
-  ) {
-    period = fallback.period;
-  }
-  return { metric, dwellingType, period };
+/**
+ * The ticked statistics of a link. Version 2: those of `s`, none without it, and the default
+ * view's statistic when `s` has no valid one. Version 1: its metric as the one statistic.
+ */
+export function resolveChoices(raw: RawLinkState, manifest: DataManifest): StatChoice[] {
+  // A version 1 link is read as the one item `<metric>.<dwelling type>[.q]`.
+  const stats =
+    (raw.version ?? 1) < 2
+      ? [raw.metric, raw.dwellingType, raw.period?.includes('Q') && 'q'].filter(Boolean).join('.')
+      : raw.stats;
+  if (stats === undefined) return [];
+  const choices = parseChoices(stats, manifest);
+  return choices.length > 0 ? choices : [defaultChoice(manifest)];
 }
 
 /** Checks every value of a link against the manifest and the area division. */
@@ -223,7 +171,7 @@ export function resolveLink(
   areaExists: (code: string) => boolean,
 ): LinkState {
   return {
-    selection: resolveSelection(raw, manifest),
+    choices: resolveChoices(raw, manifest),
     code: resolveArea(raw.code, areaExists),
     view: resolveView(raw.view),
     ...(raw.table ? { table: true } : {}),
@@ -239,10 +187,9 @@ const trimmed = (x: number, digits: number): string => String(Number(x.toFixed(d
  * links. Every value is checked or numeric, so none needs escaping.
  */
 export function serialiseLink(state: LinkState): string {
-  const { selection, code, view, table = false, layers = {} } = state;
-  const parts = [`v=${LINK_VERSION}`, `m=${selection.metric}`];
-  if (hasDwellingTypes(mapMetric(selection.metric))) parts.push(`dt=${selection.dwellingType}`);
-  parts.push(`y=${selection.period}`);
+  const { choices, code, view, table = false, layers = {} } = state;
+  const parts = [`v=${LINK_VERSION}`];
+  if (choices.length > 0) parts.push(`s=${choices.map(choiceText).join(',')}`);
   if (code !== null) parts.push(`pno=${code}`);
   if (table) parts.push('view=table');
   for (const layer of DISTANCE_LAYERS) {

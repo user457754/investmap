@@ -86,6 +86,9 @@ export function colouring(classification: Classification, ids: readonly number[]
   return { colour, noData: hatch };
 }
 
+/** The value colours' opacity; conditions mode sets it to 0 so the areas stay clickable. */
+export const FILL_OPACITY = 0.75;
+
 export function areaLayers(colours: Colouring = NO_COLOURING): LayerSpecification[] {
   const base = { source: SOURCE_ID, 'source-layer': SOURCE_LAYER } as const;
   return [
@@ -93,7 +96,7 @@ export function areaLayers(colours: Colouring = NO_COLOURING): LayerSpecificatio
       id: FILL_LAYER,
       type: 'fill',
       ...base,
-      paint: { 'fill-color': colours.colour, 'fill-opacity': 0.75 },
+      paint: { 'fill-color': colours.colour, 'fill-opacity': FILL_OPACITY },
     },
     {
       id: NO_DATA_LAYER,

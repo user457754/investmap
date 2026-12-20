@@ -10,7 +10,7 @@
 import type { Map as MapLibreMap } from 'maplibre-gl';
 
 import type { DataManifest } from '../core/data-manifest.ts';
-import { DISTANCE_LAYERS, type LayerDistances } from '../core/distance-layers.ts';
+import { DISTANCE_LAYERS, type CountMode, type LayerDistances } from '../core/distance-layers.ts';
 import { t, type MessageId } from '../i18n/index.ts';
 import type { LayerSwitch } from '../distance-layers/overlay.ts';
 
@@ -34,6 +34,8 @@ export interface DistanceSwitches {
   distances(): LayerDistances;
   /** Turns the layers in `distances` on at their distance and every other layer off. */
   set(distances: LayerDistances): void;
+  /** Conditions mode for every layer, or back to dimming with null. */
+  setCount(mode: CountMode | null): void;
 }
 
 export function createDistanceSwitches(options: DistanceSwitchOptions): DistanceSwitches {
@@ -43,6 +45,8 @@ export function createDistanceSwitches(options: DistanceSwitchOptions): Distance
   const state: Record<string, number> = {};
   const setters: Record<string, (km: number | null) => void> = {};
   const filters = new Map<string, ClickFilter>();
+  const loaded = new Set<LayerSwitch>();
+  let count: CountMode | null = null;
 
   // A map click goes to the first layer that takes it, if any, before it selects an area.
   options.setClickFilter((point) => [...filters.values()].some((f) => f(point)));
@@ -83,6 +87,11 @@ export function createDistanceSwitches(options: DistanceSwitchOptions): Distance
             report,
           }),
         )
+        .then((layer) => {
+          loaded.add(layer);
+          layer.count(count);
+          return layer;
+        })
         .catch(() => {
           loading = undefined;
           input.checked = false;
@@ -107,6 +116,10 @@ export function createDistanceSwitches(options: DistanceSwitchOptions): Distance
 
   return {
     distances: () => state,
+    setCount(mode) {
+      count = mode;
+      for (const layer of loaded) layer.count(mode);
+    },
     set(distances) {
       for (const id in setters) {
         const km = distances[id] ?? null;

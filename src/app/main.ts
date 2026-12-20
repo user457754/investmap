@@ -15,22 +15,25 @@ import {
   type ZoneFile,
 } from '../core/data-manifest.ts';
 import {
+  choiceText,
+  defaultChoice,
+  groupOf,
+  isConditions,
+  sortChoices,
+  type StatChoice,
+} from '../core/filters.ts';
+import {
   parseLink,
   resolveArea,
-  resolveSelection,
+  resolveChoices,
   resolveView,
   serialiseLink,
 } from '../core/link-state.ts';
-import { hasDwellingTypes, mapMetric } from '../core/map-metrics.ts';
-import {
-  changeSelection,
-  isPreliminary,
-  type Selection,
-  type SelectionChange,
-} from '../core/selection.ts';
+import { mapMetric, type MetricGroup } from '../core/map-metrics.ts';
+import { isPreliminary, type Selection } from '../core/selection.ts';
 import { LANG, t } from '../i18n/index.ts';
-import { legendModel, selectionTitle, valueRows } from '../map/legend.ts';
-import { colouring } from '../map/style.ts';
+import { legendModel, valueRows, type LegendModel } from '../map/legend.ts';
+import { colouring, type Colouring } from '../map/style.ts';
 import { createControls, renderLegend } from './controls.ts';
 import {
   loadAreaIndex,
@@ -102,9 +105,13 @@ async function start(): Promise<void> {
 
   // The link is read before any value file is requested, so the first one is the linked view's.
   // The area index and that value file load in parallel; the map is created only when both are
-  // here, so its first frame is already coloured.
+  // here, so its first frame is already coloured. The first ticked statistic (or the default one
+  // when none is ticked) is the one the table, the area panel's value and value mode show.
   const link = parseLink(location.hash);
-  let selection: Selection = resolveSelection(link, manifest);
+  const fallback = defaultChoice(manifest);
+  const primaryOf = (list: readonly StatChoice[]) => list[0] ?? fallback;
+  let choices: StatChoice[] = resolveChoices(link, manifest);
+  let selection: Selection = primaryOf(choices).selection;
   const pathOf = (s: Selection) => valueFilePath(manifest, s);
   const firstPath = pathOf(selection) ?? '';
   const firstZones = seriesFiles(manifest, selection)?.zones;
@@ -137,7 +144,29 @@ async function start(): Promise<void> {
       ? classifyZones(kind, values.v, values.s, zones.z)
       : classifyFor(kind, values.v, values.s);
   };
-  const colours = () => colouring(classes(), ids);
+  /** No statistic ticked: only the outlines. */
+  const NONE: Colouring = { colour: 'transparent', noData: false };
+  const colours = () => (choices.length > 0 ? colouring(classes(), ids) : NONE);
+  /** A statistic's values, and for quarterly data the price or rent area of each area. */
+  interface Data {
+    values: ValueFile;
+    zones: ZoneFile | null;
+  }
+  const loadData = async (s: Selection): Promise<Data> => {
+    const zonesPath = seriesFiles(manifest, s)?.zones;
+    const [v, z] = await Promise.all([
+      loadValues(pathOf(s) ?? '', index.codes.length),
+      zonesPath ? loadZones(zonesPath, index.codes.length) : null,
+    ]);
+    return { values: v, zones: z };
+  };
+  /** The loaded values of each ticked statistic; one that failed to load is missing. */
+  let data = new Map<MetricGroup, Data>();
+  type ConditionsModule = typeof import('../conditions/conditions.ts');
+  type Conditions = ReturnType<ConditionsModule['createConditions']>;
+  let conditionsCode: Promise<Conditions> | undefined;
+  /** The conditions on the map while conditions mode is on, else null. */
+  let conditions: Conditions | null = null;
   const timing = { lastApplyMs: 0, lastTableMs: 0 };
 
   let shown: Area | null = null;
@@ -153,7 +182,11 @@ async function start(): Promise<void> {
     onExpand: () => fold.close(),
   });
   const fold = createFold({ onOpen: () => details.collapse() });
-  const viewOf = (area: Area): PanelView => ({ area, rows: valueOf(area), selection });
+  const viewOf = (area: Area): PanelView => {
+    const i = position.get(area.code);
+    const rows = conditions && i !== undefined ? conditions.rows(i) : valueOf(area);
+    return { area, rows, selection };
+  };
   const valueOf = (area: Area): [string, string][] => {
     const i = position.get(area.code);
     const metric = mapMetric(selection.metric);
@@ -194,7 +227,7 @@ async function start(): Promise<void> {
     const { lng, lat } = areaMap.map.getCenter();
     const view = { zoom: areaMap.map.getZoom(), lat, lon: lng };
     const code = shown?.code ?? null;
-    written = `#${serialiseLink({ selection, code, view, table: table.isOpen(), layers: layers.distances() })}`;
+    written = `#${serialiseLink({ choices, code, view, table: table.isOpen(), layers: layers.distances() })}`;
     if (location.hash !== written) history.replaceState(history.state, '', written);
   }
 
@@ -265,74 +298,136 @@ async function start(): Promise<void> {
     },
   });
   // The distance layers (grocery shops), each loaded when first turned on or opened from a link.
+  // A layer turned on or off, or a new distance, can switch between value and conditions mode.
   const layers = createDistanceSwitches({
     manifest,
     map: areaMap.map,
     ready: areaMap.ready,
     setClickFilter: (filter) => areaMap.setClickFilter(filter),
-    onChange: writeLink,
+    onChange: () => {
+      void redraw();
+      writeLink();
+    },
     foldControls: () => fold.close(),
   });
-  function showLegend(): void {
+
+  /** The legend of value mode: the classes of the first statistic. */
+  function valueLegend(): LegendModel {
     const metric = mapMetric(selection.metric);
     const frequency = periodFrequency(selection.period) ?? 'year';
-    const model = legendModel(selection, metric.unit, metric.sources[frequency] ?? '', classes(), {
+    return legendModel(selection, metric.unit, metric.sources[frequency] ?? '', classes(), {
       // Quarterly price change is published, not derived.
       derived: metric.derived === true && frequency === 'year',
       preliminary: isPreliminary(manifest, selection),
     });
+  }
+
+  /**
+   * Draws the map for the ticked statistics and the distance layers: the value colours, only the
+   * outlines, or the conditions (loaded on first use); then the legend and the ranges.
+   */
+  let drawSeq = 0;
+  async function redraw(): Promise<void> {
+    const seq = ++drawSeq;
+    const started = performance.now();
+    const distances = layers.distances();
+    let model: LegendModel | null = null;
+    if (isConditions(choices, Object.keys(distances).length)) {
+      conditionsCode ??= import('../conditions/conditions.ts').then((m) =>
+        m.createConditions({ map: areaMap.map, manifest, ids }),
+      );
+      const code = await conditionsCode;
+      if (seq !== drawSeq) return;
+      conditions = code;
+      const result = code.render(choices, data, distances);
+      layers.setCount(result.count);
+      model = result.legend;
+    } else {
+      conditions?.clear();
+      conditions = null;
+      layers.setCount(null);
+      areaMap.recolour(colours());
+      if (choices.length > 0) model = valueLegend();
+    }
     renderLegend(model);
     fold.render(model);
+    if (shown) details.update(viewOf(shown));
+    live.textContent = model?.title ?? t('controls.none');
+    timing.lastApplyMs = performance.now() - started;
+    void drawRanges();
+  }
+
+  type RangeModule = typeof import('../filters/range.ts');
+  let rangeCode: Promise<RangeModule> | undefined;
+  /** The ranges, and the controls' changes of the ticked statistics, loaded when first needed. */
+  const rangeModule = () => (rangeCode ??= import('../filters/range.ts'));
+  /** Each ticked statistic's range, drawn by its own code. */
+  async function drawRanges(): Promise<void> {
+    if (choices.length === 0) return;
+    (await rangeModule()).drawRanges(choices, data, controls.rangeHost, setLimits, writeLink);
+  }
+
+  /** A range moved: the map and the panel follow at once; the link when the handle is let go. */
+  let frame = 0;
+  function setLimits(group: MetricGroup, min?: number, max?: number): void {
+    const limited = (c: StatChoice): StatChoice =>
+      groupOf(c) === group ? { selection: c.selection, min, max } : c;
+    choices = choices.map(limited);
+    chosen = chosen.map(limited);
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(() => void redraw());
   }
 
   let applySeq = 0;
-  // The latest choice, which may still be loading: a quick second choice builds on it, so that
-  // choosing a dwelling type and then a metric keeps the dwelling type.
-  let chosen: Selection = selection;
-  const controls = createControls(manifest, (change) => {
-    void apply(change);
+  // The latest choices, which may still be loading: a quick second change builds on them.
+  let chosen: StatChoice[] = choices;
+  const controls = createControls(manifest, {
+    async onTick(group, on) {
+      const { firstChoice } = await rangeModule();
+      const rest = chosen.filter((c) => groupOf(c) !== group);
+      const added = on ? firstChoice(manifest, group) : null;
+      await update(added ? [...rest, added] : rest);
+    },
+    async onChange(group, change) {
+      const { changeChoice } = await rangeModule();
+      await update(
+        chosen.map((c) => (groupOf(c) === group ? (changeChoice(manifest, c, change) ?? c) : c)),
+      );
+    },
   });
 
-  /** The single path for every selection change: load, classify, recolour, legend, details. */
-  async function apply(change: SelectionChange): Promise<void> {
-    const next = changeSelection(manifest, chosen, change);
-    const path = next && pathOf(next);
-    if (!next || !path) {
-      controls.render(selection);
-      return;
-    }
+  /**
+   * The single path for every change of the ticked statistics: load their values, then redraw,
+   * and update the area panel, the table and the link.
+   */
+  async function update(next: StatChoice[]): Promise<void> {
+    next = sortChoices(next);
     const seq = ++applySeq;
     chosen = next;
-    // Quarterly data: the table's assignment file loads with the value file, once per table.
-    const zonesPath = seriesFiles(manifest, next)?.zones;
-    let file: ValueFile;
-    let nextZones: ZoneFile | null;
-    try {
-      [file, nextZones] = await Promise.all([
-        loadValues(path, index.codes.length),
-        zonesPath ? loadZones(zonesPath, index.codes.length) : null,
-      ]);
-    } catch {
-      if (seq === applySeq) {
-        chosen = selection;
-        controls.render(selection);
-        controls.showError(true);
-      }
+    const main = primaryOf(next);
+    const [mainData, ...rest] = await Promise.all(
+      [main, ...next].map((c) => loadData(c.selection).catch(() => null)),
+    );
+    if (seq !== applySeq) return; // a later choice won
+    if (!mainData) {
+      chosen = choices;
+      controls.render(choices);
+      controls.showError(groupOf(main), true);
       return;
     }
-    if (seq !== applySeq) return; // a later choice won
-    const started = performance.now();
-    selection = next;
-    values = file;
-    zones = nextZones;
-    controls.showError(false);
-    controls.render(selection);
-    areaMap.recolour(colours());
-    showLegend();
-    if (shown) details.update(viewOf(shown));
+    choices = next;
+    selection = main.selection;
+    values = mainData.values;
+    zones = mainData.zones;
+    data = new Map();
+    next.forEach((c, k) => {
+      const d = rest[k];
+      controls.showError(groupOf(c), !d);
+      if (d) data.set(groupOf(c), d);
+    });
+    controls.render(choices);
+    await redraw();
     table.update();
-    live.textContent = selectionTitle(selection, isPreliminary(manifest, selection));
-    timing.lastApplyMs = performance.now() - started;
     writeLink();
   }
 
@@ -340,7 +435,7 @@ async function start(): Promise<void> {
   function followLink(): void {
     if (location.hash === written) return;
     const next = parseLink(location.hash);
-    const target = resolveSelection(next, manifest);
+    const target = resolveChoices(next, manifest);
     const code = resolveArea(next.code, areaExists);
     const view = resolveView(next.view);
     if (code !== (shown?.code ?? null)) selectArea(code);
@@ -348,30 +443,20 @@ async function start(): Promise<void> {
     if (next.table === true && !table.isOpen()) void table.open({ focus: false });
     if (next.table !== true && table.isOpen()) table.close({ focus: false });
     layers.set(next.layers ?? {});
-    const only = (s: Selection) => serialiseLink({ selection: s, code: null, view: null });
-    if (only(target) !== only(chosen)) {
-      void apply({
-        metric: target.metric,
-        ...(hasDwellingTypes(mapMetric(target.metric))
-          ? { dwellingType: target.dwellingType }
-          : {}),
-        frequency: periodFrequency(target.period),
-        period: target.period,
-      });
-    } else {
-      // Rewrites an invalid or partial hash in its canonical form.
-      writeLink();
-    }
+    const text = (list: readonly StatChoice[]) => list.map(choiceText).join();
+    if (text(target) !== text(chosen)) void update(target);
+    // Rewrites an invalid or partial hash in its canonical form.
+    else writeLink();
   }
 
-  controls.render(selection);
-  showLegend();
+  controls.render(choices);
   // A linked area is selected the way a tap selects it; a linked map view is kept as it is.
   const linkedArea = resolveArea(link.code, areaExists);
   if (linkedArea !== null) selectArea(linkedArea);
   if (link.table === true) void table.open({ focus: false });
   if (link.layers !== undefined) layers.set(link.layers);
-  writeLink();
+  // The first draw changes the map's style, so it waits until the style has loaded.
+  void areaMap.ready.then(() => update(choices));
   window.addEventListener('hashchange', followLink);
   status.textContent = basemap ? t('map.hint') : `${t('map.basemapUnavailable')} ${t('map.hint')}`;
 

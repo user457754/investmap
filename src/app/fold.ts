@@ -15,8 +15,8 @@ function byId<T extends HTMLElement>(id: string): T {
 }
 
 export interface Fold {
-  /** Shows the selection and its colour range in the bar. */
-  render(model: LegendModel): void;
+  /** Shows the selection and its colour range in the bar; null when nothing is ticked. */
+  render(model: LegendModel | null): void;
   /** Folds the open controls without moving focus (when the area panel's sheet expands). */
   close(): void;
 }
@@ -35,9 +35,6 @@ export function createFold(options: FoldOptions = {}): Fold {
   const swatches = bar.querySelector<HTMLElement>('.strip-swatches');
   const range = bar.querySelector<HTMLElement>('.strip-range');
   const narrow = window.matchMedia(NARROW);
-  // A choice made with a pointer closes the panel; with the keyboard it stays open until Escape,
-  // so focus is never taken from a control that is still in use.
-  let pointer = false;
 
   toggle.textContent = t('controls.toggle');
 
@@ -54,15 +51,8 @@ export function createFold(options: FoldOptions = {}): Fold {
     setOpen(!isOpen());
     if (isOpen()) options.onOpen?.();
   });
-  region.addEventListener('pointerdown', () => {
-    pointer = true;
-  });
-  region.addEventListener('keydown', () => {
-    pointer = false;
-  });
-  region.addEventListener('change', () => {
-    if (narrow.matches && isOpen() && pointer) setOpen(false);
-  });
+  // The panel stays open while choices are made, since conditions take several; the button or
+  // Escape folds it.
   // Escape closes the open panel before anything else (the details keep their own Escape).
   panel.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape' || !isOpen() || !narrow.matches) return;
@@ -78,17 +68,17 @@ export function createFold(options: FoldOptions = {}): Fold {
 
   return {
     render(model) {
-      summary.textContent = model.title;
+      summary.textContent = model?.title ?? t('controls.none');
       if (swatches) {
         swatches.replaceChildren(
-          ...model.classes.map((c) => {
+          ...(model?.classes ?? []).map((c) => {
             const span = document.createElement('span');
             span.style.backgroundColor = c.colour;
             return span;
           }),
         );
       }
-      if (range) range.textContent = model.range;
+      if (range) range.textContent = model?.range ?? '';
       bar.hidden = false;
     },
     close() {

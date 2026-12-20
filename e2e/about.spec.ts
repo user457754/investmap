@@ -202,6 +202,9 @@ test.describe('wide screen', () => {
     await openMap(page);
     await expect(disclaimer(page)).toHaveText(DISCLAIMER);
     await expect(disclaimer(page)).toBeInViewport({ ratio: 1 });
+    // The panel scrolls as a whole and the disclaimer sticks to its bottom edge: at the end of the
+    // panel, the buttons come right above it.
+    await page.locator('#panel').evaluate((panel) => panel.scrollTo(0, panel.scrollHeight));
     const controls = await page.locator('#controls').boundingBox();
     const button = await aboutButton(page).boundingBox();
     const line = await disclaimer(page).boundingBox();

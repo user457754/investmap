@@ -1,7 +1,7 @@
 // Vite builds the browser app into dist/. MapLibre goes into its own chunk (it has its own size
-// budget), and its worker is published from this site under a versioned name, so a strict CSP
-// with `worker-src 'self'` is enough. The map data is added to dist/ afterwards by
-// scripts/build-data.ts.
+// budget) and the rest of the start-up code into one more. MapLibre's worker is published from
+// this site under a versioned name, so a strict CSP with `worker-src 'self'` is enough. The map
+// data is added to dist/ afterwards by scripts/build-data.ts.
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -32,6 +32,9 @@ function maplibreWorker(): Plugin {
 }
 
 export default defineConfig({
+  // Like the hosting, a missing file is a 404 rather than the page: the map reads a missing tile
+  // (the open sea has none) as empty, but the page as a broken tile.
+  appType: 'mpa',
   plugins: [maplibreWorker()],
   define: {
     __MAPLIBRE_WORKER_URL__: JSON.stringify(`/${workerPath}`),
@@ -45,7 +48,13 @@ export default defineConfig({
     rolldownOptions: {
       output: {
         codeSplitting: {
-          groups: [{ name: 'maplibre', test: /node_modules[\\/]maplibre-gl/ }],
+          groups: [
+            { name: 'maplibre', test: /node_modules[\\/]maplibre-gl/, priority: 2 },
+            // Everything the page needs at start-up in one chunk: otherwise modules that the
+            // start-up code shares with the code loaded later (texts, metric list) are split
+            // into chunks of their own, which compress worse and cost extra requests.
+            { name: 'app', tags: ['$initial'], priority: 1 },
+          ],
         },
       },
     },

@@ -18,7 +18,7 @@ export const BUDGETS = {
   /** The MapLibre worker. */
   mapWorker: 160_000,
   /** All CSS, including MapLibre's. */
-  css: 14_000,
+  css: 14_100,
   /** The data manifest, the area index and the default metric's value file. */
   startupData: 150_000,
   /** Any single map tile. */

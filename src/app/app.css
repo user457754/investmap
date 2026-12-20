@@ -74,10 +74,49 @@ main {
   display: none;
 }
 
+/* The statistic groups: a tick box per group, and below a ticked one its selectors, its latest
+   period and its range. Unticked groups share rows, so every group stays in view. */
 #controls {
   display: flex;
   flex-wrap: wrap;
+  gap: 0 0.6rem;
+}
+
+.sgroup:has(> .sgroup-body:not([hidden])) {
+  flex-basis: 100%;
+}
+
+.sgroup,
+.sgroup-frequency {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.sgroup > legend {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.15rem 0;
+  font-weight: 600;
+}
+
+.sgroup > legend input {
+  margin: 0;
+  accent-color: #4a1486;
+}
+
+#controls .sgroup > legend label {
+  font-size: 0.875rem;
+  color: var(--ink);
+}
+
+.sgroup-body:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
   gap: 0.3rem 0.6rem;
+  margin: 0 0 0.35rem 1.5rem;
 }
 
 #controls .field:not([hidden]) {
@@ -91,7 +130,8 @@ main {
   color: var(--muted);
 }
 
-#controls select {
+#controls select,
+.srange-fields input {
   font: inherit;
   max-width: 100%;
   padding: 0.15rem 0.25rem;
@@ -99,21 +139,17 @@ main {
   border-radius: 0.3rem;
   background: var(--surface);
   color: var(--ink);
+  min-width: 0;
 }
 
-/* Sized to its radio buttons, so that the period selector fits beside it on a phone. */
-#frequency-field {
+.sgroup-frequency:not([hidden]) {
   display: grid;
   grid-template-columns: auto auto;
   align-items: center;
   column-gap: 0.4rem;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  min-width: 0;
 }
 
-#frequency-field legend {
+.sgroup-frequency legend {
   float: left;
   grid-column: 1 / -1;
   padding: 0;
@@ -121,7 +157,7 @@ main {
   color: var(--muted);
 }
 
-#controls #frequency-field label {
+#controls .sgroup-frequency label {
   display: flex;
   align-items: center;
   gap: 0.2rem;
@@ -129,10 +165,81 @@ main {
   color: var(--ink);
 }
 
-#controls-error {
+.sgroup-period,
+.sgroup-error,
+.srange-count {
   flex-basis: 100%;
   margin: 0;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.sgroup-error {
   color: #9b1c1c;
+}
+
+.sgroup-range {
+  flex-basis: 100%;
+}
+
+.sgroup-range:empty {
+  display: none;
+}
+
+/* A statistic's range: two handles over one track, the number fields and the count. Only the
+   handles take the pointer, so either can be dragged. */
+.srange-track {
+  position: relative;
+  height: 1.4rem;
+}
+
+.srange-track::before {
+  content: '';
+  position: absolute;
+  inset: 0.6rem 0 auto;
+  height: 0.25rem;
+  border-radius: 0.125rem;
+  background: var(--border);
+}
+
+.srange-track input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  margin: 0;
+  background: none;
+  pointer-events: none;
+  appearance: none;
+}
+
+.srange-track input::-webkit-slider-thumb {
+  appearance: none;
+  width: 1rem;
+  height: 1rem;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: #4a1486;
+  pointer-events: auto;
+}
+
+.srange-track input::-moz-range-thumb {
+  width: 0.8rem;
+  height: 0.8rem;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: #4a1486;
+  pointer-events: auto;
+}
+
+.srange-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.4rem;
+}
+
+#controls .srange-fields label {
+  display: flex;
+  flex-direction: column;
 }
 
 #legend h2 {
@@ -173,6 +280,7 @@ main {
 #legend-note,
 #legend-source {
   margin: 0.25rem 0 0;
+  white-space: pre-line;
   font-size: 0.6875rem;
   color: var(--muted);
 }
@@ -200,6 +308,23 @@ main {
     left: 0.5rem;
     bottom: 2.25rem;
     width: 16rem;
+    max-height: 14rem;
+    overflow-y: auto;
+  }
+
+  /* The panel ends above the legend and scrolls as a whole; a scroll inside it left part of the
+     map undrawn below it in Chromium. A tall legend scrolls too. */
+  #panel {
+    max-height: calc(100dvh - 18rem);
+    overflow-y: auto;
+    pointer-events: auto;
+  }
+
+  /* Always visible: it sticks to the panel's bottom edge while the panel scrolls (1px above it,
+     or the panel's clipping cuts a fraction of a pixel off it). */
+  #disclaimer {
+    position: sticky;
+    bottom: 1px;
   }
 }
 
@@ -358,7 +483,7 @@ main {
     display: flex;
     flex-direction: column;
     gap: 0.4rem;
-    max-height: calc(100dvh - 9rem);
+    max-height: calc(100dvh - 17rem);
     overflow-y: auto;
   }
 }
@@ -420,7 +545,6 @@ main {
    above the map attribution. */
 #about-open,
 #table-open {
-  align-self: flex-start;
   font: inherit;
   font-size: 0.8125rem;
   padding: 0.3rem 0.6rem;

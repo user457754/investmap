@@ -46,27 +46,39 @@
           ></button>
         </div>
         <div id="fold">
-          <form id="controls" hidden>
-            <div class="field">
-              <label for="metric"></label>
-              <select id="metric"></select>
-            </div>
-            <div class="field" id="dwelling-field">
-              <label for="dwelling"></label>
-              <select id="dwelling"></select>
-            </div>
-            <fieldset id="frequency-field" hidden>
-              <legend></legend>
-              <label><input type="radio" name="frequency" value="year" /><span></span></label>
-              <label><input type="radio" name="frequency" value="quarter" /><span></span></label>
+          <!-- The statistic groups (prices, rents, …), made from the template below: a ticked
+               group shows its statistic, dwelling type, frequency, latest period and range. -->
+          <form id="controls" hidden></form>
+          <template id="stat-group">
+            <fieldset class="sgroup">
+              <legend><input type="checkbox" data-id="-on" /><label data-for="-on"></label></legend>
+              <div class="sgroup-body" hidden>
+                <div class="field">
+                  <label data-for="-metric" data-t="controls.metric"></label>
+                  <select data-id="-metric"></select>
+                </div>
+                <div class="field">
+                  <label data-for="-dwelling" data-t="controls.dwellingType"></label>
+                  <select data-id="-dwelling"></select>
+                </div>
+                <fieldset class="sgroup-frequency" hidden>
+                  <legend data-t="controls.frequency"></legend>
+                  <label>
+                    <input type="radio" value="year" />
+                    <span data-t="controls.frequency.year"></span>
+                  </label>
+                  <label>
+                    <input type="radio" value="quarter" />
+                    <span data-t="controls.frequency.quarter"></span>
+                  </label>
+                </fieldset>
+                <p class="sgroup-period"></p>
+                <div class="sgroup-range" data-id="-range"></div>
+                <p class="sgroup-error" role="alert" data-t="controls.loadError" hidden></p>
+              </div>
             </fieldset>
-            <div class="field">
-              <label for="year"></label>
-              <select id="year"></select>
-            </div>
-            <p id="controls-error" role="alert" hidden></p>
-          </form>
-          <section id="legend" aria-labelledby="legend-heading" hidden>
+          </template>
+          <section id="legend" aria-labelledby="legend-heading" tabindex="0" hidden>
             <h2 id="legend-heading"></h2>
             <ul id="legend-classes"></ul>
             <p id="legend-note" hidden></p>
@@ -86,8 +98,10 @@
               <p class="dlayer-error" role="alert" data-id="-error" hidden></p>
             </section>
           </template>
-          <button type="button" id="about-open"></button>
-          <button type="button" id="table-open"></button>
+          <div id="panel-buttons">
+            <button type="button" id="about-open"></button>
+            <button type="button" id="table-open"></button>
+          </div>
           <p id="table-error" role="alert" hidden></p>
         </div>
         <!-- Always visible: in the panel on wide screens, at the map's bottom edge on narrow ones. -->

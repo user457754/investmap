@@ -1,6 +1,6 @@
 {
   // Browser app: src/app, the area panel (src/panel, src/charts), the table (src/table) and the shop
-  // layers (src/distance-layers), plus
+  // layers (src/distance-layers), the ranges (src/filters) and conditions mode (src/conditions), plus
   // the environment-free modules they use (src/core, src/i18n, src/map, src/search).
   // DOM types, no Node types. Vite bundles it; tsc only type-checks.
   "extends": "./tsconfig.json",
@@ -19,7 +19,9 @@
     "src/i18n",
     "src/map",
     "src/search",
-    "src/distance-layers"
+    "src/distance-layers",
+    "src/filters",
+    "src/conditions"
   ],
   "exclude": ["node_modules", "dist", "**/*.test.ts"]
 }
