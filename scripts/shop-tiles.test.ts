@@ -101,7 +101,7 @@ const collection = (features: { properties: object; geometry: object }[]) =>
 
 describe('cutting the zones along the postal code areas', () => {
   test(
-    'each band gets one piece per area it meets, with the area code as a number; sea is dropped',
+    'each band gets one piece per area it meets, with the area and municipality codes as numbers; sea is dropped',
     { skip: HAS_OGR2OGR ? false : 'needs ogr2ogr (gdal-bin)' },
     async () => {
       const work = mkdtempSync(join(tmpdir(), 'split-'));
@@ -112,8 +112,14 @@ describe('cutting the zones along the postal code areas', () => {
         writeFileSync(
           areas,
           collection([
-            { properties: { posti_alue: '00100' }, geometry: square(25, 62, 25.1, 62.1) },
-            { properties: { posti_alue: '00200' }, geometry: square(25.1, 62, 25.2, 62.1) },
+            {
+              properties: { posti_alue: '00100', kunta: '091' },
+              geometry: square(25, 62, 25.1, 62.1),
+            },
+            {
+              properties: { posti_alue: '00200', kunta: '049' },
+              geometry: square(25.1, 62, 25.2, 62.1),
+            },
           ]),
         );
         const zones = join(work, 'zones.geojson');
@@ -128,15 +134,20 @@ describe('cutting the zones along the postal code areas', () => {
         await splitZones(runProcess, zones, areas, out, work);
         const pieces = (
           JSON.parse(readFileSync(out, 'utf8')) as {
-            features: { properties: { km: number; pno: number }; geometry: { type: string } }[];
+            features: {
+              properties: { km: number; pno: number; kunta: number };
+              geometry: { type: string };
+            }[];
           }
         ).features;
         assert.deepEqual(
-          pieces.map((f) => [f.properties.km, f.properties.pno, f.geometry.type]).sort(),
+          pieces
+            .map((f) => [f.properties.km, f.properties.pno, f.properties.kunta, f.geometry.type])
+            .sort(),
           [
-            [1, 100, 'MultiPolygon'],
-            [1, 200, 'MultiPolygon'],
-            [2, 200, 'MultiPolygon'],
+            [1, 100, 91, 'MultiPolygon'],
+            [1, 200, 49, 'MultiPolygon'],
+            [2, 200, 49, 'MultiPolygon'],
           ],
         );
       } finally {

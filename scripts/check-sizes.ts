@@ -34,6 +34,8 @@ export const BUDGETS = {
   shops: 25_000,
   /** Any single shop overlay tile; measured when the data manifest names the shop tiles. */
   shopTile: 100_000,
+  /** Any single municipality tile; measured when the data manifest names the Kunta level. */
+  kuntaTile: 100_000,
 } as const;
 
 export const LIMITS = {
@@ -76,9 +78,9 @@ export const PANEL_ENTRY = 'src/panel/panel.ts';
 /** The source modules the shop layer's overlay code is loaded from on demand. */
 export const SHOPS_ENTRIES = ['src/distance-layers/overlay.ts', 'src/distance-layers/shops.ts'];
 /** Budgets measured as their largest file rather than as a sum. */
-const LARGEST: readonly BudgetName[] = ['tile', 'areaSeries', 'shopTile'];
+const LARGEST: readonly BudgetName[] = ['tile', 'areaSeries', 'shopTile', 'kuntaTile'];
 /** Budgets that are skipped, not failed, when the build has no such files. */
-const OPTIONAL: readonly BudgetName[] = ['shopTile'];
+const OPTIONAL: readonly BudgetName[] = ['shopTile', 'kuntaTile'];
 
 function listFiles(dir: string): string[] {
   return readdirSync(dir, { recursive: true, encoding: 'utf8' })
@@ -145,6 +147,12 @@ export function measure(dir: string): SizeReport {
   const defaultValues = valueFilePath(dataManifest, dataManifest.default);
   const shopTiles = dataManifest.shops?.tiles;
   const shopPrefix = shopTiles?.slice(0, shopTiles.indexOf('{'));
+  const kuntaTiles = dataManifest.kunta?.tiles;
+  const kuntaPrefix = kuntaTiles?.slice(0, kuntaTiles.indexOf('{'));
+  const named: Partial<Record<BudgetName, string | undefined>> = {
+    shopTile: shopTiles,
+    kuntaTile: kuntaTiles,
+  };
   const startup = [...chunks.app, ...chunks.engine];
 
   const groups: Record<BudgetName, string[]> = {
@@ -163,6 +171,9 @@ export function measure(dir: string): SizeReport {
     areaSeries: Object.values(dataManifest.series ?? {}),
     shops: lazyChunks(viteManifest, SHOPS_ENTRIES, startup),
     shopTile: shopPrefix ? files.filter((f) => f.startsWith(shopPrefix) && f.endsWith('.pbf')) : [],
+    kuntaTile: kuntaPrefix
+      ? files.filter((f) => f.startsWith(kuntaPrefix) && f.endsWith('.pbf'))
+      : [],
   };
   // On-demand code must not be loaded at start-up.
   for (const [name, entries] of [
@@ -182,7 +193,7 @@ export function measure(dir: string): SizeReport {
     const group = groups[name];
     const budget = BUDGETS[name];
     if (group.length === 0) {
-      if (OPTIONAL.includes(name) && !shopTiles) continue;
+      if (OPTIONAL.includes(name) && !named[name]) continue;
       problems.push(`${name}: no files found`);
       measurements.push({ name, bytes: 0, budget, files: [] });
       continue;

@@ -2,9 +2,10 @@
 // uncompressed) from the shop release named in data/shops.lock.json:
 //   layer `zones`: non-overlapping road distance bands, property `km` 0.5 and 1-20, and 21 for the
 //                  rest of Finland (0.5 and 21 from releases that have them), cut along the postal code area borders,
-//                  with each piece's area in `pno` (the area tiles' feature id), so that the map
-//                  can outline a band only inside chosen areas; pieces outside every area (sea)
-//                  are dropped
+//                  with each piece's area in `pno` (the area tiles' feature id) and its
+//                  municipality in `kunta` (the municipality tiles' feature id), so that the map
+//                  can outline a band only inside chosen areas or municipalities; pieces outside
+//                  every area (sea) are dropped
 //   layer `shops`: the shop points with `type`, `id`, `name` and `chain`, from zoom 8
 // The assets are downloaded and checked against the lock file like the statistics bundle, and
 // their content is checked before tiles are made. The build never contacts OpenStreetMap.
@@ -141,17 +142,18 @@ export function shopsWithMinZoom(shopsText: string): string {
 
 /**
  * The SQL that cuts the zone bands along the postal code area borders: each band and area that
- * meet give one piece, found through the areas' spatial index, with the area's code as a number.
+ * meet give one piece, found through the areas' spatial index, with the codes of the area and its
+ * municipality as numbers.
  */
 export const SPLIT_SQL =
-  'SELECT z.km AS km, CAST(a.posti_alue AS INTEGER) AS pno, ' +
+  'SELECT z.km AS km, CAST(a.posti_alue AS INTEGER) AS pno, CAST(a.kunta AS INTEGER) AS kunta, ' +
   'ST_Intersection(z.GEOMETRY, a.GEOMETRY) AS geometry ' +
   'FROM zones z JOIN areas a ON a.ROWID IN (' +
   "SELECT ROWID FROM SpatialIndex WHERE f_table_name = 'areas' AND search_frame = z.GEOMETRY) " +
   'WHERE ST_Intersects(z.GEOMETRY, a.GEOMETRY)';
 
 /**
- * Cuts the zones in `zonesPath` along the areas in `areasPath` (GeoJSON with `posti_alue`) into
+ * Cuts the zones in `zonesPath` along the areas in `areasPath` (GeoJSON with `posti_alue` and `kunta`) into
  * `outPath`, with GDAL's ogr2ogr and SpatiaLite: both are loaded into one database in `work`, and
  * the pieces written one part each, with 5 decimals (about 1 m).
  */
@@ -165,7 +167,7 @@ export async function splitZones(
   const db = join(work, 'split.sqlite');
   rmSync(db, { force: true });
   await run('ogr2ogr', ['-f', 'SQLite', '-dsco', 'SPATIALITE=YES', '-nln', 'zones', db, zonesPath]);
-  await run('ogr2ogr', ['-update', '-nln', 'areas', '-select', 'posti_alue', db, areasPath]);
+  await run('ogr2ogr', ['-update', '-nln', 'areas', '-select', 'posti_alue,kunta', db, areasPath]);
   rmSync(outPath, { force: true });
   await run('ogr2ogr', [
     '-f',
@@ -203,7 +205,7 @@ export interface ShopTilesOptions {
   /** Content hash of a directory, the same as the area tiles use. */
   hashDirectory: (dir: string) => string;
   distDir: string;
-  /** The postal code areas (GeoJSON with `posti_alue`) the zones are cut along. */
+  /** The postal code areas (GeoJSON with `posti_alue` and `kunta`) the zones are cut along. */
   areasPath: string;
   /** Names the areas' version in the cache key of the cut zones, e.g. the geometry's SHA-256. */
   areasKey: string;
@@ -243,10 +245,10 @@ export async function buildShopTiles(
   const zonesPath = join(options.work, 'zones.geojson');
   writeFileSync(shopsPath, shopsWithMinZoom(shopsText));
   writeFileSync(zonesPath, zonesText);
-  // Cutting takes minutes, so the result is kept for the same zones and areas.
+  // Cutting takes minutes, so the result is kept for the same zones, areas and cut.
   const zonesAsset = lock.assets.find((a) => a.name === 'zones.geojson.gz');
   const key = createHash('sha256')
-    .update(`${zonesAsset?.sha256 ?? ''} ${options.areasKey}`)
+    .update(`${zonesAsset?.sha256 ?? ''} ${options.areasKey} ${SPLIT_SQL}`)
     .digest('hex')
     .slice(0, 16);
   const splitDir = join(options.root, '.cache', 'shop-split');

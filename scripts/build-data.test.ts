@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, test } from 'node:test';
@@ -19,6 +27,7 @@ import { parseManifest, parseSearchData } from '../src/core/data-manifest.ts';
 import { parseSources } from '../src/core/sources.ts';
 import { buildData, checkStatistics, checkTippecanoe, listFiles, type Run } from './build-data.ts';
 import { DERIVED, inputsOf } from './derive.ts';
+import { MERGE_SQL } from './kunta-tiles.ts';
 import { writeValueFiles } from './value-files.ts';
 
 const AREAS: AreaRecord[] = [
@@ -52,7 +61,7 @@ function layerGz(codes: string[]): Buffer {
         ],
       ],
     },
-    properties: { posti_alue: code, nimi: code, namn: code, kunta: '179' },
+    properties: { posti_alue: code, nimi: code, namn: code, kunta: code < '01' ? '091' : '179' },
   }));
   return gzipSync(JSON.stringify({ type: 'FeatureCollection', features }), { level: 9 });
 }
@@ -193,10 +202,15 @@ function serving(bytes: Buffer, calls: string[] = [], stats: Uint8Array = STATS.
 
 /** Stands in for mapshaper, tippecanoe and ogr2ogr at the process boundary. */
 function fakeTools(version = 'tippecanoe v2.53.0', tileBytes = 'tile'): Run {
+  let kuntaAreas = '';
   return (file, args) => {
     if (file === 'ogr2ogr') {
+      // The areas loaded for the merge: the last argument is the input.
+      if (args.includes('kunta') && args.includes('areas')) kuntaAreas = args.at(-1) ?? '';
+      // The merged municipalities: the postal code areas' polygons grouped by municipality.
+      else if (args.includes(MERGE_SQL)) writeFileSync(args.at(-2) ?? '', merged(kuntaAreas));
       // The cut zones: the last but one argument is the output.
-      if (args.includes('-sql')) writeFileSync(args.at(-2) ?? '', SPLIT_ZONES);
+      else if (args.includes('-sql')) writeFileSync(args.at(-2) ?? '', SPLIT_ZONES);
       return Promise.resolve({ stdout: '', stderr: '' });
     }
     if (file === 'tippecanoe' && args[0] === '--version')
@@ -212,6 +226,29 @@ function fakeTools(version = 'tippecanoe v2.53.0', tileBytes = 'tile'): Run {
     writeFileSync(args[args.indexOf('-o') + 1] ?? '', '{}');
     return Promise.resolve({ stdout: '', stderr: '' });
   };
+}
+
+interface TestFeature {
+  properties: { kunta: string };
+  geometry: { coordinates: unknown };
+}
+
+/** The areas in `path` merged by municipality, each a multipolygon of its areas' polygons. */
+function merged(path: string): string {
+  const parts = new Map<string, unknown[]>();
+  for (const f of readJson<{ features: TestFeature[] }>(path).features) {
+    const list = parts.get(f.properties.kunta) ?? [];
+    list.push(f.geometry.coordinates);
+    parts.set(f.properties.kunta, list);
+  }
+  return JSON.stringify({
+    type: 'FeatureCollection',
+    features: [...parts].map(([kunta, coordinates]) => ({
+      type: 'Feature',
+      properties: { kunta },
+      geometry: { type: 'MultiPolygon', coordinates },
+    })),
+  });
 }
 
 const SPLIT_ZONES = JSON.stringify({
@@ -811,14 +848,36 @@ describe('build-data', () => {
     });
     const asset = layerGz(['00100', '40100']);
     const { root, distDir } = project(asset, AREAS, statsLock(stats));
+    // Tiles of an earlier build are replaced.
+    mkdirSync(join(distDir, 'data', 't-kunta-00000000'), { recursive: true });
+    const tools = fakeTools();
+    const calls: (readonly string[])[] = [];
     const manifest = await buildData({
       catalogue,
       root,
       distDir,
       fetch: serving(asset, [], stats.gz),
-      run: fakeTools(),
+      run: (file, args) => {
+        calls.push([file, ...args]);
+        return tools(file, args);
+      },
     });
     const parsed = parseManifest(readJson(join(distDir, 'data-manifest.json')));
+    // The municipality tiles: the postal code areas merged by municipality code, then simplified
+    // and tiled like the areas, into layer `kunta` with the code as the feature id.
+    assert.match(
+      manifest.kunta?.tiles ?? '',
+      /^data\/t-kunta-[0-9a-f]{8}\/\{z\}\/\{x\}\/\{y\}\.pbf$/,
+    );
+    const tileDir = join(distDir, (manifest.kunta?.tiles ?? '').split('/{z}')[0] ?? '');
+    assert.deepEqual(listFiles(tileDir), [join(tileDir, '4', '8', '4.pbf')]);
+    assert.ok(!existsSync(join(distDir, 'data', 't-kunta-00000000')));
+    assert.ok(calls.some((c) => c[0] === 'ogr2ogr' && c.includes(MERGE_SQL)));
+    const kuntaTiling = calls.find((c) => c[0] === 'tippecanoe' && c.includes('kunta'));
+    assert.ok(kuntaTiling?.includes('--use-attribute-for-id=kunta_id'));
+    assert.ok(
+      calls.some((c) => c.includes('-filter-fields') && c.includes('kunta_id=Number(kunta)')),
+    );
     assert.deepEqual(parsed.kunta, manifest.kunta);
     assert.deepEqual(
       Object.keys(manifest.kunta?.metrics ?? {}),
@@ -848,6 +907,29 @@ describe('build-data', () => {
       run: fakeTools(),
     });
     assert.equal(without.kunta, undefined);
+    assert.ok(!readdirSync(join(p2.distDir, 'data')).some((n) => n.startsWith('t-kunta-')));
+
+    // A municipality without a shape stops the build.
+    const p3 = project(asset, AREAS, statsLock(stats));
+    await assert.rejects(
+      buildData({
+        catalogue,
+        root: p3.root,
+        distDir: p3.distDir,
+        fetch: serving(asset, [], stats.gz),
+        run: async (file, args) => {
+          const result = await tools(file, args);
+          if (args.includes(MERGE_SQL)) {
+            const out = args.at(-2) ?? '';
+            const json = readJson<{ features: TestFeature[] }>(out);
+            json.features = json.features.filter((f) => f.properties.kunta === '091');
+            writeFileSync(out, JSON.stringify(json));
+          }
+          return result;
+        },
+      }),
+      /municipality shapes fail 1 checks:\n- no shape for municipalities 179/,
+    );
   });
 
   test('without a statistics lock file the build stops and says what to do', async () => {

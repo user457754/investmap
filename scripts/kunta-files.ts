@@ -3,7 +3,7 @@
 // and one value file per municipality series and period with at least one value,
 // `data/km/<series>-<period>.<hash8>.json` holding `{ "v": [...], "s": [...] }` in index order,
 // with the same state codes as the postal code value files. Returns the manifest's Kunta entry
-// without the tiles, or undefined when the bundle has no municipality series.
+// without the tiles (see kunta-tiles.ts), or undefined when the bundle has no municipality series.
 
 import { createHash } from 'node:crypto';
 import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';

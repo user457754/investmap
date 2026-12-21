@@ -27,6 +27,8 @@ interface FixtureOptions {
   bigFile?: number;
   /** gzip size of the densest shop tile; no shop tiles in the manifest when null. */
   shopTileBytes?: number | null;
+  /** gzip size of the densest municipality tile; no Kunta level in the manifest when null. */
+  kuntaTileBytes?: number | null;
   /** The shop overlay imported statically by the entry, as if it were start-up code. */
   overlayAtStartup?: boolean;
 }
@@ -41,6 +43,7 @@ let fixtures = 0;
 function fixture(options: FixtureOptions = {}): string {
   const dir = join(root, String(fixtures++));
   const shopTileBytes = options.shopTileBytes === undefined ? 60_000 : options.shopTileBytes;
+  const kuntaTileBytes = options.kuntaTileBytes ?? null;
   const files: Record<string, string | Buffer> = {
     '.vite/manifest.json': JSON.stringify({
       'index.html': {
@@ -113,6 +116,15 @@ function fixture(options: FixtureOptions = {}): string {
         : {
             shops: { tiles: 'k/fedcba98/{z}/{x}/{y}.pbf' },
           }),
+      ...(kuntaTileBytes === null
+        ? {}
+        : {
+            kunta: {
+              areas: 'data/kunta.2468ace0.json',
+              tiles: 'data/t-kunta-13579bdf/{z}/{x}/{y}.pbf',
+              metrics: {},
+            },
+          }),
     }),
     'data/areas.0123abcd.json': incompressible(30_000, 8),
     [DEFAULT_VALUES]: incompressible(4_000, 11),
@@ -127,6 +139,10 @@ function fixture(options: FixtureOptions = {}): string {
   if (shopTileBytes !== null) {
     files['k/fedcba98/8/144/72.pbf'] = incompressible(shopTileBytes, 19);
     files['k/fedcba98/10/580/282.pbf'] = incompressible(1_000, 20);
+  }
+  if (kuntaTileBytes !== null) {
+    files['data/t-kunta-13579bdf/6/36/18.pbf'] = incompressible(kuntaTileBytes, 23);
+    files['data/t-kunta-13579bdf/10/580/282.pbf'] = incompressible(1_000, 24);
   }
   for (let i = 0; i < (options.extraFiles ?? 0); i++) files[`x/${i}`] = '';
   if (options.bigFile) files['big.bin'] = Buffer.alloc(options.bigFile);
@@ -255,6 +271,30 @@ describe('budgets', () => {
     assert.ok(!report.measurements.some((m) => m.name === 'shopTile'));
   });
 
+  it('a build with the Kunta level reports its largest municipality tile apart from the area tiles', () => {
+    const report = measure(fixture({ kuntaTileBytes: 35_000 }));
+    assert.deepEqual(report.problems, []);
+    const kunta = report.measurements.find((m) => m.name === 'kuntaTile');
+    assert.deepEqual(kunta?.files, ['data/t-kunta-13579bdf/6/36/18.pbf']);
+    assert.equal(kunta?.budget, 100_000);
+    const tile = report.measurements.find((m) => m.name === 'tile');
+    assert.deepEqual(tile?.files, ['t/89abcdef/4/9/4.pbf']);
+  });
+
+  it('fails when a municipality tile is over 100 KB and names it', () => {
+    const report = measure(fixture({ kuntaTileBytes: 101_000 }));
+    assert.equal(report.problems.length, 1);
+    assert.match(
+      report.problems[0] ?? '',
+      /kuntaTile data\/t-kunta-13579bdf\/6\/36\/18\.pbf is 101\.\d\d KB, over 100\.00 KB/,
+    );
+  });
+
+  it('a build without the Kunta level skips the municipality tile budget', () => {
+    const report = measure(fixture());
+    assert.ok(!report.measurements.some((m) => m.name === 'kuntaTile'));
+  });
+
   it('fails when an area series file is over 60 KB and names it', () => {
     const report = measure(fixture({ seriesBytes: 61_000 }));
     assert.equal(report.problems.length, 1);
@@ -278,11 +318,11 @@ describe('budgets', () => {
 
 describe('formatReport', () => {
   it('prints every budget with its measured size and the hosting limits', () => {
-    const text = formatReport(measure(fixture({ tileBytes: 104_000 })));
+    const text = formatReport(measure(fixture({ tileBytes: 104_000, kuntaTileBytes: 35_000 })));
     for (const name of Object.keys(BUDGETS)) assert.match(text, new RegExp(`^${name} `, 'm'));
     assert.match(text, /^tile +104\.\d\d KB +100\.00 KB +OVER/m);
     assert.match(text, /^mapEngine +200\.\d\d KB +300\.00 KB +ok/m);
-    assert.match(text, /^files +25 /m);
+    assert.match(text, /^files +27 /m);
     assert.match(text, /^largest file /m);
     assert.match(text, /^FAIL: tile /m);
   });

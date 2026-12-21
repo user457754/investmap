@@ -110,7 +110,7 @@ export interface KuntaManifest {
   /** Path of the municipality index, e.g. `data/kunta.0123abcd.json`. */
   areas: string;
   /** Tile URL template, e.g. `data/t-kunta-0123abcd/{z}/{x}/{y}.pbf`. */
-  tiles?: string;
+  tiles: string;
   /** Series files at `data/km/<series>-<period>.<hash8>.json`; no zones, references or percentiles. */
   metrics: Partial<Record<KuntaMetricId, ManifestMetric>>;
 }
@@ -381,16 +381,14 @@ function kuntaField(kunta: unknown): { kunta?: KuntaManifest } {
   if (!isObject(kunta) || typeof kunta['areas'] !== 'string') invalid();
   if (!KUNTA_AREAS_PATH.test(kunta['areas']) || !isObject(kunta['metrics'])) invalid();
   const tiles = kunta['tiles'];
-  if (tiles !== undefined && (typeof tiles !== 'string' || !KUNTA_TILES_PATH.test(tiles))) {
-    invalid();
-  }
+  if (typeof tiles !== 'string' || !KUNTA_TILES_PATH.test(tiles)) invalid();
   const metrics: Partial<Record<KuntaMetricId, ManifestMetric>> = {};
   // Statistics of a newer build that this app does not know are dropped, as at the postal level.
   for (const [id, metric] of Object.entries(kunta['metrics'])) {
     if (isKuntaMetricId(id)) metrics[id] = parseKuntaMetric(id, metric);
   }
   return {
-    kunta: { areas: kunta['areas'], ...(tiles !== undefined ? { tiles } : {}), metrics },
+    kunta: { areas: kunta['areas'], tiles, metrics },
   };
 }
 

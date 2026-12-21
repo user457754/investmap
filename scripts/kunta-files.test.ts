@@ -131,6 +131,8 @@ test('periods without any value get no file; quarterly series keep their prelimi
   assert.deepEqual(price?.sources, { year: '13mx', quarter: '15is' });
 });
 
+const TILES = 'data/t-kunta-0a1b2c3d/{z}/{x}/{y}.pbf';
+
 test('the written Kunta entry is a valid manifest section', () => {
   const out = writeKuntaFiles(bundle(), dist(), METRICS);
   assert.ok(out);
@@ -154,9 +156,9 @@ test('the written Kunta entry is a valid manifest section', () => {
       },
     },
     default: { metric: 'population', dwellingType: 'all', period: '2025' },
-    kunta: out.manifest,
+    kunta: { ...out.manifest, tiles: TILES },
   });
-  assert.deepEqual(parsed.kunta, out.manifest);
+  assert.deepEqual(parsed.kunta, { ...out.manifest, tiles: TILES });
 });
 
 test('Without municipality series: nothing is written and earlier Kunta files are removed', () => {

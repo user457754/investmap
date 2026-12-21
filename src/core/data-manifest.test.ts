@@ -560,6 +560,7 @@ describe('Kunta level', () => {
     };
     bad((k) => (k.areas = 'data/areas.0a1b2c3d.json'));
     bad((k) => (k.tiles = 't/0a1b2c3d/{z}/{x}/{y}.pbf'));
+    bad((k) => delete (k as Partial<typeof k>).tiles);
     // Postal code value files and room counts do not belong to the Kunta level.
     bad((k) => {
       k.metrics.pop_change.series.pop_change.files['2025'] = 'data/m/pop_change-2025.89abcdef.json';
