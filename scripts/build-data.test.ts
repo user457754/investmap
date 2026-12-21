@@ -580,7 +580,7 @@ describe('build-data', () => {
     const catalogue: Catalogue = {
       tables: [],
       series: [
-        ...STATS_CATALOGUE.series,
+        ...STATS_CATALOGUE.series.filter((x) => !x.id.startsWith('rent_m2-all')),
         {
           id: 'rent_m2-all',
           unit: 'EUR/m2',
@@ -603,6 +603,7 @@ describe('build-data', () => {
     };
     const zoneStats = (coarse: number): EncodedBundle => {
       const data = statsBundleData();
+      data.series = data.series.filter((x) => !x.id.startsWith('rent_m2-all'));
       data.series.push(
         {
           id: 'rent_m2-all',
@@ -661,7 +662,10 @@ describe('build-data', () => {
       series: STATS_CATALOGUE.series.filter((x) => yearly.has(x.id)),
     };
     const content = Buffer.from(
-      encodeBundle(data).content.toString('utf8').replace('"format":2', '"format":1'),
+      encodeBundle(data)
+        .content.toString('utf8')
+        .replace('"format":3', '"format":1')
+        .replace(',"municipalities":[]', ''),
     );
     const gz = gzipSync(content, { level: 9 });
     const sha = (b: Uint8Array) => createHash('sha256').update(b).digest('hex');

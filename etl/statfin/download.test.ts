@@ -29,7 +29,8 @@ function files(dir: string): string[] {
     .sort();
 }
 
-const [table13mu, , , table12ey] = TABLES;
+const table13mu = TABLES.find((t) => t.id === '13mu');
+const table12ey = TABLES.find((t) => t.id === '12ey');
 const FOUND_13MU: Discovered = {
   table: table13mu ?? assert.fail(),
   folder: 'ashi',

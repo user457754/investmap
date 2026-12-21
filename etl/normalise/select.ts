@@ -2,6 +2,8 @@
 // period and per area. For postal code tables the areas are those of the current geometry, and
 // areas without a source row stay `missing`. For zone tables they are the table's own area codes
 // (price areas, cities, regions …), which the area assignment later maps to postal code areas.
+// For municipality tables they are the municipality list, and municipalities without a source row
+// stay `missing`.
 
 import { CellState, type PxTable } from '../px/parse-px.ts';
 import type { SeriesSpec, TableSpec } from './catalogue.ts';
@@ -16,6 +18,8 @@ export interface SeriesData {
   id: string;
   unit: string;
   table: string;
+  /** `kunta`: indexed by the municipality list instead of by postal code area. */
+  level?: 'kunta';
   /** Years (`2025`) or quarters (`2026Q3`) in source order. */
   periods: string[];
   /** Absent: yearly. */
@@ -61,7 +65,7 @@ export interface Selection {
    * table's frequency and preliminary periods set.
    */
   series: SeriesData[];
-  /** Postal tables: source codes outside the current areas. */
+  /** Postal and municipality tables: source codes outside the current areas or municipalities. */
   unmapped: UnmappedCode[];
   /** Periods whose label carries the preliminary marker `*`. */
   preliminary: string[];
@@ -78,6 +82,7 @@ export function selectSeries(
   px: PxTable,
   table: TableSpec,
   specs: readonly SeriesSpec[],
+  /** The postal codes of the current areas, or for a municipality table the municipality list. */
   areas: readonly string[],
 ): Selection {
   const fail = (message: string): never => {
@@ -88,14 +93,26 @@ export function selectSeries(
     `${dims[i]?.name} (${dims[i]?.variableCode ?? 'no variable code'})`;
 
   const zone = table.kind === 'zone';
-  const prefix = zone ? AREA_PREFIX : POSTAL_PREFIX;
-  const what = zone ? 'area' : 'postal code';
-  const postalDims = dims.flatMap((d, i) => (d.variableCode?.startsWith(prefix) ? [i] : []));
-  if (postalDims.length !== 1) {
-    fail(
-      `expected one ${what} dimension with a ${prefix}… variable code, ` +
-        `found ${postalDims.length} among ${dims.map((_, i) => describe(i)).join(', ')}`,
-    );
+  const municipal = table.kind === 'municipality';
+  let postalDims: number[];
+  if (municipal) {
+    postalDims = dims.flatMap((d, i) => (d.variableCode === table.areaVariable ? [i] : []));
+    if (postalDims.length !== 1) {
+      fail(
+        `expected one municipality dimension with the variable code ${table.areaVariable}, ` +
+          `found ${postalDims.length} among ${dims.map((_, i) => describe(i)).join(', ')}`,
+      );
+    }
+  } else {
+    const prefix = zone ? AREA_PREFIX : POSTAL_PREFIX;
+    const what = zone ? 'area' : 'postal code';
+    postalDims = dims.flatMap((d, i) => (d.variableCode?.startsWith(prefix) ? [i] : []));
+    if (postalDims.length !== 1) {
+      fail(
+        `expected one ${what} dimension with a ${prefix}… variable code, ` +
+          `found ${postalDims.length} among ${dims.map((_, i) => describe(i)).join(', ')}`,
+      );
+    }
   }
   const timeDims = dims.flatMap((d, i) => (d.isTime ? [i] : []));
   if (timeDims.length !== 1) fail(`expected one period dimension, found ${timeDims.length}`);
@@ -153,12 +170,29 @@ export function selectSeries(
 
   const codes = postal.codes;
   if (new Set(codes).size !== codes.length)
-    fail(`a${zone ? 'n area' : ' postal'} code occurs twice`);
+    fail(`a${zone || municipal ? 'n area' : ' postal'} code occurs twice`);
   const areaIndex = new Map(areas.map((a, i) => [a, i]));
-  const exclude = new Set(zone ? [] : table.exclude);
-  const target = zone
-    ? codes.map((_, i) => i)
-    : codes.map((c) => (exclude.has(c) ? EXCLUDED : (areaIndex.get(c) ?? UNMAPPED)));
+  let target: number[];
+  if (table.kind === 'zone') target = codes.map((_, i) => i);
+  else if (table.kind === 'municipality') {
+    target = codes.map((c) => {
+      const code = table.municipalityCode.exec(c)?.[1];
+      return code === undefined ? EXCLUDED : (areaIndex.get(code) ?? UNMAPPED);
+    });
+  } else {
+    const exclude = new Set(table.exclude);
+    target = codes.map((c) => (exclude.has(c) ? EXCLUDED : (areaIndex.get(c) ?? UNMAPPED)));
+  }
+
+  // Municipality tables: a code published for several municipalities also fills the others.
+  const alsoTo = codes.map((c): number[] => {
+    if (table.kind !== 'municipality') return [];
+    const others = table.alsoFor?.[table.municipalityCode.exec(c)?.[1] ?? ''] ?? [];
+    return others.flatMap((m) => {
+      const at = areaIndex.get(m);
+      return at === undefined ? [] : [at];
+    });
+  });
 
   const A = zone ? codes.length : areas.length;
   const P = periods.length;
@@ -167,6 +201,7 @@ export function selectSeries(
       id: spec.id,
       unit: spec.unit,
       table: table.id,
+      ...(municipal ? { level: 'kunta' as const } : {}),
       periods: [...periods],
       values: new Float64Array(A * P).fill(NaN),
       states: new Uint8Array(A * P).fill(CellState.missing),
@@ -191,9 +226,12 @@ export function selectSeries(
       const state = px.states[c] ?? CellState.missing;
       if (t >= 0) {
         const out = series[s]!;
-        const k = p * A + t;
-        out.states[k] = state;
-        out.values[k] = state === CellState.ok ? (px.values[c] ?? NaN) : NaN;
+        const value = state === CellState.ok ? (px.values[c] ?? NaN) : NaN;
+        for (const at of [t, ...(alsoTo[codeAt] ?? [])]) {
+          const k = p * A + at;
+          out.states[k] = state;
+          out.values[k] = value;
+        }
       } else if (t === UNMAPPED && state === CellState.ok) {
         if (p > (latestOkOfCode.get(codeAt) ?? -1)) latestOkOfCode.set(codeAt, p);
       }

@@ -15,7 +15,7 @@ A monthly workflow keeps the statistics current (see *Monthly update workflow* b
 
 ## Statistics tables (`statfin/`, `fetch-tables.ts`)
 
-`statfin/tables.ts` lists the tables the ETL uses: 13mu and 15is (dwelling prices), 15fa (rents), and the Paavo tables 12ey, 12f1, 12f2 and 12f4. To fetch them all:
+`statfin/tables.ts` lists the tables the ETL uses: 13mu and 15is (dwelling prices), 15fa (rents), the Paavo tables 12ey, 12f1, 12f2 and 12f4, and the municipality tables 13mx (yearly dwelling prices), 14ww (income), 13ex (reported crimes) and the municipal key figures time series (`Kuntien_avainluvut`, file `142h_al<year>_ka_as.px`). To fetch them all:
 
 ```sh
 npm run etl:fetch
@@ -23,7 +23,7 @@ npm run etl:fetch
 
 For each table the command:
 
-1. finds the current file in the PxWeb API listing (`https://pxdata.stat.fi/PxWeb/api/v1/fi/<database>/<folder>`) by the table id at the start of its title. Paavo tables come from the latest publication year folder. A table that is missing from its folder stops the run, and the error says whether it was moved to the archive (`StatFin_Passiivi`);
+1. finds the current file in the PxWeb API listing (`https://pxdata.stat.fi/PxWeb/api/v1/fi/<database>/<folder>`) by the table id at the start of its title. Paavo tables come from the latest publication year folder. The key figures come from the latest area-division year folder, which must equal the geometry vintage, and are found by file name, since their folder's `142h -- ` title belongs to another table. A table that is missing from its folder stops the run, and the error says whether it was moved to the archive (`StatFin_Passiivi`);
 2. downloads the complete `.px` file from the file interface (`https://pxdata.stat.fi/database/<database>/<folder>/<file>`) into `.cache/statfin/<database>/<folder>/` (60 s timeout, one retry on network errors, timeouts and HTTP 5xx);
 3. parses it and prints one line: id, file, size, cell counts by state and, for Paavo, the publication year.
 
@@ -62,7 +62,7 @@ The monthly workflow below does this on its own. By hand:
 
    The command checks every fetched file against `sources.json`, selects the catalogued series, joins them to `data/areas.csv` (zone tables through their area classification, below) and runs the data tests. On any problem it writes nothing. If the series are identical to the release named in the lock file, it says so and writes nothing.
 
-2. Otherwise it writes the release files to `.cache/stats/<tag>/` (the bundle, and the source `.px` files and classification responses as downloaded; only the municipality → region correspondence is stored with its map URLs sorted, because the service lists them in a different order on every request), writes `data/stats.lock.json` and prints a report: per series the latest count of areas with a value and its preliminary periods; the area assignment counts per zone table and the acknowledged codes; and against the previous release the added and removed series, and per series the changed areas and added or removed periods. For zone series, changed areas are counted per postal code area, so a revised price area value counts each of its areas.
+2. Otherwise it writes the release files to `.cache/stats/<tag>/` (the bundle, and the source `.px` files and classification responses as downloaded; only the municipality → region correspondence is stored with its map URLs sorted, because the service lists them in a different order on every request), writes `data/stats.lock.json` and prints a report: per series the latest count of areas with a value and its preliminary periods; the area assignment counts per zone table and the acknowledged codes; per municipality table the codes that are not current municipalities, with their latest year with data, and the municipalities the table does not cover; and against the previous release the added and removed series, and per series the changed areas and added or removed periods. For zone series, changed areas are counted per postal code area, so a revised price area value counts each of its areas.
 
 3. Publish the release with the `gh release create stats-<date>-<sha8> …` command it prints.
 
@@ -99,10 +99,11 @@ The workflow runs on day 3 of every month at 05:17 UTC, and by hand from the Act
 
 ### Bundle format
 
-`stats.<sha8>.json.gz` is gzipped JSON, format 2:
+`stats.<sha8>.json.gz` is gzipped JSON, format 3:
 
 ```json
-{ "format": 2, "vintage": 2026, "areas": ["00100", "…"],
+{ "format": 3, "vintage": 2026, "areas": ["00100", "…"],
+  "municipalities": [{ "code": "005", "name": "Alajärvi" }, "…"],
   "series": [
     { "id": "price_m2-flat2", "unit": "EUR/m2", "table": "13mu",
       "periods": ["2009", "…"], "v": [[…]], "s": [[…]] },
@@ -113,11 +114,13 @@ The workflow runs on day 3 of every month at 05:17 UTC, and by hand from the Act
     { "id": "price_m2_q-flat2-region", "unit": "EUR/m2", "table": "15is",
       "periods": ["2025Q1", "…"], "freq": "quarter", "preliminary": ["2026Q3"],
       "by": "zone", "zones": [{ "id": "MK01", "name": "Uusimaa" }, "…"], "z": [0, "…", -1],
-      "v": [[…]], "s": [[…]] }
+      "v": [[…]], "s": [[…]] },
+    { "id": "price_m2-flats", "level": "kunta", "unit": "EUR/m2", "table": "13mx",
+      "periods": ["2006", "…"], "v": [[…]], "s": [[…]] }
   ] }
 ```
 
-`areas` is the postal code list of the geometry vintage, in `data/areas.csv` order. For each series, `v[p][i]` is the value for period `p` and index `i`, and `s[p][i]` its state:
+`areas` is the postal code list of the geometry vintage, in `data/areas.csv` order. `municipalities` is the municipality list: the distinct municipality codes of `data/areas.csv`, in code order, with their Finnish names. For each series, `v[p][i]` is the value for period `p` and index `i`, and `s[p][i]` its state:
 
 - `0` ok: a value published for the postal code area itself (or for the region, in a context series);
 - `1` coarse: the value of the area's price area or city (zone series only);
@@ -128,13 +131,22 @@ A value is `null` unless the state is `0` or `1`.
 
 Rules for readers:
 
-- `format` is 1 or 2. A format 1 bundle (releases before the zone series) is read as format 2 without the optional keys.
+- `format` is 1, 2 or 3. A format 1 bundle (releases before the zone series) is read as format 2 without the optional keys, and a format 2 bundle as format 3 without municipalities.
+- `level`: absent means the postal code level. `kunta` means indexed by `municipalities` (`v[p].length` equals the number of municipalities), without zones or coarse states. Municipality series come after the postal code series, and an id is unique within its level: `population` can occur once at each level. A municipality the table does not cover has state `3`. The lock file's series summaries carry the same `level`. A release without municipality series is valid: the app then offers no Kunta level.
 - `freq`: absent means yearly (periods `YYYY`); `quarter` means periods `YYYYQn`.
 - `preliminary`: periods that Statistics Finland marks as preliminary (`2026Q3*` in the source); absent means none. It never changes a state.
 - `zones` and `z` come together. `z` has one entry per area: the index of its zone, or -1.
 - `by`: absent means indexed by area (`v[p].length` equals the number of areas). `zone` means indexed by `zones` (region context series). Only area-indexed series are postal code area values; a context series is never shown as an area's value.
 - State `1` appears only in area-indexed series with `zones`, and replaces `0` there. The source area of a coarse value is `zones[z[i]]`.
-- The keys of a series are in the order `id, unit, table, periods, freq, preliminary, by, zones, z, v, s`, and absent keys are omitted. A yearly series is therefore serialised exactly as in format 1, and its SHA-256 in the lock file does not change.
+- The keys of a series are in the order `id, level, unit, table, periods, freq, preliminary, by, zones, z, v, s`, and absent keys are omitted. A yearly series is therefore serialised exactly as in format 1, and its SHA-256 in the lock file does not change.
+
+### Municipality tables
+
+The `kunta` level series come from tables published by municipality (13mx, 14ww, 13ex and the key figures) and from the whole-city rows of 15is and 15fa. Each catalogued municipality table names its area variable and the pattern of its municipality codes (`091`, or `KU091` in area classifications); the whole country, regions, other groupings, "Ulkomaat" and unknown are left out.
+
+- A code that is not in the municipality list (a municipality merged away) fails the run when it has a value in the table's latest period. Its earlier values are left out and listed in the report: 13mx still lists 9 municipalities merged since 2015.
+- A municipality the table does not cover has no value and counts against the series' coverage: 13mx has no Åland municipalities, and 15is and 15fa publish only the cities with price or rent areas.
+- 15is and 15fa publish Espoo and Kauniainen as one figure, `049` Espoo-Kauniainen; it fills both municipalities.
 
 ### Zone tables: area assignment
 

@@ -1,0 +1,27 @@
+CHARSET="ANSI";
+CODEPAGE="utf-8";
+LANGUAGE="fi";
+TABLEID="142h";
+DESCRIPTION="Test sample of the municipal key figures";
+STUB="Alue 2026","Tiedot";
+HEADING="Vuosi";
+VARIABLECODE("Alue 2026")="alue_23_20260101";
+VARIABLECODE("Tiedot")="contentscode";
+VARIABLECODE("Vuosi")="timeperiod_y";
+VALUES("Alue 2026")="KOKO MAA","MK01 Uusimaa","Helsinki","Jyväskylä","Maarianhamina - Mariehamn","Mäntyharju","Ulkomaat","Tuntematon";
+VALUES("Tiedot")="Väkiluku";
+VALUES("Vuosi")="2024","2025";
+TIMEVAL("Vuosi")=TLIST(A1),"2024","2025";
+CODES("Alue 2026")="SSS","MK01","KU091","KU179","KU478","KU507","200","X";
+CODES("Tiedot")="M411";
+CODES("Vuosi")="2024","2025";
+DATA=
+5635971 5650000
+1730000 1740000
+674500 684018
+146000 148000
+11800 11900
+5600 5550
+1000 1100
+500 600
+;

@@ -7,7 +7,7 @@
 import { CellState } from '../px/parse-px.ts';
 import { classificationFile, regionCorrespondence } from '../statfin/classifications.ts';
 import type { SourceEntry } from '../statfin/download.ts';
-import type { Catalogue } from './catalogue.ts';
+import { seriesLevel, type Catalogue } from './catalogue.ts';
 import { seriesWidth, type SeriesData } from './select.ts';
 
 export interface LockSource extends SourceEntry {
@@ -18,9 +18,11 @@ export interface LockSource extends SourceEntry {
 
 export interface SeriesSummary {
   id: string;
+  /** `kunta` for a municipality series; absent for the postal code level. */
+  level?: 'kunta';
   /** First and last period. */
   periods: [string, string];
-  /** Number of areas (regions, for context series) with a value in the last period. */
+  /** Number of areas (regions, for context series; municipalities) with a value in the last period. */
   latestOk: number;
   /** SHA-256 of the series' JSON in the bundle. */
   sha256: string;
@@ -49,6 +51,7 @@ export function sourceEntryFile(entry: SourceEntry): string {
   return entry.kind === 'classification' ? classificationFile(entry.table) : sourceFile(entry.url);
 }
 
+/** @param areaCount the number of postal code areas, or of municipalities for a `kunta` series */
 export function summarise(s: SeriesData, areaCount: number, sha256: string): SeriesSummary {
   const P = s.periods.length;
   const W = seriesWidth(s, areaCount);
@@ -57,7 +60,13 @@ export function summarise(s: SeriesData, areaCount: number, sha256: string): Ser
     const state = s.states[(P - 1) * W + i];
     if (state === CellState.ok || state === CellState.coarse) latestOk++;
   }
-  return { id: s.id, periods: [s.periods[0] ?? '', s.periods[P - 1] ?? ''], latestOk, sha256 };
+  return {
+    id: s.id,
+    ...(s.level !== undefined ? { level: s.level } : {}),
+    periods: [s.periods[0] ?? '', s.periods[P - 1] ?? ''],
+    latestOk,
+    sha256,
+  };
 }
 
 /**
@@ -134,6 +143,7 @@ export function parseLock(json: unknown, where: string): StatsLock {
   (lock.series as unknown[]).forEach((raw, i) => {
     const s = raw as Record<string, unknown>;
     if (typeof s.id !== 'string') fail(`series[${i}].id is not a string`);
+    if (s.level !== undefined && s.level !== 'kunta') fail(`series[${i}].level is not kunta`);
     const p = s.periods;
     if (!Array.isArray(p) || p.length !== 2 || !p.every((x) => typeof x === 'string')) {
       fail(`series[${i}].periods is not [first, last]`);
@@ -144,11 +154,20 @@ export function parseLock(json: unknown, where: string): StatsLock {
   return lock as unknown as StatsLock;
 }
 
-/** Differences between the lock's series and sources and the catalogue. Empty when consistent. */
+/**
+ * Differences between the lock's series and sources and the catalogue. Empty when consistent.
+ * The postal code series must always match. The municipality series must match once the release
+ * has any: a release without them (format 2, or before the first municipality data) is consistent,
+ * and the app then offers no Kunta level.
+ */
 export function lockCatalogueProblems(lock: StatsLock, catalogue: Catalogue): string[] {
   const problems: string[] = [];
-  const inLock = lock.series.map((s) => s.id);
-  const wanted = catalogue.series.map((s) => s.id);
+  const key = (s: { id: string; level?: string }) =>
+    s.level === 'kunta' ? `${s.id} (kunta)` : s.id;
+  const inLock = lock.series.map(key);
+  const hasMunicipal = lock.series.some((s) => s.level === 'kunta');
+  const used = catalogue.series.filter((s) => hasMunicipal || seriesLevel(s) === 'pno');
+  const wanted = used.map(key);
   for (const id of wanted)
     if (!inLock.includes(id)) problems.push(`${id}: missing from the lock file`);
   for (const id of inLock)
@@ -156,7 +175,7 @@ export function lockCatalogueProblems(lock: StatsLock, catalogue: Catalogue): st
   if (problems.length === 0 && inLock.join() !== wanted.join()) {
     problems.push('the lock file lists the series in another order than the catalogue');
   }
-  const tables = new Set(catalogue.series.map((s) => s.table));
+  const tables = new Set(used.map((s) => s.table));
   for (const table of tables) {
     if (!lock.sources.some((s) => s.table === table && s.kind !== 'classification'))
       problems.push(`${table}: no source entry in the lock file`);

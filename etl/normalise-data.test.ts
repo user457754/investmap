@@ -12,9 +12,11 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, test } from 'node:test';
+import { gunzipSync } from 'node:zlib';
 
 import { formatAreasCsv } from './geometry/areas-csv.ts';
 import type { AreaRecord } from './geometry/validate.ts';
+import { KUNTA_CODE, type Catalogue } from './normalise/catalogue.ts';
 import { parseLock } from './normalise/lock.ts';
 import { AREAS, fixtureText, TEST_CATALOGUE, ZONE_CATALOGUE } from './normalise/test-fixtures.ts';
 import { normalise, type NormaliseOptions } from './normalise-data.ts';
@@ -464,6 +466,156 @@ describe('etl:normalise', () => {
     await assert.rejects(
       normalise(options(root)),
       /sources\.json not found: run npm run etl:fetch first/,
+    );
+  });
+});
+
+describe('municipality tables', () => {
+  const URL_13MX = 'https://pxdata.stat.fi/database/StatFin/ashi/13mx.px';
+  // The test geometry has one municipality, Helsinki.
+  const catalogue: Catalogue = {
+    ...TEST_CATALOGUE,
+    tables: [
+      ...TEST_CATALOGUE.tables,
+      {
+        id: '13mx',
+        kind: 'municipality',
+        freq: 'year',
+        areaVariable: 'kunta_1_20150101',
+        municipalityCode: KUNTA_CODE,
+      },
+    ],
+    series: [
+      ...TEST_CATALOGUE.series,
+      {
+        id: 'price_m2-flats',
+        level: 'kunta',
+        unit: 'EUR/m2',
+        table: '13mx',
+        select: { talotyyppi_5_20111209: '3', contentscode: 'keskihinta_aritm_nw' },
+        bounds: [100, 20_000],
+        coverage: [1, 1],
+      },
+    ],
+  };
+  const withPrices = (text: string): string => {
+    const root = project();
+    const sources = JSON.parse(
+      readFileSync(join(root, '.cache', 'statfin', 'sources.json'), 'utf8'),
+    ) as SourceEntry[];
+    writeSources(root, [...sources, cache(root, URL_13MX, text, '2026-12-21T10:00:00Z', '13mx')]);
+    return root;
+  };
+
+  test('codes outside the municipality list with latest-year data fail the run and are named', async () => {
+    const root = withPrices(fixtureText('kunta-sample.px'));
+    await assert.rejects(normalise({ ...options(root), catalogue }), (e: Error) => {
+      assert.match(
+        e.message,
+        /- 13mx: code 179 \(Jyväskylä\) is not a municipality of the geometry but has data in 2025/,
+      );
+      assert.match(e.message, /- 13mx: code 507 \(Mäntyharju\) .* data in 2025/);
+      assert.doesNotMatch(e.message, /099|588/);
+      return true;
+    });
+    assert.ok(!existsSync(join(root, 'data', 'stats.lock.json')));
+  });
+
+  test('earlier values of merged codes are left out and reported', async () => {
+    const text = fixtureText('kunta-sample.px')
+      .replace('2500 2600 2650', '2500 2600 "."')
+      .replace('1200 "..." 1250', '1200 "..." "."');
+    const result = await normalise({ ...options(withPrices(text)), catalogue });
+    assert.equal(result.status, 'released');
+    assert.ok(
+      result.lines.some((l) =>
+        /^ {2}price_m2-flats \(kunta\) +2019–2025 {2}2025: +1 \(1–1\)$/.test(l),
+      ),
+    );
+    for (const line of [
+      'Not a current municipality: 13mx 099 Honkajoki, latest data 2019',
+      'Not a current municipality: 13mx 179 Jyväskylä, latest data 2024',
+      'Not a current municipality: 13mx 588 Pertunmaa, latest data 2024',
+    ]) {
+      assert.ok(result.lines.includes(line), line);
+    }
+  });
+
+  const flatsOnly = () =>
+    fixtureText('kunta-sample.px')
+      .replace('2500 2600 2650', '2500 2600 "."')
+      .replace('1200 "..." 1250', '1200 "..." "."');
+
+  test('Bundle format 3: the municipality list and the municipality series, also in the lock', async () => {
+    const root = withPrices(flatsOnly());
+    const result = await normalise({ ...options(root), catalogue });
+    if (result.status !== 'released') assert.fail(result.status);
+    const bundlePath = join(result.releaseDir, result.files[0]!);
+    const bundle = JSON.parse(gunzipSync(readFileSync(bundlePath)).toString('utf8')) as {
+      format: number;
+      municipalities: unknown;
+      series: { id: string; level?: string; v: unknown }[];
+    };
+    assert.equal(bundle.format, 3);
+    assert.deepEqual(bundle.municipalities, [{ code: '091', name: 'Helsinki' }]);
+    const flats = bundle.series.at(-1);
+    assert.deepEqual(
+      [flats?.id, flats?.level, flats?.v],
+      ['price_m2-flats', 'kunta', [[5000], [5300], [5400]]],
+    );
+    const lock = parseLock(
+      JSON.parse(readFileSync(join(root, 'data', 'stats.lock.json'), 'utf8')),
+      'x',
+    );
+    assert.deepEqual(
+      lock.series.filter((s) => s.level === 'kunta').map((s) => [s.id, s.latestOk]),
+      [['price_m2-flats', 1]],
+    );
+    assert.ok(lock.sources.some((s) => s.table === '13mx'));
+  });
+
+  test('Repeated run: the same sources give a byte-identical bundle and lock file', async () => {
+    const run = async () => {
+      const root = withPrices(flatsOnly());
+      const result = await normalise({ ...options(root), catalogue });
+      if (result.status !== 'released') assert.fail(result.status);
+      return {
+        bundle: readFileSync(join(result.releaseDir, result.files[0]!)),
+        lock: readFileSync(join(root, 'data', 'stats.lock.json'), 'utf8'),
+      };
+    };
+    const a = await run();
+    const b = await run();
+    assert.ok(a.bundle.equals(b.bundle));
+    assert.equal(a.lock, b.lock);
+  });
+
+  test('a municipality series out of bounds fails the run and names the municipality', async () => {
+    const root = withPrices(flatsOnly().replace('5000 5300 5400', '5000 5300 25000'));
+    await assert.rejects(
+      normalise({ ...options(root), catalogue }),
+      /- kunta price_m2-flats 091 2025: value 25000 outside 100–20000/,
+    );
+  });
+
+  test('the same series id at both levels: one series per level', async () => {
+    // 12ey's population is a postal code series of the test catalogue.
+    const both: Catalogue = {
+      ...catalogue,
+      series: catalogue.series.map((x) =>
+        x.id === 'price_m2-flats' ? { ...x, id: 'population' } : x,
+      ),
+    };
+    const result = await normalise({ ...options(withPrices(flatsOnly())), catalogue: both });
+    if (result.status !== 'released') assert.fail(result.status);
+    const bundle = JSON.parse(
+      gunzipSync(readFileSync(join(result.releaseDir, result.files[0]!))).toString('utf8'),
+    ) as { series: { id: string; level?: string; table: string }[] };
+    assert.deepEqual(
+      bundle.series
+        .filter((x) => x.id === 'population')
+        .map((x) => `${x.table} ${x.level ?? 'pno'}`),
+      ['12ey pno', '13mx kunta'],
     );
   });
 });

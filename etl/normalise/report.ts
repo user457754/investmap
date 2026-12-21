@@ -4,10 +4,12 @@ import type { Bundle } from './bundle.ts';
 import type { SeriesData } from './select.ts';
 
 export interface SeriesChange {
+  /** The series id, with ` (kunta)` for a municipality series. */
   id: string;
   /**
    * Areas whose value or state differs in any period both bundles have, plus new areas. Zone
-   * series count postal code areas; region context series count regions.
+   * series count postal code areas; region context series count regions; municipality series
+   * count municipalities.
    */
   changedAreas: number;
   addedPeriods: string[];
@@ -23,30 +25,36 @@ export interface ChangeReport {
   series: SeriesChange[];
 }
 
+/** A series' name in the report: its id, with ` (kunta)` at the municipality level. */
+export function reportName(s: Pick<SeriesData, 'id' | 'level'>): string {
+  return s.level === 'kunta' ? `${s.id} (kunta)` : s.id;
+}
+
 export function compareBundles(previous: Bundle | undefined, next: Bundle): ChangeReport {
+  const nextSeries = [...next.series, ...(next.municipalSeries ?? [])];
   if (!previous) {
-    return {
-      first: true,
-      addedSeries: next.series.map((s) => s.id),
-      removedSeries: [],
-      series: [],
-    };
+    return { first: true, addedSeries: nextSeries.map(reportName), removedSeries: [], series: [] };
   }
-  const oldById = new Map(previous.series.map((s) => [s.id, s]));
-  const newIds = new Set(next.series.map((s) => s.id));
-  /** The keys a series is indexed by: area codes, or zone ids for a region context series. */
+  const previousSeries = [...previous.series, ...(previous.municipalSeries ?? [])];
+  const oldByName = new Map(previousSeries.map((s) => [reportName(s), s]));
+  const newNames = new Set(nextSeries.map(reportName));
+  /** The keys a series is indexed by: area codes, municipality codes, or zone ids. */
   const keys = (s: SeriesData, b: Bundle): readonly string[] =>
-    s.by === 'zone' ? (s.zones ?? []).map((z) => z.id) : b.areas;
+    s.level === 'kunta'
+      ? (b.municipalities ?? []).map((m) => m.code)
+      : s.by === 'zone'
+        ? (s.zones ?? []).map((z) => z.id)
+        : b.areas;
 
   const report: ChangeReport = {
     first: false,
-    addedSeries: next.series.filter((s) => !oldById.has(s.id)).map((s) => s.id),
-    removedSeries: previous.series.filter((s) => !newIds.has(s.id)).map((s) => s.id),
+    addedSeries: nextSeries.filter((s) => !oldByName.has(reportName(s))).map(reportName),
+    removedSeries: previousSeries.filter((s) => !newNames.has(reportName(s))).map(reportName),
     series: [],
   };
 
-  for (const s of next.series) {
-    const old = oldById.get(s.id);
+  for (const s of nextSeries) {
+    const old = oldByName.get(reportName(s));
     if (!old) continue;
     const newKeys = keys(s, next);
     const oldKeys = keys(old, previous);
@@ -76,7 +84,7 @@ export function compareBundles(previous: Bundle | undefined, next: Bundle): Chan
       if (differs) changedAreas++;
     }
     report.series.push({
-      id: s.id,
+      id: reportName(s),
       changedAreas,
       addedPeriods: s.periods.filter((p) => !oldPeriod.has(p)),
       removedPeriods: old.periods.filter((p) => !s.periods.includes(p)),

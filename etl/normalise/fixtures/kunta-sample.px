@@ -1,0 +1,27 @@
+CHARSET="ANSI";
+CODEPAGE="utf-8";
+LANGUAGE="fi";
+TABLEID="13mx";
+DESCRIPTION="13mx -- Test sample of yearly prices by municipality";
+STUB="Kunta","Talotyyppi";
+HEADING="Vuosi","Tiedot";
+VARIABLECODE("Kunta")="kunta_1_20150101";
+VARIABLECODE("Talotyyppi")="talotyyppi_5_20111209";
+VARIABLECODE("Vuosi")="timeperiod_y";
+VARIABLECODE("Tiedot")="contentscode";
+VALUES("Kunta")="Helsinki","Honkajoki","Jyväskylä","Mäntyharju","Pertunmaa";
+VALUES("Talotyyppi")="Kerrostalot";
+VALUES("Vuosi")="2019","2024","2025";
+VALUES("Tiedot")="Neliöhinta (EUR/m2)";
+TIMEVAL("Vuosi")=TLIST(A1),"2019","2024","2025";
+CODES("Kunta")="091","099","179","507","588";
+CODES("Talotyyppi")="3";
+CODES("Vuosi")="2019","2024","2025";
+CODES("Tiedot")="keskihinta_aritm_nw";
+DATA=
+5000 5300 5400
+900 "." "."
+2500 2600 2650
+1200 "..." 1250
+1100 1150 "."
+;

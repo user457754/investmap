@@ -34,18 +34,60 @@ export interface ZoneTableSpec {
   zoneCode: RegExp;
 }
 
-export type TableSpec = PostalTableSpec | ZoneTableSpec;
+/**
+ * A table read by municipality: a municipality table, or a zone table's whole-city figures. Its
+ * series are the `kunta` level series of the same table id.
+ */
+export interface MunicipalityTableSpec {
+  id: string;
+  kind: 'municipality';
+  freq: 'year' | 'quarter';
+  /** The expected variable code of the municipality dimension, e.g. `kunta_1_20150101`. */
+  areaVariable: string;
+  /**
+   * Matches the table's municipality codes and captures their three digits. Every other code –
+   * the whole country, regions, other groupings, "Ulkomaat" – is left out.
+   */
+  municipalityCode: RegExp;
+  /** A code whose figure is published for several municipalities -> the other municipalities. */
+  alsoFor?: Readonly<Record<string, readonly string[]>>;
+}
+
+/** Municipality codes of a municipality classification (`kunta_…`), e.g. `091`. */
+export const KUNTA_CODE = /^(\d{3})$/;
+/** Municipality codes of an area classification (`alue_…`), e.g. `KU091`. */
+export const KU_CODE = /^KU(\d{3})$/;
+
+export type TableSpec = PostalTableSpec | ZoneTableSpec | MunicipalityTableSpec;
+
+export function seriesLevel(spec: Pick<SeriesSpec, 'level'>): Level {
+  return spec.level ?? 'pno';
+}
+
+/** The series a table spec selects: its table's series of the spec's level. */
+export function tableSeries(catalogue: Catalogue, table: TableSpec): SeriesSpec[] {
+  const level: Level = table.kind === 'municipality' ? 'kunta' : 'pno';
+  return catalogue.series.filter((s) => s.table === table.id && seriesLevel(s) === level);
+}
+
+/** The area level of a series: postal code areas or municipalities. */
+export type Level = 'pno' | 'kunta';
 
 export interface SeriesSpec {
-  /** File-safe id, e.g. `price_m2-flat2`. */
+  /** File-safe id, e.g. `price_m2-flat2`; unique within its level. */
   id: string;
+  /** Absent: `pno`. */
+  level?: Level;
   unit: string;
   table: string;
   /** Variable code of every non-postal, non-period dimension -> the one code this series uses. */
   select: Readonly<Record<string, string>>;
   /** Allowed range of `ok` values. */
   bounds: readonly [number, number];
-  /** Allowed number of areas (regions, for context series) with a value in the latest period. */
+  /**
+   * Allowed number of areas (regions, for context series; municipalities at the `kunta` level)
+   * with a value in the latest period.
+   */
   coverage: readonly [number, number];
   /** `zone`: a region context series, indexed by region (the `-region` twin of a zone series). */
   by?: 'zone';
@@ -306,8 +348,122 @@ const ACKNOWLEDGED: readonly AcknowledgedCode[] = [
   },
 ];
 
+// --- Municipality series (the Kunta level) ------------------------------------------------
+
+/** The geometry has 308 municipalities. */
+const ALL_MUNICIPALITIES = 308;
+/** Espoo-Kauniainen: the zone tables publish one figure for both. */
+const ESPOO_KAUNIAINEN = { '049': ['235'] } as const;
+
+const MUNICIPALITY_TABLES: readonly MunicipalityTableSpec[] = [
+  { id: '13mx', kind: 'municipality', freq: 'year', areaVariable: 'kunta_1_20150101', municipalityCode: KUNTA_CODE },
+  { id: '14ww', kind: 'municipality', freq: 'year', areaVariable: 'alue_23_20260101', municipalityCode: KU_CODE },
+  { id: '142h', kind: 'municipality', freq: 'year', areaVariable: 'alue_23_20260101', municipalityCode: KU_CODE },
+  { id: '13ex', kind: 'municipality', freq: 'year', areaVariable: 'alue_23_20230101', municipalityCode: KU_CODE },
+  // The whole-city figures of the quarterly zone tables.
+  { id: '15is', kind: 'municipality', freq: 'quarter', areaVariable: PRICE_AREAS, municipalityCode: KUNTA_CODE, alsoFor: ESPOO_KAUNIAINEN },
+  { id: '15fa', kind: 'municipality', freq: 'quarter', areaVariable: RENT_AREAS, municipalityCode: KUNTA_CODE, alsoFor: ESPOO_KAUNIAINEN },
+]; // prettier-ignore
+
+const kunta = (
+  id: string,
+  table: string,
+  select: Record<string, string>,
+  unit: string,
+  bounds: readonly [number, number],
+  minCoverage: number,
+  maxCoverage = ALL_MUNICIPALITIES,
+): SeriesSpec => ({
+  id,
+  level: 'kunta',
+  unit,
+  table,
+  select,
+  bounds,
+  coverage: [minCoverage, maxCoverage],
+});
+
+/**
+ * Dwelling types at the Kunta level, which 13mx and 15is share: id suffix, Talotyyppi, and the
+ * coverage ranges of the yearly and the quarterly prices. 13mx has no room counts, and no
+ * Åland municipalities.
+ */
+const KUNTA_TYPES = [
+  ['flats', '3', [100, 220], [24, 28]],
+  ['row', '1', [110, 240], [20, 28]],
+  ['all', '0', [160, 300], [24, 28]],
+] as const;
+
+/** The cities the quarterly tables publish, and Kauniainen through Espoo-Kauniainen. */
+const CITIES = 28;
+const KEY_FIGURES = '142h';
+
+const MUNICIPALITY_SERIES: readonly SeriesSpec[] = [
+  ...KUNTA_TYPES.map(([name, type, coverage]) =>
+    kunta(
+      `price_m2-${name}`,
+      '13mx',
+      { talotyyppi_5_20111209: type, [CONTENTS]: 'keskihinta_aritm_nw' },
+      'EUR/m2',
+      [100, 20_000],
+      coverage[0],
+      coverage[1],
+    ),
+  ),
+  ...KUNTA_TYPES.map(([name, type, , coverage]) =>
+    kunta(
+      `price_m2_q-${name}`,
+      '15is',
+      {
+        talotyyppi_5_20111209: type,
+        huoneluku_1_20111212: '00',
+        [CONTENTS]: 'ashivq_keskineliohinta',
+      },
+      'EUR/m2',
+      [300, 20_000],
+      coverage[0],
+      coverage[1],
+    ),
+  ),
+  ...RENT_TYPES.map(([name, rooms]) =>
+    kunta(
+      `rent_m2-${name}`,
+      '15fa',
+      { ...NON_SUBSIDISED, huoneluku_5_20260101: rooms, [CONTENTS]: 'asvu_keskineliovuokra' },
+      'EUR/m2',
+      [3, 60],
+      24,
+      CITIES,
+    ),
+  ),
+  // The median disposable money income of adults, as Paavo's hr_mtu.
+  kunta(
+    'income_median',
+    '14ww',
+    { [CONTENTS]: 'hkturaha18_med' },
+    'EUR/year',
+    [5_000, 100_000],
+    300,
+  ),
+  kunta('population', KEY_FIGURES, { [CONTENTS]: 'M411' }, 'persons', [0, 1_000_000], 300),
+  kunta('pop_change', KEY_FIGURES, { [CONTENTS]: 'M476' }, '%', [-30, 30], 300),
+  // Net migration between municipalities; the build derives the rate per 1,000 residents.
+  kunta('net_migration', KEY_FIGURES, { [CONTENTS]: 'M297' }, 'persons', [-50_000, 50_000], 300),
+  kunta('employment_rate', KEY_FIGURES, { [CONTENTS]: 'M536' }, '%', [0, 100], 300),
+  // Criminal Code offences reported to the authorities, by the municipality where they happened,
+  // without infractions; the build derives the rate per 1,000 residents.
+  kunta(
+    'crimes',
+    '13ex',
+    { rikokset_74_20211209: '101T504X406', [CONTENTS]: 'rikokset_lkm' },
+    'count',
+    [0, 500_000],
+    300,
+  ),
+];
+
 export const CATALOGUE: Catalogue = {
-  tables: TABLES,
-  series: [...SERIES, ...ZONE_SERIES, ...ZONE_SERIES.map(regionTwin)],
+  tables: [...TABLES, ...MUNICIPALITY_TABLES],
+  series: [...SERIES, ...ZONE_SERIES, ...ZONE_SERIES.map(regionTwin), ...MUNICIPALITY_SERIES],
   acknowledged: ACKNOWLEDGED,
 };
