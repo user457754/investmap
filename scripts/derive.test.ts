@@ -8,8 +8,14 @@ import { MAP_METRICS, allSeries } from '../src/core/map-metrics.ts';
 import {
   AGE_GROUPS,
   DERIVED,
+  PER_1000,
+  RATES,
   checkDerived,
+  checkRates,
+  deriveForMap,
+  deriveRates,
   deriveSeries,
+  rateOf,
   inputsOf,
   panelFigures,
   round1,
@@ -330,5 +336,166 @@ describe('derived data tests', () => {
     });
     assert.equal(problems.length, 11);
     assert.equal(problems.at(-1), 'households_rented_share: … 2 more problems');
+  });
+});
+
+describe('rates per 1,000 residents', () => {
+  const MUNICIPALITIES = [
+    { code: '091', name: 'Helsinki' },
+    { code: '179', name: 'Jyväskylä' },
+  ];
+  /** A municipality series; `rows[p]` holds [value, state] per municipality. */
+  const kunta = (id: string, periods: string[], rows: [number, number][][]): SeriesData => ({
+    ...series(id, periods, rows),
+    level: 'kunta',
+  });
+  const bundle = (...municipalSeries: SeriesData[]): Bundle => ({
+    vintage: 2026,
+    areas: [],
+    series: [],
+    municipalities: MUNICIPALITIES,
+    municipalSeries,
+  });
+  const population = kunta(
+    'population',
+    ['2024', '2025'],
+    [
+      [
+        [150_000, 0],
+        [0, 0],
+      ],
+      [
+        [150_000, 0],
+        [NaN_, 3],
+      ],
+    ],
+  );
+
+  test('Net migration rate: 1 240 and a population of 150 000 give 8.3', () => {
+    assert.deepEqual(rateOf(1240, 0, 150_000, 0), { value: 8.3, state: 0 });
+    assert.deepEqual(rateOf(-1240, 0, 150_000, 0), { value: -8.3, state: 0 });
+  });
+
+  test('Population missing: the rate is missing; suppressed only when nothing is missing', () => {
+    assert.deepEqual(rateOf(1240, 0, NaN_, 3), { value: NaN_, state: 3 });
+    assert.deepEqual(rateOf(NaN_, 3, NaN_, 2), { value: NaN_, state: 3 });
+    assert.deepEqual(rateOf(NaN_, 2, 150_000, 0), { value: NaN_, state: 2 });
+    assert.deepEqual(rateOf(NaN_, 2, NaN_, 2), { value: NaN_, state: 2 });
+    // A population of 0 gives missing, not an infinite rate.
+    assert.deepEqual(rateOf(5, 0, 0, 0), { value: NaN_, state: 3 });
+  });
+
+  test('the rates of the bundle: same-year population, the years both inputs have', () => {
+    const crimes = kunta(
+      'crimes',
+      ['2023', '2024', '2025'],
+      [
+        [
+          [9, 0],
+          [9, 0],
+        ],
+        [
+          [30_000, 0],
+          [7, 0],
+        ],
+        [
+          [NaN_, 2],
+          [8, 0],
+        ],
+      ],
+    );
+    const netMigration = kunta(
+      'net_migration',
+      ['2024', '2025'],
+      [
+        [
+          [1240, 0],
+          [3, 0],
+        ],
+        [
+          [-300, 0],
+          [4, 0],
+        ],
+      ],
+    );
+    const [migration, crime] = deriveRates(bundle(population, netMigration, crimes));
+    assert.ok(migration && crime);
+    assert.deepEqual(
+      [crime.id, crime.level, crime.unit, crime.table, crime.periods],
+      ['crime_rate', 'kunta', PER_1000, '13ex', ['2024', '2025']],
+    );
+    assert.deepEqual([...migration.values], [8.3, NaN_, -2, NaN_]);
+    // 2024 Jyväskylä: population 0; 2025 Jyväskylä: population missing.
+    assert.deepEqual([...migration.states], [0, 3, 0, 3]);
+    assert.deepEqual([...crime.values], [200, NaN_, NaN_, NaN_]);
+    // 2025 Helsinki: suppressed count and an ok population.
+    assert.deepEqual([...crime.states], [0, 3, 2, 3]);
+    assert.deepEqual(checkRates([migration, crime], ['091', '179']), []);
+  });
+
+  test('a missing input stops the derivation and names it', () => {
+    assert.throws(
+      () => deriveRates(bundle(population)),
+      /rate net_migration_rate: input net_migration is not a municipality series of the bundle/,
+    );
+  });
+
+  test('Rate out of bounds: the error names the series, the year and the municipality', () => {
+    const rate = kunta(
+      'crime_rate',
+      ['2025'],
+      [
+        [
+          [5500, 0],
+          [NaN_, 3],
+        ],
+      ],
+    );
+    assert.deepEqual(checkRates([rate], ['091', '179']), [
+      'crime_rate 2025 091: 5500 is outside 0–5000',
+    ]);
+  });
+
+  test('rate inputs are catalogued municipality series, and the rates are added for the map build', () => {
+    const kuntaIds = CATALOGUE.series.filter((s) => s.level === 'kunta').map((s) => s.id);
+    for (const def of RATES) {
+      assert.ok(kuntaIds.includes(def.count) && kuntaIds.includes(def.population), def.id);
+      assert.ok(!kuntaIds.includes(def.id), def.id);
+    }
+    const figures = deriveForMap(
+      bundle(
+        population,
+        kunta(
+          'net_migration',
+          ['2025'],
+          [
+            [
+              [1240, 0],
+              [1, 0],
+            ],
+          ],
+        ),
+        kunta(
+          'crimes',
+          ['2025'],
+          [
+            [
+              [300, 0],
+              [1, 0],
+            ],
+          ],
+        ),
+      ),
+      [],
+      [],
+      [],
+    );
+    assert.deepEqual(
+      figures.bundle.municipalSeries?.map((s) => s.id),
+      ['population', 'net_migration', 'crimes', 'net_migration_rate', 'crime_rate'],
+    );
+    // A bundle without municipality series gets no rates.
+    const none = deriveForMap({ vintage: 2026, areas: [], series: [] }, [], [], []);
+    assert.deepEqual(none.bundle.municipalSeries, []);
   });
 });

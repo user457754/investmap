@@ -12,7 +12,7 @@ import type { AreaIndex } from '../src/core/area-index.ts';
 import type { DataManifest } from '../src/core/data-manifest.ts';
 import { encodeBundle, type Bundle, type EncodedBundle } from '../etl/normalise/bundle.ts';
 import type { SeriesData } from '../etl/normalise/select.ts';
-import { FREQUENCIES, MAP_METRICS, allSeries } from '../src/core/map-metrics.ts';
+import { FREQUENCIES, KUNTA_METRICS, MAP_METRICS, allSeries } from '../src/core/map-metrics.ts';
 import type { Catalogue } from '../etl/normalise/catalogue.ts';
 import type { StatsLock } from '../etl/normalise/lock.ts';
 import { parseManifest, parseSearchData } from '../src/core/data-manifest.ts';
@@ -686,6 +686,168 @@ describe('build-data', () => {
       serving(asset, [], gz),
     );
     assert.equal(lock.contentSha256, old.contentSha256);
+  });
+
+  test('Bundle format 3: municipality series are checked against the municipality list', async () => {
+    const kunta = (id: string, rows: number[]): SeriesData => ({
+      id,
+      level: 'kunta',
+      unit: 'persons',
+      table: '142h',
+      periods: ['2024', '2025'],
+      values: Float64Array.from(rows),
+      states: Uint8Array.from(rows.map(() => 0)),
+    });
+    const catalogue: Catalogue = {
+      ...STATS_CATALOGUE,
+      series: [
+        ...STATS_CATALOGUE.series,
+        ...['population', 'net_migration', 'crimes'].map((id) => ({
+          id,
+          level: 'kunta' as const,
+          unit: 'persons',
+          table: '142h',
+          select: {},
+          bounds: [-100_000, 1_000_000] as [number, number],
+          coverage: [2, 2] as [number, number],
+        })),
+      ],
+    };
+    const withMunicipalities = (names: string[]): EncodedBundle =>
+      encodeBundle({
+        ...statsBundleData(),
+        municipalities: [
+          { code: '091', name: names[0]! },
+          { code: '179', name: names[1]! },
+        ],
+        municipalSeries: [
+          kunta('population', [674_500, 146_000, 684_018, 148_000]),
+          kunta('net_migration', [5_000, 1_240, 6_054, 900]),
+          kunta('crimes', [60_000, 9_100, 61_000, 9_000]),
+        ],
+      });
+    const asset = layerGz(['00100', '40100']);
+    const good = withMunicipalities(['Helsinki', 'Jyväskylä']);
+    const { root } = project(asset, AREAS, statsLock(good));
+    const { bundle } = await checkStatistics(
+      root,
+      2026,
+      ['00100', '40100'],
+      catalogue,
+      serving(asset, [], good.gz),
+    );
+    assert.deepEqual(
+      bundle.municipalSeries?.map((x) => x.id),
+      ['population', 'net_migration', 'crimes'],
+    );
+    assert.ok(bundle.series.every((x) => x.level === undefined));
+
+    const renamed = withMunicipalities(['Helsinki', 'Jyväskylän kaupunki']);
+    const p2 = project(asset, AREAS, statsLock(renamed));
+    await assert.rejects(
+      checkStatistics(p2.root, 2026, ['00100', '40100'], catalogue, serving(asset, [], renamed.gz)),
+      /- municipalities: 179 is "Jyväskylän kaupunki", data\/areas\.csv says "Jyväskylä"/,
+    );
+
+    // A municipality series without its catalogue entry is reported like a postal one.
+    const p3 = project(asset, AREAS, statsLock(good));
+    await assert.rejects(
+      checkStatistics(
+        p3.root,
+        2026,
+        ['00100', '40100'],
+        STATS_CATALOGUE,
+        serving(asset, [], good.gz),
+      ),
+      /- kunta population: not in the catalogue/,
+    );
+  });
+
+  test('Kunta level: the build writes the municipality index, value files and rates', async () => {
+    // Every municipality series the Kunta metrics need, and the inputs of the rates.
+    const ids = [
+      ...KUNTA_METRICS.filter((m) => !m.derived).flatMap((m) =>
+        FREQUENCIES.flatMap((f) => allSeries(m, f).map((id) => ({ id, f }))),
+      ),
+      ...['population', 'net_migration', 'crimes'].map((id) => ({ id, f: 'year' as const })),
+    ];
+    const kuntaSeries = ids.map(({ id, f }): SeriesData => {
+      const population = id === 'population';
+      return {
+        id,
+        level: 'kunta',
+        unit: 'x',
+        table: 't',
+        periods: f === 'quarter' ? QUARTERS : ['2024', '2025'],
+        ...(f === 'quarter' ? { freq: 'quarter' as const } : {}),
+        values: Float64Array.from(
+          population ? [150_000, 2_000, 150_000, 2_000] : [1240, 5, 1240, 5],
+        ),
+        states: Uint8Array.from([0, 0, 0, 0]),
+      };
+    });
+    const catalogue: Catalogue = {
+      ...STATS_CATALOGUE,
+      series: [
+        ...STATS_CATALOGUE.series,
+        ...kuntaSeries.map((x) => ({
+          id: x.id,
+          level: 'kunta' as const,
+          unit: 'x',
+          table: 't',
+          select: {},
+          bounds: [-1_000_000, 1_000_000] as [number, number],
+          coverage: [0, 2] as [number, number],
+        })),
+      ],
+    };
+    const stats = encodeBundle({
+      ...statsBundleData(),
+      municipalities: [
+        { code: '091', name: 'Helsinki' },
+        { code: '179', name: 'Jyväskylä' },
+      ],
+      municipalSeries: kuntaSeries,
+    });
+    const asset = layerGz(['00100', '40100']);
+    const { root, distDir } = project(asset, AREAS, statsLock(stats));
+    const manifest = await buildData({
+      catalogue,
+      root,
+      distDir,
+      fetch: serving(asset, [], stats.gz),
+      run: fakeTools(),
+    });
+    const parsed = parseManifest(readJson(join(distDir, 'data-manifest.json')));
+    assert.deepEqual(parsed.kunta, manifest.kunta);
+    assert.deepEqual(
+      Object.keys(manifest.kunta?.metrics ?? {}),
+      KUNTA_METRICS.map((m) => m.id),
+    );
+    assert.equal(manifest.kunta?.metrics.households_single_share, undefined);
+    const rate = manifest.kunta?.metrics.net_migration_rate?.series['net_migration_rate'];
+    assert.deepEqual(rate?.periods, ['2024', '2025']);
+    // 1 240 ÷ 150 000 × 1 000 = 8.3 for Helsinki; 5 ÷ 2 000 × 1 000 = 2.5 for Jyväskylä.
+    assert.deepEqual(readJson(join(distDir, rate?.files['2025'] ?? '')), {
+      v: [8.3, 2.5],
+      s: [0, 0],
+    });
+    assert.deepEqual(readJson(join(distDir, manifest.kunta?.areas ?? '')), {
+      vintage: 2026,
+      codes: ['091', '179'],
+      names: ['Helsinki', 'Jyväskylä'],
+    });
+
+    // The current release has no municipality series: no Kunta level.
+    const p2 = project(asset, AREAS, statsLock(STATS));
+    const without = await buildData({
+      catalogue: STATS_CATALOGUE,
+      root: p2.root,
+      distDir: p2.distDir,
+      fetch: serving(asset),
+      run: fakeTools(),
+    });
+    assert.equal(without.kunta, undefined);
   });
 
   test('without a statistics lock file the build stops and says what to do', async () => {

@@ -13,6 +13,8 @@
 //   dist/data/sources.<hash>.json      the statistics release and its sources, for the about view
 //   dist/k/<hash>/{z}/{x}/{y}.pbf      grocery shop overlay tiles (layers `zones` and `shops`),
 //                                      when data/shops.lock.json names a shop release
+//   dist/data/kunta.<hash8>.json       the municipality index, when the release has municipality series
+//   dist/data/km/<series>-<period>.<hash8>.json   municipality value files
 //   dist/data-manifest.json            tells the app the current file names, metrics and default
 //
 // The geometry comes only from the GitHub Release asset named in data/geometry.lock.json, checked
@@ -44,13 +46,15 @@ import { parseAreasCsv } from '../etl/geometry/areas-csv.ts';
 import { ensureLockedAsset } from '../etl/locked-asset.ts';
 import { parseBundle, type Bundle } from '../etl/normalise/bundle.ts';
 import { CATALOGUE, type Catalogue } from '../etl/normalise/catalogue.ts';
-import { checkSeries } from '../etl/normalise/check.ts';
+import { checkMunicipalSeries, checkSeries } from '../etl/normalise/check.ts';
+import { municipalityList } from '../etl/normalise/municipalities.ts';
 import { parseLock, type StatsLock } from '../etl/normalise/lock.ts';
 import type { AreaIndex } from '../src/core/area-index.ts';
 import { MANIFEST_VERSION, type DataManifest } from '../src/core/data-manifest.ts';
 import { MAP_METRICS, type MapMetric } from '../src/core/map-metrics.ts';
 import { releasePage, sourcesFile } from '../src/core/sources.ts';
 import { deriveForMap } from './derive.ts';
+import { writeKuntaFiles } from './kunta-files.ts';
 import type { AreaRecord } from '../etl/geometry/validate.ts';
 import type { GeometryLock } from '../etl/geometry/snapshot.ts';
 import { checkAreaOrder, writeValueFiles } from './value-files.ts';
@@ -232,6 +236,28 @@ export async function checkStatistics(
   }
   checkAreaOrder(bundle.areas, areas);
   const problems = checkSeries(bundle.series, bundle.areas, areas, catalogue);
+  // A bundle without municipality series (format 2, or before the first municipality data) has
+  // no Kunta level; one with them must match the geometry's municipality list.
+  if ((bundle.municipalSeries ?? []).length > 0) {
+    const records = parseAreasCsv(readFileSync(join(root, 'data', 'areas.csv'), 'utf8'));
+    const expected = municipalityList(records);
+    const listed = bundle.municipalities ?? [];
+    const named = new Map(expected.map((m) => [m.code, m.name]));
+    for (const m of listed) {
+      const name = named.get(m.code);
+      if (name !== undefined && name !== m.name) {
+        problems.push(`municipalities: ${m.code} is "${m.name}", data/areas.csv says "${name}"`);
+      }
+    }
+    problems.push(
+      ...checkMunicipalSeries(
+        bundle.municipalSeries ?? [],
+        listed.map((m) => m.code),
+        expected.map((m) => m.code),
+        catalogue,
+      ),
+    );
+  }
   if (problems.length > 0) {
     throw new Error(
       `statistics bundle ${lock.tag} fails ${problems.length} data tests:\n- ${problems.join('\n- ')}`,
@@ -294,6 +320,7 @@ export async function buildData(options: BuildOptions): Promise<DataManifest> {
     mkdirSync(join(distDir, 'data'), { recursive: true });
     writeFileSync(join(distDir, indexName), indexJson);
     const values = writeValueFiles(figures.bundle, codes, distDir, metrics, figures.panel);
+    const kunta = writeKuntaFiles(figures.bundle, distDir);
     const areaSeries = writeAreaSeries(
       { bundle: figures.bundle, municipalityOf, metrics: values.metrics, panel: figures.panel },
       distDir,
@@ -349,6 +376,8 @@ export async function buildData(options: BuildOptions): Promise<DataManifest> {
       sources: sourcesName,
       series: areaSeries.series,
       ...(shops ? { shops } : {}),
+      // The municipality tiles are added with the Kunta level's tile build.
+      ...(kunta ? { kunta: kunta.manifest } : {}),
     };
     writeFileSync(join(distDir, 'data-manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
     return manifest;
@@ -388,6 +417,14 @@ if (import.meta.main) {
       `${count('z')} area assignment files, ${count('s')} area series files, ` +
       `default ${manifest.default.metric} ${manifest.default.dwellingType} ${manifest.default.period}`,
   );
+  if (manifest.kunta) {
+    console.log(
+      `kunta ${manifest.kunta.areas}: ${count('km')} value files, ` +
+        `${Object.keys(manifest.kunta.metrics).length} statistics`,
+    );
+  } else {
+    console.log('kunta: the statistics release has no municipality series');
+  }
   const shopLock = readShopsLock(root);
   if (manifest.shops && shopLock) {
     const shopTiles = listFiles(join(distDir, manifest.shops.tiles.split('/{z}')[0] ?? 'k')).length;

@@ -7,7 +7,9 @@
 export const PRICE_TYPES = ['studio', 'flat2', 'flat3', 'row'] as const;
 /** Room types of the rent metrics: all, and blocks of flats by room count. */
 export const RENT_TYPES = ['all', 'studio', 'flat2', 'flat3'] as const;
-export const DWELLING_TYPES = ['all', ...PRICE_TYPES] as const;
+/** Dwelling types of the price metrics at the Kunta level: no room counts. */
+export const KUNTA_PRICE_TYPES = ['flats', 'row', 'all'] as const;
+export const DWELLING_TYPES = ['all', ...PRICE_TYPES, 'flats'] as const;
 export type DwellingType = (typeof DWELLING_TYPES)[number];
 
 /** Yearly data (periods `2025`) or quarterly data (periods `2026Q3`). */
@@ -22,6 +24,7 @@ export const UNITS = [
   'dwellings',
   'count',
   '%',
+  'per_1000',
 ] as const;
 export type Unit = (typeof UNITS)[number];
 
@@ -216,16 +219,19 @@ export function isFrequency(x: unknown): x is Frequency {
   return typeof x === 'string' && (FREQUENCIES as readonly string[]).includes(x);
 }
 
-export function hasDwellingTypes(metric: MapMetric): boolean {
+/** The series of a metric, at either level. */
+export type MetricSeries = Pick<MapMetric, 'series' | 'quarterly'>;
+
+export function hasDwellingTypes(metric: Pick<MapMetric, 'dwellingTypes'>): boolean {
   return metric.dwellingTypes.length > 0;
 }
 
-function seriesMap(metric: MapMetric, frequency: Frequency): SeriesMap | undefined {
+function seriesMap(metric: MetricSeries, frequency: Frequency): SeriesMap | undefined {
   return frequency === 'year' ? metric.series : metric.quarterly;
 }
 
 /** The frequencies a metric has, yearly first. */
-export function metricFrequencies(metric: MapMetric): Frequency[] {
+export function metricFrequencies(metric: MetricSeries): Frequency[] {
   return FREQUENCIES.filter((f) => seriesMap(metric, f) !== undefined);
 }
 
@@ -234,7 +240,7 @@ export function metricFrequencies(metric: MapMetric): Frequency[] {
  * such series. The dwelling type matters only for metrics with dwelling types.
  */
 export function seriesId(
-  metric: MapMetric,
+  metric: MetricSeries,
   dwellingType: DwellingType,
   frequency: Frequency = 'year',
 ): string | undefined {
@@ -243,11 +249,86 @@ export function seriesId(
 }
 
 /** Every series of a metric, of one frequency or of both. */
-export function allSeries(metric: MapMetric, frequency?: Frequency): string[] {
+export function allSeries(metric: MetricSeries, frequency?: Frequency): string[] {
   const frequencies = frequency ? [frequency] : FREQUENCIES;
   return frequencies.flatMap((f) => {
     const map = seriesMap(metric, f);
     if (map === undefined) return [];
     return typeof map === 'string' ? [map] : Object.values(map);
   });
+}
+
+// --- The Kunta level -------------------------------------------------------------------------
+
+/** Statistics published only for municipalities. */
+export const KUNTA_ONLY_IDS = [
+  'pop_change',
+  'net_migration_rate',
+  'employment_rate',
+  'crime_rate',
+] as const;
+export type KuntaOnlyId = (typeof KUNTA_ONLY_IDS)[number];
+export type KuntaMetricId = MetricId | KuntaOnlyId;
+
+/**
+ * A statistic at the Kunta level: its municipality series, which the data build writes from the
+ * bundle's municipality series, and the rates it derives.
+ */
+export interface KuntaMetric extends Omit<MapMetric, 'id' | 'group'> {
+  id: KuntaMetricId;
+}
+
+const kuntaLevel = (
+  id: KuntaMetricId,
+  unit: Unit,
+  kind: MetricKind,
+  source: string,
+  isDerived = false,
+): KuntaMetric => ({
+  id,
+  unit,
+  sources: { year: source },
+  series: id,
+  dwellingTypes: [],
+  kind,
+  ...(isDerived ? { derived: true as const } : {}),
+});
+
+/** In selector order. Statistics with a municipality source; every other one has none there. */
+export const KUNTA_METRICS: readonly KuntaMetric[] = [
+  {
+    id: 'price_m2',
+    unit: 'EUR/m2',
+    sources: { year: '13mx', quarter: '15is' },
+    series: byType('price_m2', KUNTA_PRICE_TYPES),
+    quarterly: byType('price_m2_q', KUNTA_PRICE_TYPES),
+    dwellingTypes: KUNTA_PRICE_TYPES,
+    defaultDwellingType: 'flats',
+    kind: 'level',
+  },
+  {
+    id: 'rent_m2',
+    unit: 'EUR/m2',
+    sources: { quarter: '15fa' },
+    quarterly: byType('rent_m2', RENT_TYPES),
+    dwellingTypes: RENT_TYPES,
+    defaultDwellingType: 'all',
+    kind: 'level',
+  },
+  kuntaLevel('income_median', 'EUR/year', 'level', '14ww'),
+  kuntaLevel('pop_change', '%', 'change', '142h'),
+  // Rates per 1,000 residents, derived by the data build from the counts and the population.
+  kuntaLevel('net_migration_rate', 'per_1000', 'level', '142h', true),
+  kuntaLevel('employment_rate', '%', 'share', '142h'),
+  kuntaLevel('crime_rate', 'per_1000', 'level', '13ex', true),
+];
+
+export function isKuntaMetricId(id: unknown): id is KuntaMetricId {
+  return KUNTA_METRICS.some((m) => m.id === id);
+}
+
+export function kuntaMetric(id: KuntaMetricId): KuntaMetric {
+  const metric = KUNTA_METRICS.find((m) => m.id === id);
+  if (!metric) throw new Error(`no Kunta-level metric ${id}`);
+  return metric;
 }

@@ -4,6 +4,7 @@ import { describe, test } from 'node:test';
 import {
   areaSeriesPath,
   parseAreaIndex,
+  parseKuntaIndex,
   parseManifest,
   parseSearchData,
   parseValueFile,
@@ -474,5 +475,115 @@ describe('search file', () => {
     ];
     for (const json of bad)
       assert.throws(() => parseSearchData(json, 2), /search file is not valid/);
+  });
+});
+
+describe('Kunta level', () => {
+  const KUNTA = {
+    areas: 'data/kunta.0a1b2c3d.json',
+    tiles: 'data/t-kunta-0a1b2c3d/{z}/{x}/{y}.pbf',
+    metrics: {
+      price_m2: {
+        unit: 'EUR/m2',
+        kind: 'level',
+        sources: { year: '13mx', quarter: '15is' },
+        dwellingTypes: ['flats', 'row', 'all'],
+        series: {
+          'price_m2-flats': {
+            periods: ['2025'],
+            files: { '2025': 'data/km/price_m2-flats-2025.01234567.json' },
+          },
+          'price_m2_q-flats': {
+            periods: ['2026Q3'],
+            files: { '2026Q3': 'data/km/price_m2_q-flats-2026Q3.01234567.json' },
+            preliminary: ['2026Q3'],
+          },
+        },
+      },
+      pop_change: {
+        unit: '%',
+        kind: 'change',
+        sources: { year: '142h' },
+        series: {
+          pop_change: {
+            periods: ['2024', '2025'],
+            files: {
+              '2024': 'data/km/pop_change-2024.01234567.json',
+              '2025': 'data/km/pop_change-2025.89abcdef.json',
+            },
+          },
+        },
+      },
+      crime_rate: {
+        unit: 'per_1000',
+        kind: 'level',
+        derived: true,
+        sources: { year: '13ex' },
+        series: {
+          crime_rate: {
+            periods: ['2025'],
+            files: { '2025': 'data/km/crime_rate-2025.01234567.json' },
+          },
+        },
+      },
+    },
+  };
+  const withKunta = (kunta: unknown) => parseManifest({ ...MANIFEST, kunta });
+  const copy = () => JSON.parse(JSON.stringify(KUNTA)) as typeof KUNTA & Record<string, unknown>;
+
+  test('the municipality index, tiles and the series of each statistic with a municipality source', () => {
+    const { kunta } = withKunta(KUNTA);
+    assert.equal(kunta?.areas, 'data/kunta.0a1b2c3d.json');
+    assert.equal(kunta?.tiles, 'data/t-kunta-0a1b2c3d/{z}/{x}/{y}.pbf');
+    assert.deepEqual(Object.keys(kunta?.metrics ?? {}), ['price_m2', 'pop_change', 'crime_rate']);
+    assert.deepEqual(kunta?.metrics.pop_change?.series['pop_change']?.periods, ['2024', '2025']);
+    assert.deepEqual(kunta?.metrics.price_m2?.dwellingTypes, ['flats', 'row', 'all']);
+  });
+
+  test('Metric only by postal code area: no periods at the Kunta level', () => {
+    const { kunta, metrics } = withKunta(KUNTA);
+    assert.ok(metrics.price_m2);
+    assert.equal(kunta?.metrics.households_single_share, undefined);
+    // Without a Kunta section the manifest has no municipality level at all.
+    assert.equal(parseManifest(MANIFEST).kunta, undefined);
+  });
+
+  test('an unknown statistic of a newer build is dropped; malformed entries are not valid', () => {
+    const newer = copy();
+    (newer.metrics as Record<string, unknown>).future_rate = { unit: 'x' };
+    assert.deepEqual(Object.keys(withKunta(newer).kunta?.metrics ?? {}).length, 3);
+
+    const bad = (edit: (k: ReturnType<typeof copy>) => void) => {
+      const k = copy();
+      edit(k);
+      assert.throws(() => withKunta(k), /data manifest is not valid/);
+    };
+    bad((k) => (k.areas = 'data/areas.0a1b2c3d.json'));
+    bad((k) => (k.tiles = 't/0a1b2c3d/{z}/{x}/{y}.pbf'));
+    // Postal code value files and room counts do not belong to the Kunta level.
+    bad((k) => {
+      k.metrics.pop_change.series.pop_change.files['2025'] = 'data/m/pop_change-2025.89abcdef.json';
+    });
+    bad((k) => (k.metrics.price_m2.dwellingTypes = ['flat2']));
+    bad((k) => {
+      (k.metrics.price_m2.series['price_m2_q-flats'] as Record<string, unknown>).zones =
+        'data/z/15is.a1b2c3d4.json';
+    });
+    bad((k) => (k.metrics.crime_rate.unit = '%'));
+    bad((k) => (k.metrics.pop_change.series = {} as never));
+  });
+
+  test('the municipality index: three-digit codes in order, one Finnish name each', () => {
+    const index = { vintage: 2026, codes: ['091', '179'], names: ['Helsinki', 'Jyväskylä'] };
+    assert.deepEqual(parseKuntaIndex(index), index);
+    for (const broken of [
+      { ...index, codes: ['179', '091'] },
+      { ...index, codes: ['KU091', '179'] },
+      { ...index, names: ['Helsinki'] },
+      { ...index, names: ['Helsinki', ''] },
+      { ...index, vintage: '2026' },
+    ]) {
+      assert.throws(() => parseKuntaIndex(broken), /municipality index is not valid/);
+    }
   });
 });
