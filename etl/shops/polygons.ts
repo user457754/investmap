@@ -11,6 +11,7 @@ import { pipeline } from 'node:stream/promises';
 import { createInterface } from 'node:readline';
 import { createGzip, gzipSync } from 'node:zlib';
 
+import { codeKm, HALF_BAND, OUTSIDE_BAND } from './raster.ts';
 import type { Shop } from './select.ts';
 
 export const SIMPLIFY_METRES = 15;
@@ -42,7 +43,7 @@ function polygonizeCommand(): string {
 
 /**
  * Polygonises `<work>/bands.vrt` into `<work>/zones.geojsonl`: one GeoJSON feature per line with
- * the property `km`, in WGS84.
+ * the property `km` holding the band's byte code, in WGS84; `writeZones` turns it into km.
  */
 export function polygonize(vrtPath: string, work: string): string {
   const raw = `${work}/zones-3067.gpkg`;
@@ -128,6 +129,18 @@ export function writeShops(dir: string, shops: readonly Shop[]): Asset {
   return fileAsset('shops.geojson.gz', path, sha256(text));
 }
 
+/**
+ * A band's label in km from its byte code in GDAL's `km` field: 0.5, a whole km from 1 to 20, or
+ * 21 for the band beyond; undefined for any other code.
+ */
+export function zoneKm(code: unknown): number | undefined {
+  if (typeof code !== 'number' || !Number.isInteger(code)) return undefined;
+  const km = codeKm(code);
+  return km === HALF_BAND || (Number.isInteger(km) && km >= 1 && km <= OUTSIDE_BAND)
+    ? km
+    : undefined;
+}
+
 interface ZoneLine {
   km: number;
   first: [number, number];
@@ -171,9 +184,9 @@ export async function writeZones(
       properties?: { km?: unknown };
       geometry?: { type: string; coordinates: unknown };
     };
-    const km = feature.properties?.km;
-    if (typeof km !== 'number' || !Number.isInteger(km) || km < 1 || !feature.geometry) {
-      throw new Error(`zone feature without a whole km or geometry: ${text.slice(0, 120)}`);
+    const km = zoneKm(feature.properties?.km);
+    if (km === undefined || !feature.geometry) {
+      throw new Error(`zone feature without a band code or geometry: ${text.slice(0, 120)}`);
     }
     const line = JSON.stringify({
       type: 'Feature',

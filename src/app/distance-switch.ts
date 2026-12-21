@@ -10,7 +10,12 @@
 import type { Map as MapLibreMap } from 'maplibre-gl';
 
 import type { DataManifest } from '../core/data-manifest.ts';
-import { DISTANCE_LAYERS, type CountMode, type LayerDistances } from '../core/distance-layers.ts';
+import {
+  DISTANCE_LAYERS,
+  layerSteps,
+  type CountMode,
+  type LayerDistances,
+} from '../core/distance-layers.ts';
 import { t, type MessageId } from '../i18n/index.ts';
 import type { LayerSwitch } from '../distance-layers/overlay.ts';
 
@@ -41,7 +46,10 @@ export interface DistanceSwitches {
 export function createDistanceSwitches(options: DistanceSwitchOptions): DistanceSwitches {
   const root = document.getElementById('distance-layers');
   const template = document.getElementById('distance-layer') as HTMLTemplateElement | null;
-  const data = options.manifest as unknown as Record<string, { tiles?: string } | undefined>;
+  const data = options.manifest as unknown as Record<
+    string,
+    { tiles?: string; minKm?: number } | undefined
+  >;
   const state: Record<string, number> = {};
   const setters: Record<string, (km: number | null) => void> = {};
   const filters = new Map<string, ClickFilter>();
@@ -54,6 +62,8 @@ export function createDistanceSwitches(options: DistanceSwitchOptions): Distance
   for (const info of DISTANCE_LAYERS) {
     const { id } = info;
     const tiles = data[id]?.tiles;
+    // Without the data's shortest band (500 m in releases before it), the steps start later.
+    const steps = layerSteps(info, data[id]?.minKm ?? 1);
     const section = template?.content.firstElementChild?.cloneNode(true) as HTMLElement | null;
     if (!root || !section || !tiles) continue;
     // Each element marked `data-id` gets its id with the layer id as the prefix.
@@ -81,6 +91,7 @@ export function createDistanceSwitches(options: DistanceSwitchOptions): Distance
           connectLayer({
             ...options,
             info,
+            steps,
             section,
             tiles,
             setClickFilter: (filter) => (filter ? filters.set(id, filter) : filters.delete(id)),

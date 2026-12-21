@@ -5,8 +5,9 @@
 // v: link format version; s: the ticked statistics in group order, each
 // `<metric>[.<dwelling type>][.q][:<min>-<max>]` (see filters.ts), absent when none is ticked;
 // pno: selected postal code area; view: `table` while the table view is open (any other value is
-// ignored); shops: the grocery shop layer's road distance in whole km, 1-20, while the layer is on
-// (any other value is ignored); each distance layer of distance-layers.ts has such a key, in that
+// ignored); shops: the grocery shop layer's road distance in km, 0.5 or a whole 1-20, while the
+// layer is on (any other value is ignored; 0.5 opens at 1 km when the data has no 500 m band);
+// each distance layer of distance-layers.ts has such a key, in that
 // order; map: zoom/latitude/longitude. The link holds no period: every statistic is shown in its
 // latest one. The language is never part of the link, and `cmp` is reserved for an area
 // comparison and ignored.
@@ -18,7 +19,7 @@
 // period itself is ignored. A link with a higher version is read with the version 2 rules.
 
 import type { DataManifest } from './data-manifest.ts';
-import { DISTANCE_LAYERS, isLayerKm, type LayerDistances } from './distance-layers.ts';
+import { DISTANCE_LAYERS, isLayerKm, layerSteps, type LayerDistances } from './distance-layers.ts';
 import { choiceText, defaultChoice, parseChoices, type StatChoice } from './filters.ts';
 import { isPostalCode } from './postal-code.ts';
 
@@ -106,7 +107,7 @@ export function parseLink(hash: string): RawLinkState {
   const layers: Record<string, number> = {};
   for (const layer of DISTANCE_LAYERS) {
     const km = text(layer.id);
-    if (km !== undefined && /^\d{1,3}$/.test(km) && isLayerKm(layer, Number(km))) {
+    if (km !== undefined && /^(?:\d{1,3}|0\.5)$/.test(km) && isLayerKm(layer, Number(km))) {
       layers[layer.id] = Number(km);
     }
   }
@@ -164,6 +165,21 @@ export function resolveChoices(raw: RawLinkState, manifest: DataManifest): StatC
   return choices.length > 0 ? choices : [defaultChoice(manifest)];
 }
 
+/**
+ * The link's distances against the data: one shorter than the layer's data has a band for (500 m
+ * with a release before band 0.5) becomes the shortest it has.
+ */
+export function resolveLayers(layers: LayerDistances, manifest: DataManifest): LayerDistances {
+  const data = manifest as unknown as Record<string, { minKm?: number } | undefined>;
+  const resolved: Record<string, number> = {};
+  for (const [id, km] of Object.entries(layers)) {
+    const layer = DISTANCE_LAYERS.find((l) => l.id === id);
+    const shortest = layer && layerSteps(layer, data[id]?.minKm ?? 0)[0];
+    resolved[id] = shortest !== undefined && km < shortest ? shortest : km;
+  }
+  return resolved;
+}
+
 /** Checks every value of a link against the manifest and the area division. */
 export function resolveLink(
   raw: RawLinkState,
@@ -175,7 +191,7 @@ export function resolveLink(
     code: resolveArea(raw.code, areaExists),
     view: resolveView(raw.view),
     ...(raw.table ? { table: true } : {}),
-    ...(raw.layers !== undefined ? { layers: raw.layers } : {}),
+    ...(raw.layers !== undefined ? { layers: resolveLayers(raw.layers, manifest) } : {}),
   };
 }
 

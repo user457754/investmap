@@ -40,7 +40,7 @@ test('the report gives the count and its change, what was left out, unsnapped sh
         ferryKm: 2503,
         missingRefs: 0,
       },
-      zones: { cellMetres: 100, bufferMetres: 300, bands: [1, 2], features: 10 },
+      zones: { cellMetres: 100, bufferMetres: 300, bands: [0.5, 1, 2, 21], features: 10 },
     },
     references: [
       {
@@ -63,6 +63,7 @@ test('the report gives the count and its change, what was left out, unsnapped sh
     /left out: closed 3, fuel station 20, brand not a grocery chain 40, kiosk-like name 30/,
   );
   assert.match(lines, /node\/104 Saaren kauppa/);
+  assert.match(lines, /Zones: bands 0\.5, 1, 2 km, and 21 beyond 20 km, 10 polygons\./);
   assert.match(lines, /- Inari: 0\.5 km \/ 0\.4 km, nearest shop K-Market/);
   assert.match(reportLines(result, undefined).join('\n'), /2850 \(first release\)/);
 });

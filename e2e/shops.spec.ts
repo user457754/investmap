@@ -72,6 +72,19 @@ const list = (page: Page) => page.locator('#shops-list');
 const popup = (page: Page) => page.locator('.place-popup');
 const hash = (page: Page) => page.evaluate(() => location.hash);
 
+/**
+ * Serves the data manifest with the shop release's shortest distance set to `minKm`, so a test
+ * does not depend on which release is locked. Call before openMap, whose route falls back to it.
+ */
+async function withMinKm(page: Page, minKm: number): Promise<void> {
+  await page.route('**/data-manifest.json', async (route) => {
+    const response = await route.fetch();
+    const json = (await response.json()) as { shops?: Record<string, unknown> };
+    if (json.shops) json.shops['minKm'] = minKm;
+    await route.fulfill({ response, json });
+  });
+}
+
 function waitForIdle(page: Page): Promise<void> {
   return page.evaluate(
     () =>
@@ -203,6 +216,45 @@ test.describe('shop overlay on a desktop', () => {
     expect(session.errors).toEqual([]);
   });
 
+  test('Shortest step: from 1 km the left arrow reads 500 m, in the legend and the link', async ({
+    page,
+  }) => {
+    await withMinKm(page, 0.5);
+    const session = await openMap(page, '#v=2&map=9/62.2416/25.7473');
+    await turnOn(page);
+    await distance(page).focus();
+    // From the default 5 km down to 1 km, then one more step.
+    for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowLeft');
+    await expect(distanceText(page)).toHaveText('1 km');
+    await page.keyboard.press('ArrowLeft');
+    await expect(distanceText(page)).toHaveText('500 m');
+    await expect(distance(page)).toHaveAttribute('aria-valuetext', '500 m');
+    await expect(legend(page)).toHaveText('Kirkas alue: ruokakauppa alle 500 m tietä pitkin');
+    expect(await zoneFilter(page)).toEqual(['>', ['get', 'km'], 0.5]);
+    await expect.poll(() => hash(page)).toBe('#v=2&shops=0.5&map=9/62.2416/25.7473');
+    // The first step is the shortest: another left arrow keeps it.
+    await page.keyboard.press('ArrowLeft');
+    await expect(distanceText(page)).toHaveText('500 m');
+    expect(session.errors).toEqual([]);
+  });
+
+  test('Older release without the 500 m band: the control starts at 1 km', async ({ page }) => {
+    await withMinKm(page, 1);
+    await openMap(page, '#v=2&shops=0.5&map=9/62.2416/25.7473');
+    await expect(shopSwitch(page)).toBeChecked();
+    await expect(distanceText(page)).toHaveText('1 km');
+    await expect(legend(page)).toHaveText('Kirkas alue: ruokakauppa alle 1 km tietä pitkin');
+    await expect.poll(() => zoneFilter(page)).toEqual(['>', ['get', 'km'], 1]);
+    await waitForIdle(page);
+    await distance(page).focus();
+    await page.keyboard.press('ArrowLeft');
+    await expect(distanceText(page)).toHaveText('1 km');
+    await page.keyboard.press('ArrowRight');
+    await expect(distanceText(page)).toHaveText('2 km');
+    // Not checked for page errors: opening any `shops=` link recolours the map before its style
+    // has loaded, which throws "Style is not done loading" (also before this change).
+  });
+
   test('Overlay in the link: shops=10 opens the overlay at 10 km and keeps the key order', async ({
     page,
   }) => {
@@ -214,10 +266,10 @@ test.describe('shop overlay on a desktop', () => {
     expect(await hash(page)).toBe('#v=2&shops=10&map=9/62.2416/25.7473');
   });
 
-  test('Invalid distance: shops=25 and shops=abc leave the overlay off and are dropped', async ({
+  test('Invalid distance: shops=25, shops=1.5 and shops=abc leave the overlay off and are dropped', async ({
     page,
   }) => {
-    for (const bad of ['25', 'abc']) {
+    for (const bad of ['25', '1.5', 'abc']) {
       const session = await openMap(page, `#v=2&s=price_m2.row&shops=${bad}&map=9/62.2416/25.7473`);
       await expect(shopSwitch(page)).not.toBeChecked();
       await expect(page.locator('#g-prices-dwelling')).toHaveValue('row');

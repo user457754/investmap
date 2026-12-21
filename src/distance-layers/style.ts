@@ -1,7 +1,8 @@
 // A distance layer's map source and style layers. Pure functions, no DOM and no MapLibre runtime.
 //
-// The zone tiles hold non-overlapping bands: one polygon set per whole km from 1 to the layer's
-// maximum, and the next band for the rest of Finland (from data releases that have it). While a
+// The zone tiles hold non-overlapping bands: one polygon set per step of the layer (0.5 km, from
+// data releases that have it, then every whole km to the layer's maximum), and the next band for
+// the rest of Finland (from data releases that have it). While a
 // layer is on at X km, every band beyond X is covered with a neutral dimming fill; inside X the
 // statistics colours are untouched. Each layer has its own dimming fill, so where several
 // layers are on, their dimming adds up and only the places within every layer's distance stay

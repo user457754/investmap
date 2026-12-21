@@ -226,7 +226,10 @@ const SHOPS_BASE = `https://github.com/o/r/releases/download/${SHOPS_TAG}`;
  * Writes data/shops.lock.json for a one-shop release with every distance band and returns a
  * fetch that serves its assets, one of them tampered when named.
  */
-function shopRelease(root: string, { count = 1 } = {}) {
+function shopRelease(
+  root: string,
+  { count = 1, kms = Array.from({ length: 20 }, (_, i) => i + 1) } = {},
+) {
   const shops = gzipSync(
     JSON.stringify({
       type: 'FeatureCollection',
@@ -242,9 +245,9 @@ function shopRelease(root: string, { count = 1 } = {}) {
   const zones = gzipSync(
     JSON.stringify({
       type: 'FeatureCollection',
-      features: Array.from({ length: 20 }, (_, i) => ({
+      features: kms.map((km) => ({
         type: 'Feature',
-        properties: { km: i + 1 },
+        properties: { km },
         geometry: {
           type: 'Polygon',
           coordinates: [
@@ -1010,7 +1013,9 @@ describe('build-data', () => {
     });
 
     assert.match(manifest.shops?.tiles ?? '', /^k\/[0-9a-f]{8}\/\{z\}\/\{x\}\/\{y\}\.pbf$/);
-    assert.deepEqual(Object.keys(manifest.shops ?? {}), ['tiles']);
+    assert.deepEqual(Object.keys(manifest.shops ?? {}), ['tiles', 'minKm']);
+    // The release has no band 0.5, so the distance control starts at 1 km.
+    assert.equal(manifest.shops?.minKm, 1);
     assert.deepEqual(
       parseManifest(readJson(join(distDir, 'data-manifest.json'))).shops,
       manifest.shops,
@@ -1050,6 +1055,23 @@ describe('build-data', () => {
       count: 1,
       url: `https://github.com/o/r/releases/tag/${SHOPS_TAG}`,
     });
+  });
+
+  test('Shop release with band 0.5: the manifest says the shortest distance is 0.5 km', async () => {
+    const asset = layerGz(['00100', '40100']);
+    const { root, distDir } = project(asset);
+    const shops = shopRelease(root, {
+      kms: [0.5, ...Array.from({ length: 21 }, (_, i) => i + 1)],
+    });
+    const manifest = await buildData({
+      catalogue: STATS_CATALOGUE,
+      root,
+      distDir,
+      fetch: shops.serving(serving(asset)),
+      run: fakeTools(),
+    });
+    assert.equal(manifest.shops?.minKm, 0.5);
+    assert.equal(parseManifest(readJson(join(distDir, 'data-manifest.json'))).shops?.minKm, 0.5);
   });
 
   test('Tampered shop asset: the build fails naming it and writes no manifest', async () => {

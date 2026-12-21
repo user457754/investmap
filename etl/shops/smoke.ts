@@ -16,7 +16,7 @@ import { gunzipSync } from 'node:zlib';
 import type { ReferencePoint } from './check.ts';
 import { runPipeline, type PipelineResult } from './pipeline.ts';
 import { runTool } from './polygons.ts';
-import { OUTSIDE_BAND } from './raster.ts';
+import { HALF_BAND, OUTSIDE_BAND } from './raster.ts';
 import { fromTm35 } from './tm35fin.ts';
 
 // The fixture is laid out in metres from this ETRS-TM35FIN point.
@@ -128,13 +128,13 @@ async function main(): Promise<void> {
       assert.ok(ok, `${r.point.name}: ${r.km} km, expected ${r.point.km}`);
     }
 
-    // Bands 1..N without gaps, the band beyond 20 km for the rest of the fixture inside the
-    // Finland boundary, and no place in two bands.
+    // Bands 0.5, then 1..N without gaps, the band beyond 20 km for the rest of the fixture
+    // inside the Finland boundary, and no place in two bands.
     const bands = first.summary.zones.bands.filter((b) => b !== OUTSIDE_BAND);
-    assert.ok(bands.length >= 2, `bands ${bands.join(',')}`);
+    assert.ok(bands.length >= 3, `bands ${bands.join(',')}`);
     assert.deepEqual(
       bands,
-      bands.map((_, i) => i + 1),
+      bands.map((_, i) => (i === 0 ? HALF_BAND : i)),
     );
     assert.ok(first.summary.zones.bands.includes(OUTSIDE_BAND), 'no band beyond 20 km');
     const zones = readGeoJson(join(dir, 'a', 'out', 'zones.geojson.gz')).features.map((f) => ({
