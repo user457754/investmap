@@ -11,7 +11,9 @@ import {
   classifyChange,
   classifyFor,
   classifyZones,
+  intervalIndex,
   quantileBreaks,
+  roundBoundaries,
 } from './classify.ts';
 
 const range = (n: number, from = 1) => Array.from({ length: n }, (_, i) => from + i);
@@ -24,9 +26,21 @@ describe('quantile classes', () => {
       values.map(() => 0),
     );
     assert.equal(c.ranges.length, 5);
+    // The quantile boundaries 1 091, 1 182, 1 273 and 1 364 round to whole hundreds, so the
+    // classes are about, not exactly, equal.
+    assert.deepEqual(
+      c.ranges.map((r) => [r.from, r.to]),
+      [
+        [undefined, 1100],
+        [1100, 1200],
+        [1200, 1300],
+        [1300, 1400],
+        [1400, undefined],
+      ],
+    );
     assert.deepEqual(
       c.ranges.map((r) => r.count),
-      [91, 91, 91, 91, 91],
+      [100, 100, 100, 100, 55],
     );
     assert.equal(new Set(c.ranges.map((r) => r.colour)).size, 5);
     assert.deepEqual(
@@ -44,7 +58,15 @@ describe('quantile classes', () => {
       values,
       values.map(() => 0),
     );
-    assert.ok(c.ranges.length <= 3);
+    assert.equal(c.ranges.length, 3);
+    assert.deepEqual(
+      c.ranges.map((r) => [r.from, r.to, r.count]),
+      [
+        [undefined, 2, 3],
+        [2, 3, 3],
+        [3, undefined, 4],
+      ],
+    );
     assert.deepEqual(
       c.ranges.map((r) => r.colour),
       PALETTES[c.ranges.length],
@@ -90,7 +112,112 @@ describe('quantile classes', () => {
   });
 });
 
+describe('rounded boundaries', () => {
+  test('Rounded boundaries: two significant figures', () => {
+    assert.deepEqual(roundBoundaries([1294, 1812, 2273, 3182]), [1300, 1800, 2300, 3200]);
+    assert.deepEqual(roundBoundaries([22.2, 26606]), [22, 27000]);
+  });
+
+  test('a value exactly on a boundary is in the class above it', () => {
+    const boundaries = [1300, 1800, 2300, 3200];
+    assert.equal(intervalIndex(1800, boundaries), 2);
+    assert.equal(intervalIndex(1799.9, boundaries), 1);
+    assert.equal(intervalIndex(100, boundaries), 0);
+    assert.equal(intervalIndex(3200, boundaries), 4);
+    // In a classification too: 1 800 €/m² is in the third class, 1 300–1 800 is below it.
+    const values = [
+      ...Array.from({ length: 10 }, (_, i) => 1000 + i * 10),
+      ...Array.from({ length: 10 }, (_, i) => 1300 + i * 50),
+      ...Array.from({ length: 10 }, (_, i) => 1800 + i * 50),
+      ...Array.from({ length: 10 }, (_, i) => 2300 + i * 90),
+      ...Array.from({ length: 10 }, (_, i) => 3200 + i * 500),
+    ];
+    const c = classify(
+      values,
+      values.map(() => 0),
+    );
+    assert.deepEqual(
+      c.ranges.map((r) => r.to),
+      [1300, 1800, 2300, 3200, undefined],
+    );
+    assert.equal(c.classOf[values.indexOf(1800)], 2);
+    assert.equal(c.classOf[values.indexOf(1750)], 1);
+  });
+
+  test('Close boundaries: 2 140 and 2 149 make every boundary use three figures', () => {
+    assert.deepEqual(roundBoundaries([1500, 2140, 2149, 3000]), [1500, 2140, 2150, 3000]);
+    assert.deepEqual(roundBoundaries([1234, 2140, 2149]), [1230, 2140, 2150]);
+  });
+
+  test('a class left empty by rounding is dropped, and the classes still touch', () => {
+    // 1 000 and 1 040 round to the same 1 000 as the lowest value: nothing is below it.
+    const values = [1000, 1000, 1040, 1040, 1100, 1100, 1300, 1300, 1600, 1600];
+    const c = classify(
+      values,
+      values.map(() => 0),
+    );
+    assert.ok(c.ranges.every((r) => r.count > 0));
+    assert.equal(c.ranges[0]?.from, undefined);
+    assert.equal(c.ranges.at(-1)?.to, undefined);
+    for (let k = 1; k < c.ranges.length; k++) {
+      assert.equal(c.ranges[k]?.from, c.ranges[k - 1]?.to);
+    }
+    assert.deepEqual(
+      c.ranges.map((r) => r.colour),
+      PALETTES[c.ranges.length],
+    );
+  });
+});
+
 describe('change classes', () => {
+  test('Change metric: a middle reaching ±1,47 % runs from −1,5 % to 1,5 % and contains 0', () => {
+    // 10 small changes up to ±1,47, then falls and rises beyond.
+    const small = [-1.47, -1.2, -0.8, -0.3, 0, 0.2, 0.6, 1.1, 1.3, 1.47];
+    const values = [...range(20).map((i) => -i - 2), ...small, ...range(20).map((i) => i + 2)];
+    const c = classifyChange(
+      values,
+      values.map(() => 0),
+    );
+    const middle = c.ranges[2];
+    assert.equal(middle?.colour, DIVERGING_PALETTE[2]);
+    assert.deepEqual([middle?.from, middle?.to], [-1.5, 1.5]);
+    assert.equal(c.classOf[values.indexOf(0)], 2);
+    assert.equal(c.classOf[values.indexOf(1.47)], 2);
+    assert.equal(c.classOf[values.indexOf(-1.47)], 2);
+    // The classes touch, with open outer ends.
+    assert.equal(c.ranges[1]?.to, -1.5);
+    assert.equal(c.ranges[3]?.from, 1.5);
+    assert.equal(c.ranges[0]?.from, undefined);
+    assert.equal(c.ranges[4]?.to, undefined);
+  });
+
+  test('only falls: no rise class, and the middle keeps ±M around 0', () => {
+    const values = range(30).map((i) => -i / 2);
+    const c = classifyChange(
+      values,
+      values.map(() => 0),
+    );
+    assert.ok(c.ranges.every((r) => !DIVERGING_PALETTE.slice(3).includes(r.colour)));
+    const middle = c.ranges.find((r) => r.colour === DIVERGING_PALETTE[2]);
+    assert.ok(middle && (middle.from ?? 0) < 0 && (middle.to ?? 0) > 0);
+    assert.equal(middle?.from, -(middle?.to ?? 0));
+    assert.equal(
+      c.ranges.reduce((n, r) => n + r.count, 0),
+      30,
+    );
+  });
+
+  test('mostly no change: with M = 0 the middle class is 0 alone', () => {
+    const values = [0, 0, 0, 0, 0, -3, -5, 2, 4, 6];
+    const c = classifyChange(
+      values,
+      values.map(() => 0),
+    );
+    const middle = c.ranges.find((r) => r.colour === DIVERGING_PALETTE[2]);
+    assert.deepEqual([middle?.low, middle?.high, middle?.count], [0, 0, 5]);
+    assert.equal(c.ranges.at(-1)?.colour, DIVERGING_PALETTE[4]);
+  });
+
   test('Falls and rises are distinguished: falls, the middle and rises have different hues', () => {
     // 20 falls, 20 rises and 10 small changes around 0.
     const values = [

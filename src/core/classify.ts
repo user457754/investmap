@@ -1,4 +1,9 @@
 // Quantile classes of one metric and period, and their colours. Pure functions.
+//
+// The boundaries between the classes are rounded to two significant figures, or to the fewest
+// more that keep them distinct, and the map is coloured with the rounded boundaries, so the
+// legend and the map agree. A class holds the values from its lower boundary up to, but not
+// including, its upper one; a class left without values is dropped.
 
 /** Number of classes when the values have enough distinct values. */
 export const CLASSES = 5;
@@ -37,6 +42,10 @@ export interface ClassRange {
   /** Smallest and largest value in the class. */
   low: number;
   high: number;
+  /** The rounded lower boundary; undefined for the lowest class, which is open below. */
+  from?: number;
+  /** The rounded upper boundary; undefined for the highest class, which is open above. */
+  to?: number;
   colour: string;
   count: number;
 }
@@ -65,10 +74,113 @@ export function quantileBreaks(sorted: readonly number[], n = CLASSES): number[]
   return breaks;
 }
 
-/** Index of the first class whose upper bound is at least `value`. */
-export function classIndex(value: number, breaks: readonly number[]): number {
-  const i = breaks.findIndex((b) => value <= b);
-  return i < 0 ? breaks.length - 1 : i;
+/** Most significant figures tried before the boundaries are used unrounded. */
+const MAX_FIGURES = 15;
+
+/** `value` rounded to `figures` significant figures. */
+export function roundFigures(value: number, figures: number): number {
+  return value === 0 ? 0 : Number(value.toPrecision(figures));
+}
+
+/**
+ * Rounds ascending, distinct boundaries to two significant figures, or to the fewest more that
+ * keep them distinct; every boundary uses the same number of figures.
+ */
+export function roundBoundaries(raw: readonly number[]): number[] {
+  for (let figures = 2; figures <= MAX_FIGURES; figures++) {
+    const rounded = raw.map((v) => roundFigures(v, figures));
+    if (rounded.every((v, i) => i === 0 || v > (rounded[i - 1] ?? -Infinity))) return rounded;
+  }
+  return [...raw];
+}
+
+/**
+ * The raw boundaries of quantile classes: for each class but the last, the next distinct value
+ * above its upper bound, where the next class starts. Ascending and distinct.
+ */
+function quantileBoundaries(sorted: readonly number[], n: number): number[] {
+  const breaks = quantileBreaks(sorted, n);
+  return breaks.slice(0, -1).map((b) => sorted.find((v) => v > b) ?? b);
+}
+
+/** Index of the interval of `value` among half-open intervals cut at ascending `boundaries`. */
+export function intervalIndex(value: number, boundaries: readonly number[]): number {
+  let i = 0;
+  while (i < boundaries.length && value >= (boundaries[i] ?? Infinity)) i++;
+  return i;
+}
+
+interface Slot {
+  low: number;
+  high: number;
+  count: number;
+  colour: string;
+  from: number | undefined;
+  to: number | undefined;
+}
+
+const slot = (from: number | undefined, to: number | undefined, colour = ''): Slot => ({
+  low: Infinity,
+  high: -Infinity,
+  count: 0,
+  colour,
+  from,
+  to,
+});
+
+/**
+ * Counts the values into the slots `place` gives them, drops the slots without values and opens
+ * the outer ends: the lowest class kept has no lower boundary and the highest no upper one, except
+ * where `keepEnds` says a slot keeps its own. Between two classes kept, the boundary is the upper
+ * class's lower one, so the classes touch. `colour` gives the colours once the classes are known.
+ */
+function fill(
+  values: readonly (number | null)[],
+  ok: (i: number) => boolean,
+  slots: Slot[],
+  place: (v: number) => number,
+  colour: (kept: number, slot: number) => string,
+  keepEnds: (slot: number) => boolean = () => false,
+): Classification {
+  const placeOf = new Int8Array(values.length).fill(-1);
+  let noData = 0;
+  values.forEach((v, i) => {
+    if (!ok(i)) {
+      noData++;
+      return;
+    }
+    const p = place(Number(v));
+    placeOf[i] = p;
+    const s = slots[p];
+    if (s) {
+      s.count++;
+      s.low = Math.min(s.low, Number(v));
+      s.high = Math.max(s.high, Number(v));
+    }
+  });
+  const used = slots.map((s, p) => (s.count > 0 ? p : -1)).filter((p) => p >= 0);
+  // The boundary between two classes kept: the lower class's own when it keeps its ends,
+  // otherwise the upper class's lower one.
+  const between = (k: number): number | undefined => {
+    const lower = used[k] ?? -1;
+    return keepEnds(lower) ? slots[lower]?.to : slots[used[k + 1] ?? -1]?.from;
+  };
+  const ranges = used.map((p, k): ClassRange => {
+    const s = slots[p] as Slot;
+    const last = k === used.length - 1;
+    const from = keepEnds(p) ? s.from : k === 0 ? undefined : between(k - 1);
+    const to = keepEnds(p) ? s.to : last ? undefined : between(k);
+    return {
+      low: s.low,
+      high: s.high,
+      ...(from !== undefined ? { from } : {}),
+      ...(to !== undefined ? { to } : {}),
+      colour: colour(used.length, p) || NO_DATA_COLOUR,
+      count: s.count,
+    };
+  });
+  const classOf = placeOf.map((p) => (p < 0 ? -1 : used.indexOf(p)));
+  return { ranges, classOf, noData };
 }
 
 /** Classifies the areas with a value (`states[i] === 0` and a finite value). */
@@ -82,30 +194,19 @@ export function classify(
     .filter((_, i) => ok(i))
     .map(Number)
     .sort((a, b) => a - b);
-  const breaks = quantileBreaks(sorted, n);
-  const palette = PALETTES[breaks.length] ?? [];
-  const ranges: ClassRange[] = breaks.map((high, i) => ({
-    low: high,
-    high,
-    colour: palette[i] ?? NO_DATA_COLOUR,
-    count: 0,
-  }));
-  const classOf = new Int8Array(values.length).fill(-1);
-  let noData = 0;
-  values.forEach((v, i) => {
-    if (!ok(i)) {
-      noData++;
-      return;
-    }
-    const c = classIndex(Number(v), breaks);
-    classOf[i] = c;
-    const range = ranges[c];
-    if (range) {
-      range.count++;
-      range.low = Math.min(range.low, Number(v));
-    }
-  });
-  return { ranges, classOf, noData };
+  const boundaries = roundBoundaries(quantileBoundaries(sorted, n));
+  const slots = [undefined, ...boundaries].map((from, i) => slot(from, boundaries[i]));
+  // The palette goes with the number of classes kept, so empty classes leave no gap in it.
+  return fill(
+    values,
+    ok,
+    slots,
+    (v) => intervalIndex(v, boundaries),
+    (kept, p) => {
+      const rank = slots.slice(0, p).filter((s) => s.count > 0).length;
+      return PALETTES[kept]?.[rank] ?? '';
+    },
+  );
 }
 
 /**
@@ -126,8 +227,9 @@ const NEUTRAL_SHARE = 0.2;
 /**
  * Classes of a change metric, centred on 0: the middle class holds the smallest changes in either
  * direction (about a fifth of the areas, always including 0), and the falls and the rises beyond
- * it get two quantile classes each, in their own hues. Classes without areas are left out, but
- * every class keeps the colour of its place, so falls and rises never share a hue.
+ * it get two quantile classes each, in their own hues. The middle class runs from −M to M, the
+ * rounded magnitude of its largest change, so it stays symmetric. Classes without areas are left
+ * out, but every class keeps the colour of its place, so falls and rises never share a hue.
  */
 export function classifyChange(
   values: readonly (number | null)[],
@@ -139,40 +241,34 @@ export function classifyChange(
   const neutral = magnitudes[Math.ceil(magnitudes.length * NEUTRAL_SHARE) - 1] ?? 0;
   const falls = all.filter((v) => v < -neutral).sort((a, b) => a - b);
   const rises = all.filter((v) => v > neutral).sort((a, b) => a - b);
-  const fallBreaks = quantileBreaks(falls, 2);
-  const riseBreaks = quantileBreaks(rises, 2);
+  const fallSplit = quantileBreaks(falls, 2).length === 2 ? quantileBoundaries(falls, 2) : [];
+  const riseSplit = quantileBreaks(rises, 2).length === 2 ? quantileBoundaries(rises, 2) : [];
+  // Every boundary is rounded with the same figures: the splits, and ±M when M is not 0.
+  const middle = neutral > 0 ? [-neutral, neutral] : [];
+  const rounded = roundBoundaries([...fallSplit, ...middle, ...riseSplit]);
+  const f = fallSplit.length > 0 ? rounded[0] : undefined;
+  const m = neutral > 0 ? (rounded[fallSplit.length + 1] ?? 0) : 0;
+  const r = riseSplit.length > 0 ? rounded.at(-1) : undefined;
+
+  const slots = [slot(undefined, f), slot(f, -m), slot(-m, m), slot(m, r), slot(r, undefined)].map(
+    (s, p) => ({ ...s, colour: DIVERGING_PALETTE[p] ?? '' }),
+  );
   const place = (v: number): number => {
-    if (v < -neutral) return fallBreaks.length === 2 ? classIndex(v, fallBreaks) : 1;
-    if (v > neutral) return riseBreaks.length === 2 ? 3 + classIndex(v, riseBreaks) : 3;
+    // With M = 0 the middle class is 0 alone.
+    const fall = m > 0 ? v < -m : v < 0;
+    const rise = m > 0 ? v >= m : v > 0;
+    if (fall) return f !== undefined && v >= f ? 1 : f !== undefined ? 0 : 1;
+    if (rise) return r !== undefined && v >= r ? 4 : 3;
     return 2;
   };
-
-  const slots = DIVERGING_PALETTE.map((colour) => ({
-    low: Infinity,
-    high: -Infinity,
-    colour,
-    count: 0,
-  }));
-  const placeOf = new Int8Array(values.length).fill(-1);
-  let noData = 0;
-  values.forEach((v, i) => {
-    if (!ok(i)) {
-      noData++;
-      return;
-    }
-    const p = place(Number(v));
-    placeOf[i] = p;
-    const slot = slots[p];
-    if (slot) {
-      slot.count++;
-      slot.low = Math.min(slot.low, Number(v));
-      slot.high = Math.max(slot.high, Number(v));
-    }
-  });
-  const used = slots.map((s, p) => (s.count > 0 ? p : -1)).filter((p) => p >= 0);
-  const ranges = used.map((p) => slots[p] as ClassRange);
-  const classOf = placeOf.map((p) => (p < 0 ? -1 : used.indexOf(p)));
-  return { ranges, classOf, noData };
+  return fill(
+    values,
+    ok,
+    slots,
+    place,
+    (_, p) => DIVERGING_PALETTE[p] ?? '',
+    (p) => p === 2,
+  );
 }
 
 /** The classes of a metric of `kind`: centred on 0 for change metrics, quantiles otherwise. */
