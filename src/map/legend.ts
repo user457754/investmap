@@ -1,12 +1,20 @@
 // The legend and the texts that name the current selection. Pure, so they can be tested
 // without a DOM.
 
-import type { Classification } from '../core/classify.ts';
+import type { ClassRange, Classification } from '../core/classify.ts';
 import { STATE_COARSE, STATE_OK, STATE_SUPPRESSED } from '../core/classify.ts';
 import { hasDwellingTypes, mapMetric, type Unit } from '../core/map-metrics.ts';
 import type { Selection } from '../core/selection.ts';
 import { t } from '../i18n/index.ts';
-import { dwellingLabel, formatNumber, formatPeriod, formatValue, metricLabel } from './format.ts';
+import {
+  dwellingLabel,
+  formatBound,
+  formatNumber,
+  formatPeriod,
+  formatValue,
+  metricLabel,
+  unitText,
+} from './format.ts';
 
 export interface LegendModel {
   title: string;
@@ -55,10 +63,7 @@ export function legendModel(
     title: selectionTitle(selection, preliminary),
     classes: classification.ranges.map((r) => ({
       colour: r.colour,
-      label:
-        r.low === r.high
-          ? formatValue(r.high, unit)
-          : `${formatNumber(r.low)}–${formatValue(r.high, unit)}`,
+      label: classLabel(r, unit),
     })),
     range: rangeText(classification, unit),
     noData: t('legend.noData', { count: formatNumber(classification.noData) }),
@@ -75,14 +80,41 @@ export function legendModel(
   };
 }
 
-/** The lowest to the highest class value, or empty without classes. */
+/**
+ * A range from `low` to `high`: touching with a dash, spaced when either bound is negative so
+ * that the minus sign does not read as the dash ("−8 – −1,5 %").
+ */
+function rangeLabel(low: number, high: number, unit: Unit, format = formatNumber): string {
+  const dash = low < 0 || high < 0 ? ' – ' : '–';
+  return `${format(low)}${dash}${format(high)} ${unitText(unit)}`;
+}
+
+/** A rounded boundary with its unit. */
+const boundValue = (value: number, unit: Unit): string => `${formatBound(value)} ${unitText(unit)}`;
+
+/**
+ * A class's text from its rounded boundaries: "alle 1 300 €/m²" for the lowest, "vähintään
+ * 3 200 €/m²" for the highest and "1 300–1 800 €/m²" between. A class without boundaries (the
+ * only one) shows its value, or its values' range; one from 0 to 0 shows 0.
+ */
+function classLabel(r: ClassRange, unit: Unit): string {
+  const { from, to } = r;
+  if (from !== undefined && to !== undefined) {
+    return from === to ? boundValue(from, unit) : rangeLabel(from, to, unit, formatBound);
+  }
+  if (to !== undefined) return t('legend.below', { value: boundValue(to, unit) });
+  if (from !== undefined) return t('legend.atLeast', { value: boundValue(from, unit) });
+  return r.low === r.high ? formatValue(r.high, unit) : rangeLabel(r.low, r.high, unit);
+}
+
+/** The lowest to the highest value, exact, or empty without classes. */
 function rangeText(classification: Classification, unit: Unit): string {
   const first = classification.ranges[0];
   const last = classification.ranges.at(-1);
   if (!first || !last) return '';
   return first.low === last.high
     ? formatValue(last.high, unit)
-    : `${formatNumber(first.low)}–${formatValue(last.high, unit)}`;
+    : rangeLabel(first.low, last.high, unit);
 }
 
 /** The price or rent area of a postal code area in quarterly data. */

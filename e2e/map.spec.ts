@@ -297,6 +297,20 @@ test('First view in December 2026: two-room flat prices in 2025 colour 455 areas
   const items = page.locator('#legend-classes li');
   await expect(items).toHaveCount(6);
   await expect(items.first()).toContainText('€/m²');
+  // Rounded boundaries: open ends, and classes that touch.
+  const labels = await items.allTextContents();
+  expect(labels[0]).toMatch(/^alle [\d\s]+ €\/m²$/);
+  expect(labels[4]).toMatch(/^vähintään [\d\s]+ €\/m²$/);
+  const bound = (text: string | undefined, pattern: RegExp) =>
+    (pattern.exec(text ?? '')?.[1] ?? '').replace(/\s/g, '');
+  for (let k = 1; k <= 3; k++) expect(labels[k]).toMatch(/^[\d\s]+–[\d\s]+ €\/m²$/);
+  for (let k = 0; k <= 3; k++) {
+    const upper = bound(labels[k], /([\d\s]+) €\/m²$/);
+    const lower = bound(labels[k + 1], /^(?:vähintään )?([\d\s]+?)(?:–| €)/);
+    expect(lower, `class ${k + 1} starts where class ${k} ends`).toBe(upper);
+    // Two significant figures (or more only when needed): the bound ends in zeros.
+    expect(upper).toMatch(/^\d{2,3}0+$/);
+  }
   await expect(items.last()).toHaveText(/^Ei tietoa \(2\s563 aluetta\)$/);
   await expect(page.locator('#legend-source')).toContainText('Tilastokeskus');
   await expect(page.locator('#legend-source')).toContainText('CC BY 4.0');
@@ -460,6 +474,12 @@ test('Start-up does not load reference data, and population change % recolours t
   await expect(legendHeading(page)).toHaveText('Asukasmäärän muutos, 2024');
   await expect(page.locator('#legend-source')).toContainText('Laskettu Tilastokeskuksen tiedoista');
   await expect(page.locator('#legend-classes li').first()).toContainText('%');
+  // The neutral middle runs from −M to M around 0, with a spaced dash for the negative bound.
+  await expect(page.locator('#legend-classes li').nth(2)).toHaveText(/^−([\d,]+) – ([\d,]+) %$/);
+  const middle = /^−([\d,]+) – ([\d,]+) %$/.exec(
+    (await page.locator('#legend-classes li').nth(2).textContent()) ?? '',
+  );
+  expect(middle?.[1]).toBe(middle?.[2]);
   await waitForIdle(page);
   expect(await valueAreaCount(page)).toBeGreaterThan(2900);
   // Falls and rises get the two ends of the diverging palette.

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
-import { PALETTES, classify, classifyZones } from '../core/classify.ts';
+import { PALETTES, classify, classifyChange, classifyZones } from '../core/classify.ts';
 import type { Selection } from '../core/selection.ts';
 import { formatNumber, formatPeriod, formatValue } from './format.ts';
 import { legendModel, selectionTitle, valueRows } from './legend.ts';
@@ -22,10 +22,95 @@ describe('legend', () => {
       model.classes.map((c) => c.colour),
       PALETTES[5],
     );
-    for (const c of model.classes) assert.match(c.label, /–.* €\/m²$/);
-    assert.equal(model.classes[0]?.label, `${formatNumber(1000)}–${formatValue(1900, 'EUR/m2')}`);
+    // Rounded, touching boundaries with open ends.
+    assert.deepEqual(
+      model.classes.map((c) => c.label),
+      [
+        `alle ${formatValue(1900, 'EUR/m2')}`,
+        `${formatNumber(1900)}–${formatValue(2800, 'EUR/m2')}`,
+        `${formatNumber(2800)}–${formatValue(3700, 'EUR/m2')}`,
+        `${formatNumber(3700)}–${formatValue(4600, 'EUR/m2')}`,
+        `vähintään ${formatValue(4600, 'EUR/m2')}`,
+      ],
+    );
     assert.equal(model.noData, `Ei tietoa (${formatNumber(2563)} aluetta)`);
     assert.equal(model.source, 'Lähde: Tilastokeskus, taulukko 13mu, 2025, CC BY 4.0');
+  });
+
+  test('Touching ranges: alle, the ranges between and vähintään', () => {
+    const values = [
+      ...Array.from({ length: 10 }, (_, i) => 1000 + i * 10),
+      ...Array.from({ length: 10 }, (_, i) => 1300 + i * 50),
+      ...Array.from({ length: 10 }, (_, i) => 1800 + i * 50),
+      ...Array.from({ length: 10 }, (_, i) => 2300 + i * 90),
+      ...Array.from({ length: 10 }, (_, i) => 3200 + i * 500),
+    ];
+    const model = legendModel(
+      DEFAULT,
+      'EUR/m2',
+      '13mu',
+      classify(
+        values,
+        values.map(() => 0),
+      ),
+    );
+    assert.deepEqual(
+      model.classes.map((c) => c.label),
+      [
+        `alle ${formatValue(1300, 'EUR/m2')}`,
+        `${formatNumber(1300)}–${formatValue(1800, 'EUR/m2')}`,
+        `${formatNumber(1800)}–${formatValue(2300, 'EUR/m2')}`,
+        `${formatNumber(2300)}–${formatValue(3200, 'EUR/m2')}`,
+        `vähintään ${formatValue(3200, 'EUR/m2')}`,
+      ],
+    );
+    // The folded strip keeps the exact lowest and highest values.
+    assert.equal(model.range, `${formatNumber(1000)}–${formatValue(7700, 'EUR/m2')}`);
+  });
+
+  test('Negative bound: a change range with a negative bound uses a spaced dash', () => {
+    const selection: Selection = { metric: 'price_m2', dwellingType: 'flat2', period: '2025' };
+    const small = [-1.47, -1.2, -0.8, -0.3, 0, 0.2, 0.6, 1.1, 1.3, 1.47];
+    const values = [
+      ...Array.from({ length: 20 }, (_, i) => -i - 3),
+      ...small,
+      ...Array.from({ length: 20 }, (_, i) => i + 3),
+    ];
+    const model = legendModel(
+      selection,
+      '%',
+      '13mu',
+      classifyChange(
+        values,
+        values.map(() => 0),
+      ),
+    );
+    const labels = model.classes.map((c) => c.label);
+    assert.equal(labels[2], `${formatNumber(-1.5)} – ${formatValue(1.5, '%')}`);
+    assert.equal(labels[1], `${formatNumber(-12)} – ${formatValue(-1.5, '%')}`);
+    assert.equal(labels[3], `${formatNumber(1.5)}–${formatValue(13, '%')}`);
+    assert.match(labels[0] ?? '', /^alle /);
+    assert.match(labels[4] ?? '', /^vähintään /);
+    assert.equal(formatNumber(-1.5), '\u22121,5');
+  });
+
+  test('a boundary below 1 is shown with every figure it has', () => {
+    const small = [-0.47, -0.3, -0.1, 0, 0.1, 0.2, 0.3, 0.4, 0.45, 0.47];
+    const values = [
+      ...Array.from({ length: 20 }, (_, i) => -i - 3),
+      ...small,
+      ...Array.from({ length: 20 }, (_, i) => i + 3),
+    ];
+    const model = legendModel(
+      DEFAULT,
+      '%',
+      '13mu',
+      classifyChange(
+        values,
+        values.map(() => 0),
+      ),
+    );
+    assert.equal(model.classes[2]?.label.replace(/\s/g, ' '), '\u22120,47 – 0,47 %');
   });
 
   test('a class of one value shows the value once', () => {

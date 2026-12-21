@@ -9,6 +9,14 @@ export function formatNumber(value: number): string {
   return NUMBER.format(value);
 }
 
+/** Rounded class boundaries are shown exactly, e.g. `0,47`; they have few figures. */
+const BOUND = new Intl.NumberFormat('fi-FI', { maximumFractionDigits: 6 });
+
+/** A rounded class boundary, with every figure it has. */
+export function formatBound(value: number): string {
+  return BOUND.format(value);
+}
+
 export function unitText(unit: Unit): string {
   return t(`unit.${unit}`);
 }

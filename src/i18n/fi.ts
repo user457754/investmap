@@ -66,6 +66,8 @@ export const fi = {
   'unit.%': '%',
   'legend.label': 'Selite',
   'legend.noData': 'Ei tietoa ({count} aluetta)',
+  'legend.below': 'alle {value}',
+  'legend.atLeast': 'vähintään {value}',
   'legend.source': 'Lähde: Tilastokeskus, taulukko {table}, {year}, CC BY 4.0',
   'legend.sourceDerived':
     'Laskettu Tilastokeskuksen tiedoista, taulukko {table}, {year}, CC BY 4.0',
