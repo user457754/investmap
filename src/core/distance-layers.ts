@@ -10,16 +10,17 @@
 export interface DistanceLayerInfo {
   /** Layer id: its key in the link (`shops=5`) and the prefix of its element and map layer ids. */
   id: string;
-  /** Whole km the distance control offers. */
-  min: number;
-  max: number;
+  /** The distances in km the control offers, shortest first: 0.5, then whole km. */
+  steps: readonly number[];
   /** The distance a layer starts at when it is turned on. */
   defaultKm: number;
 }
 
+const WHOLE_KM = Array.from({ length: 20 }, (_, i) => i + 1);
+
 /** The layers in the order of their switches and of their keys in the link. */
 export const DISTANCE_LAYERS: readonly DistanceLayerInfo[] = [
-  { id: 'shops', min: 1, max: 20, defaultKm: 5 },
+  { id: 'shops', steps: [0.5, ...WHOLE_KM], defaultKm: 5 },
 ];
 
 /**
@@ -36,9 +37,14 @@ export interface CountMode {
 /** Each layer that is on, by id, with its distance in km. */
 export type LayerDistances = Readonly<Record<string, number>>;
 
-/** True for a whole distance the layer offers. */
+/** True for a distance the layer offers. */
 export function isLayerKm(layer: DistanceLayerInfo, km: unknown): km is number {
-  return typeof km === 'number' && Number.isInteger(km) && km >= layer.min && km <= layer.max;
+  return typeof km === 'number' && layer.steps.includes(km);
+}
+
+/** The steps the data has bands for: none shorter than `minKm`, the data's shortest band. */
+export function layerSteps(layer: DistanceLayerInfo, minKm: number): readonly number[] {
+  return layer.steps.filter((km) => km >= minKm);
 }
 
 export function distanceLayer(id: string): DistanceLayerInfo | undefined {

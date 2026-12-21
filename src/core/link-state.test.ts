@@ -202,11 +202,31 @@ describe('link state', () => {
     });
 
     test('a link with shops reads back to the same state', () => {
-      for (const km of [1, 5, 20]) {
+      for (const km of [0.5, 1, 5, 20]) {
         const state: LinkState = { ...DEFAULT_STATE, layers: { shops: km } };
         assert.deepEqual(resolve(`#${serialiseLink(state)}`), state, String(km));
       }
       assert.equal(hasLinkState(parseLink('#shops=5')), true);
+    });
+
+    test('half a kilometre is written as shops=0.5', () => {
+      assert.equal(
+        serialiseLink({ ...DEFAULT_STATE, layers: { shops: 0.5 } }),
+        'v=2&s=price_m2.flat2&shops=0.5',
+      );
+    });
+
+    test('shops=0.5 opens at 1 km when the data has no 500 m band', () => {
+      const tiles = 'k/0123abcd/{z}/{x}/{y}.pbf';
+      const older = { ...MANIFEST, shops: { tiles, minKm: 1 } };
+      const newer = { ...MANIFEST, shops: { tiles, minKm: 0.5 } };
+      assert.deepEqual(resolveLink(parseLink('#v=2&shops=0.5'), older, exists).layers, {
+        shops: 1,
+      });
+      assert.deepEqual(resolveLink(parseLink('#v=2&shops=7'), older, exists).layers, { shops: 7 });
+      assert.deepEqual(resolveLink(parseLink('#v=2&shops=0.5'), newer, exists).layers, {
+        shops: 0.5,
+      });
     });
 
     test('a version 1 link with shops keeps working', () => {
@@ -215,8 +235,8 @@ describe('link state', () => {
       assert.equal(serialiseLink(state), 'v=2&s=price_m2.flat2&shops=10');
     });
 
-    test('a distance that is not a whole 1-20 is ignored and the rest of the link applies', () => {
-      for (const value of ['25', '0', 'abc', '5.5', '-3', '05x', '', '100']) {
+    test('a distance other than 0.5 or a whole 1-20 is ignored and the rest of the link applies', () => {
+      for (const value of ['25', '1.5', '0', 'abc', '5.5', '-3', '05x', '', '100', '.5', '0.50']) {
         const state = resolve(`#v=2&s=price_m2.row&shops=${value}`);
         assert.equal(state.layers, undefined, value);
         assert.equal(serialiseLink(state), 'v=2&s=price_m2.row', value);

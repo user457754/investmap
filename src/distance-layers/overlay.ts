@@ -10,7 +10,7 @@ import './overlay.css';
 
 import type { Map as MapLibreMap } from 'maplibre-gl';
 
-import { isLayerKm, type CountMode, type DistanceLayerInfo } from '../core/distance-layers.ts';
+import type { CountMode, DistanceLayerInfo } from '../core/distance-layers.ts';
 import { t, type MessageId } from '../i18n/index.ts';
 import { NO_DATA_LAYER } from '../map/style.ts';
 import { placeEntry, placeList, type PlaceEntry, type PlaceFields } from './list.ts';
@@ -35,6 +35,8 @@ import type { DistanceLayer } from './types.ts';
 export interface DistanceOverlayOptions {
   layer: DistanceLayer;
   info: DistanceLayerInfo;
+  /** The distances in km the control offers: the layer's steps the data has bands for. */
+  steps: readonly number[];
   map: MapLibreMap;
   /** Resolves when the map's style has loaded. */
   ready: Promise<void>;
@@ -127,7 +129,7 @@ function createPopup(map: MapLibreMap, layer: DistanceLayer) {
 }
 
 export function createDistanceOverlay(options: DistanceOverlayOptions): DistanceOverlay {
-  const { layer, info, map, controls } = options;
+  const { layer, info, steps, map, controls } = options;
   const { id, texts } = layer;
   const fields: PlaceFields = {
     titleField: layer.titleField,
@@ -146,10 +148,11 @@ export function createDistanceOverlay(options: DistanceOverlayOptions): Distance
   const range = el('input');
   range.type = 'range';
   range.id = `${id}-km`;
-  range.min = String(info.min);
-  range.max = String(info.max);
+  // The range runs over the step indices, so each arrow key press moves by one step.
+  range.min = '0';
+  range.max = String(steps.length - 1);
   range.step = '1';
-  range.value = String(info.defaultKm);
+  range.value = String(Math.max(0, steps.indexOf(info.defaultKm)));
   const legend = el('p', undefined, 'dlayer-legend');
   legend.id = `${id}-legend`;
   const swatch = el('span', undefined, 'dlayer-swatch');
@@ -204,8 +207,7 @@ export function createDistanceOverlay(options: DistanceOverlayOptions): Distance
   }
 
   function distance(): number {
-    const km = Number(range.value);
-    return isLayerKm(info, km) ? km : info.defaultKm;
+    return steps[Number(range.value)] ?? info.defaultKm;
   }
 
   function renderDistance(km: number): void {
@@ -309,7 +311,7 @@ export function createDistanceOverlay(options: DistanceOverlayOptions): Distance
 
   async function show(km: number): Promise<boolean> {
     await options.ready;
-    range.value = String(km);
+    range.value = String(Math.max(0, steps.indexOf(km)));
     renderDistance(km);
     failed = false;
     shown = true;
@@ -366,6 +368,8 @@ const DEFINITIONS: Record<string, () => Promise<DistanceLayer>> = {
 
 export interface ConnectOptions {
   info: DistanceLayerInfo;
+  /** The distances the control offers. */
+  steps: readonly number[];
   /** The layer's switch section, made at start-up. */
   section: HTMLElement;
   map: MapLibreMap;
@@ -413,6 +417,7 @@ export async function connectLayer(options: ConnectOptions): Promise<LayerSwitch
   const overlay = createDistanceOverlay({
     layer,
     info,
+    steps: options.steps,
     map: options.map,
     ready: options.ready,
     controls: part('.dlayer-controls'),

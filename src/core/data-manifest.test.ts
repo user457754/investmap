@@ -346,13 +346,25 @@ describe('sources file', () => {
 });
 
 describe('shop overlay', () => {
-  const SHOPS = { tiles: 'k/0123abcd/{z}/{x}/{y}.pbf' };
+  const SHOPS = { tiles: 'k/0123abcd/{z}/{x}/{y}.pbf', minKm: 0.5 };
 
   test('the manifest may name the shop tiles', () => {
     assert.deepEqual(parseManifest({ ...MANIFEST, shops: SHOPS }).shops, SHOPS);
     // Anything else in the entry is left out.
     assert.deepEqual(parseManifest({ ...MANIFEST, shops: { ...SHOPS, tag: 'x' } }).shops, SHOPS);
     assert.equal(parseManifest(MANIFEST).shops, undefined);
+  });
+
+  test('the shortest distance is 0.5 or 1 km, and 1 km for manifests before it', () => {
+    assert.equal(parseManifest({ ...MANIFEST, shops: { ...SHOPS, minKm: 1 } }).shops?.minKm, 1);
+    assert.equal(parseManifest({ ...MANIFEST, shops: { tiles: SHOPS.tiles } }).shops?.minKm, 1);
+    for (const minKm of [0, 2, '0.5', null]) {
+      assert.throws(
+        () => parseManifest({ ...MANIFEST, shops: { ...SHOPS, minKm } }),
+        /data manifest is not valid/,
+        String(minKm),
+      );
+    }
   });
 
   test('shop tiles outside k/<hash>/ are rejected', () => {

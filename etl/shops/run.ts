@@ -44,7 +44,7 @@ export type ShopsResultFile =
 export function releaseNotes(osm: string, files: readonly string[]): string {
   return (
     `Grocery shops, car roads and car ferries from OpenStreetMap (Geofabrik's Finland extract, ` +
-    `OpenStreetMap data of ${osm}), with the zones within 1 to 20 km by road of a shop derived ` +
+    `OpenStreetMap data of ${osm}), with the zones within 500 m and 1 to 20 km by road of a shop derived ` +
     `from them. © OpenStreetMap contributors. This release is a derived database under the ` +
     `Open Database License 1.0: https://opendatacommons.org/licenses/odbl/1-0/. ` +
     `Files: ${files.join(', ')}.`

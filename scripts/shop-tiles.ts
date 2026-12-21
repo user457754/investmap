@@ -1,7 +1,7 @@
 // The grocery shop overlay's tiles, built into dist/k/<hash>/{z}/{x}/{y}.pbf (zoom 4-10,
 // uncompressed) from the shop release named in data/shops.lock.json:
-//   layer `zones`: non-overlapping road distance bands, property `km` 1-20, and 21 for the rest of
-//                  Finland (from releases that have it), cut along the postal code area borders,
+//   layer `zones`: non-overlapping road distance bands, property `km` 0.5 and 1-20, and 21 for the
+//                  rest of Finland (0.5 and 21 from releases that have them), cut along the postal code area borders,
 //                  with each piece's area in `pno` (the area tiles' feature id), so that the map
 //                  can outline a band only inside chosen areas; pieces outside every area (sea)
 //                  are dropped
@@ -69,14 +69,31 @@ const inside = (lon: unknown, lat: unknown): boolean =>
   lat >= LAT_RANGE[0] &&
   lat <= LAT_RANGE[1];
 
-const SHOP_KM_MIN = distanceLayer('shops')?.min ?? 1;
-const SHOP_KM_MAX = distanceLayer('shops')?.max ?? 20;
+const SHOP_STEPS = distanceLayer('shops')?.steps ?? [];
+/** The whole km every release has a band for, 1 to 20. */
+const SHOP_WHOLE_KM = SHOP_STEPS.filter((km) => Number.isInteger(km));
+/** The steps shorter than 1 km, 0.5, which releases before it lack. */
+const SHOP_PART_KM = SHOP_STEPS.filter((km) => !Number.isInteger(km));
 /** The band of the places beyond 20 km by road, or further than 300 m from a road. */
-export const BEYOND_BAND = SHOP_KM_MAX + 1;
+export const BEYOND_BAND = (SHOP_WHOLE_KM.at(-1) ?? 20) + 1;
+
+/** The `km` labels of the zone bands in the unpacked zones. */
+export function zoneBands(zonesText: string): Set<number> {
+  const bands = new Set<number>();
+  for (const m of zonesText.matchAll(/"km":\s*(-?\d+(?:\.\d+)?)/g)) bands.add(Number(m[1]));
+  return bands;
+}
+
+/** The shortest distance the zones have a band for: 0.5, or 1 for releases before band 0.5. */
+export function shopMinKm(zonesText: string): number {
+  const bands = zoneBands(zonesText);
+  return SHOP_STEPS.find((km) => bands.has(km)) ?? 1;
+}
 
 /**
  * Checks the unpacked shop data against the lock file: the shop count, every shop a point in
- * Finland with an id, and a zone for every whole km; the band beyond 20 km is optional. Returns the problems, empty when it passes.
+ * Finland with an id, and a zone for every whole km from 1 to 20; the 500 m band and the band
+ * beyond 20 km are optional. Returns the problems, empty when it passes.
  */
 export function checkShopAssets(lock: ShopsLock, shopsText: string, zonesText: string): string[] {
   const problems: string[] = [];
@@ -102,15 +119,15 @@ export function checkShopAssets(lock: ShopsLock, shopsText: string, zonesText: s
   if (bad.length > 0) {
     problems.push(`${bad.length} shops are not points in Finland with an id`);
   }
-  const bands = new Set<number>();
-  for (const m of zonesText.matchAll(/"km":\s*(\d+)/g)) bands.add(Number(m[1]));
-  const missing: number[] = [];
-  for (let km = SHOP_KM_MIN; km <= SHOP_KM_MAX; km++) if (!bands.has(km)) missing.push(km);
+  const bands = zoneBands(zonesText);
+  const missing = SHOP_WHOLE_KM.filter((km) => !bands.has(km));
   if (missing.length > 0)
     problems.push(`no zone for ${missing.map((km) => `${km} km`).join(', ')}`);
   // Band 21 covers the rest of Finland beyond 20 km; releases before it lack it, and then places
-  // beyond 20 km are simply not dimmed.
-  const extra = [...bands].filter((km) => km < SHOP_KM_MIN || km > BEYOND_BAND);
+  // beyond 20 km are simply not dimmed. Releases before band 0.5 lack it too, and then the
+  // distance control starts at 1 km.
+  const known = new Set([...SHOP_PART_KM, ...SHOP_WHOLE_KM, BEYOND_BAND]);
+  const extra = [...bands].filter((km) => !known.has(km));
   if (extra.length > 0) problems.push(`zones of unexpected distances: ${extra.join(', ')} km`);
   return problems;
 }
@@ -258,5 +275,5 @@ export async function buildShopTiles(
   rmSync(join(options.distDir, 'k'), { recursive: true, force: true });
   mkdirSync(join(options.distDir, 'k'), { recursive: true });
   renameSync(tilesTmp, join(options.distDir, 'k', hash));
-  return { tiles: `k/${hash}/{z}/{x}/{y}.pbf` };
+  return { tiles: `k/${hash}/{z}/{x}/{y}.pbf`, minKm: shopMinKm(zonesText) };
 }

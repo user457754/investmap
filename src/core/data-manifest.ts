@@ -101,6 +101,8 @@ export interface DataManifest {
 export interface ShopsManifest {
   /** Tile URL template relative to the site root, e.g. `k/0123abcd/{z}/{x}/{y}.pbf`. */
   tiles: string;
+  /** The shortest distance in km the release has a band for: 0.5, or 1 for older releases. */
+  minKm: number;
 }
 
 /** One value file: values (or null) and states, one entry per area in area index order. */
@@ -423,7 +425,11 @@ function shopsField(shops: unknown): { shops?: ShopsManifest } {
   if (shops === undefined) return {};
   const tiles = isObject(shops) ? shops['tiles'] : undefined;
   if (typeof tiles !== 'string' || !SHOP_TILES_PATH.test(tiles)) invalid();
-  return { shops: { tiles } };
+  // Manifests from before band 0.5 have no `minKm`: their shortest band is 1 km.
+  const given = isObject(shops) ? shops['minKm'] : undefined;
+  const minKm = given === undefined ? 1 : given;
+  if (minKm !== 0.5 && minKm !== 1) invalid();
+  return { shops: { tiles, minKm } };
 }
 
 /** The area series file of a postal code, if the manifest names one for its prefix. */

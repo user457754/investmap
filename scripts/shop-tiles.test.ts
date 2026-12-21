@@ -7,7 +7,13 @@ import { describe, test } from 'node:test';
 
 import type { ShopsLock } from '../etl/shops/lock.ts';
 import { runProcess } from './build-data.ts';
-import { SHOP_TILE_ARGS, checkShopAssets, shopsWithMinZoom, splitZones } from './shop-tiles.ts';
+import {
+  SHOP_TILE_ARGS,
+  checkShopAssets,
+  shopMinKm,
+  shopsWithMinZoom,
+  splitZones,
+} from './shop-tiles.ts';
 
 const HAS_OGR2OGR = spawnSync('ogr2ogr', ['--version']).status === 0;
 
@@ -47,12 +53,18 @@ describe('shop tiles', () => {
     ]);
   });
 
-  test('band 21, beyond 20 km, is accepted; any other band is rejected', () => {
+  test('bands 0.5 and 21 are accepted; any other band is rejected', () => {
     const shops = shopsText([shop(1, 25.7, 62.2), shop(2, 24.9, 60.2)]);
     assert.deepEqual(checkShopAssets(LOCK, shops, zonesText([...ALL_KM, 21])), []);
-    assert.deepEqual(checkShopAssets(LOCK, shops, zonesText([...ALL_KM, 22])), [
-      'zones of unexpected distances: 22 km',
+    assert.deepEqual(checkShopAssets(LOCK, shops, zonesText([0.5, ...ALL_KM, 21])), []);
+    assert.deepEqual(checkShopAssets(LOCK, shops, zonesText([...ALL_KM, 22, 1.5])), [
+      'zones of unexpected distances: 22, 1.5 km',
     ]);
+  });
+
+  test('the shortest distance is 0.5 km with band 0.5, and 1 km for releases without it', () => {
+    assert.equal(shopMinKm(zonesText([0.5, ...ALL_KM, 21])), 0.5);
+    assert.equal(shopMinKm(zonesText([...ALL_KM, 21])), 1);
   });
 
   test('shops are in the tiles from zoom 8', () => {

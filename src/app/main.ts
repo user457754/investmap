@@ -26,6 +26,7 @@ import {
   parseLink,
   resolveArea,
   resolveChoices,
+  resolveLayers,
   resolveView,
   serialiseLink,
 } from '../core/link-state.ts';
@@ -442,7 +443,7 @@ async function start(): Promise<void> {
     if (view) areaMap.map.jumpTo({ center: [view.lon, view.lat], zoom: view.zoom });
     if (next.table === true && !table.isOpen()) void table.open({ focus: false });
     if (next.table !== true && table.isOpen()) table.close({ focus: false });
-    layers.set(next.layers ?? {});
+    layers.set(resolveLayers(next.layers ?? {}, manifest));
     const text = (list: readonly StatChoice[]) => list.map(choiceText).join();
     if (text(target) !== text(chosen)) void update(target);
     // Rewrites an invalid or partial hash in its canonical form.
@@ -454,7 +455,7 @@ async function start(): Promise<void> {
   const linkedArea = resolveArea(link.code, areaExists);
   if (linkedArea !== null) selectArea(linkedArea);
   if (link.table === true) void table.open({ focus: false });
-  if (link.layers !== undefined) layers.set(link.layers);
+  if (link.layers !== undefined) layers.set(resolveLayers(link.layers, manifest));
   // The first draw changes the map's style, so it waits until the style has loaded.
   void areaMap.ready.then(() => update(choices));
   window.addEventListener('hashchange', followLink);

@@ -6,6 +6,10 @@ import type { DistanceLayer } from './types.ts';
 
 const OSM_COPYRIGHT_URL = 'https://www.openstreetmap.org/copyright';
 
+/** A distance as the control and the legend show it: "500 m", or "N km" from 1 km. */
+export const distanceText = (km: number): string =>
+  km < 1 ? ts('shops.m', { m: Math.round(km * 1000) }) : ts('shops.km', { km });
+
 export const shopsLayer: DistanceLayer = {
   id: 'shops',
   zonesLayer: 'zones',
@@ -20,8 +24,8 @@ export const shopsLayer: DistanceLayer = {
   texts: {
     loading: ts('shops.loading'),
     distance: ts('shops.distance'),
-    km: (km) => ts('shops.km', { km }),
-    legend: (km) => ts('shops.legend', { km }),
+    km: distanceText,
+    legend: (km) => ts('shops.legend', { distance: distanceText(km) }),
     list: ts('shops.list'),
     listCount: (count) => ts('shops.listCount', { count }),
     listMore: (shown, total) => ts('shops.listMore', { shown, total }),

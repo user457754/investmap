@@ -1,8 +1,10 @@
 // The zones as a raster in ETRS-TM35FIN: every cell centre within 300 m of a network point gets
-// that point's road distance plus the straight line, and the cells are then cut into whole
-// kilometre bands 1–20. Every other cell inside Finland's boundary gets band 21, OUTSIDE_BAND:
-// no shop within 20 km by road, or further than 300 m from a road. Written as a raw byte file
-// with a GDAL VRT header for polygonising.
+// that point's road distance plus the straight line, and the cells are then cut into bands of
+// 500 m and every whole kilometre to 20 km. A band's byte code counts half kilometres (1 up to
+// 0.5 km, 2k up to k km), so its label in km is code / 2. Every other cell inside Finland's
+// boundary gets code 42, OUTSIDE_CODE, labelled 21, OUTSIDE_BAND: no shop within 20 km by road,
+// or further than 300 m from a road. Written as a raw byte file with a GDAL VRT header for
+// polygonising.
 
 import { writeFileSync } from 'node:fs';
 import { basename } from 'node:path';
@@ -25,9 +27,22 @@ export const BUFFER_METRES = 300;
 export const SAMPLE_METRES = 50;
 /** Distances are stored in units of 10 m; this marks a cell with none. */
 export const NONE = 65535;
+/** The longest distance with a band, in km. */
 export const BANDS = 20;
-/** The band of the cells inside the boundary that are in none of the bands 1–20. */
+/** The shortest band's label in km. */
+export const HALF_BAND = 0.5;
+/** The label of the band of the cells inside the boundary that are in none of the bands 0.5–20. */
 export const OUTSIDE_BAND = BANDS + 1;
+/** The byte code of that band: its label in half kilometres. */
+export const OUTSIDE_CODE = OUTSIDE_BAND * 2;
+/** Every band label in order: 0.5, 1 … 20 and 21. */
+export const BAND_LABELS: readonly number[] = [
+  HALF_BAND,
+  ...Array.from({ length: OUTSIDE_BAND }, (_, i) => i + 1),
+];
+
+/** A band's label in km from its byte code: half the code. */
+export const codeKm = (code: number): number => code / 2;
 
 /** The distance raster in 10 m units, filled from every network point that has a distance. */
 export function distanceRaster(grid: Grid, graph: Graph, distances: Distances): Uint16Array {
@@ -74,13 +89,16 @@ export function distanceRaster(grid: Grid, graph: Graph, distances: Distances): 
   return cells;
 }
 
-/** Whole kilometre bands: 1 for distances up to 1 km, …, 20 up to 20 km; 0 for none. */
+/**
+ * Band codes in half kilometres: 1 for distances up to 0.5 km, 2 up to 1 km, then 2k up to k km,
+ * so 40 up to 20 km; 0 for none. Odd codes above 1 are never made.
+ */
 export function bandRaster(distances: Uint16Array): Uint8Array {
   const bands = new Uint8Array(distances.length);
   for (let i = 0; i < distances.length; i++) {
     const units = distances[i]!;
     if (units === NONE) continue;
-    bands[i] = Math.max(1, Math.ceil(units / 100));
+    bands[i] = units <= 50 ? 1 : 2 * Math.ceil(units / 100);
   }
   return bands;
 }
@@ -110,12 +128,12 @@ export function writeBands(grid: Grid, bands: Uint8Array, base: string): string 
   return `${base}.vrt`;
 }
 
-/** Which of the bands 1–21 have at least one cell. */
+/** The labels in km (0.5, 1–21) of the bands that have at least one cell, in order. */
 export function bandsPresent(bands: Uint8Array): number[] {
-  const seen = new Uint8Array(OUTSIDE_BAND + 1);
+  const seen = new Uint8Array(256);
   for (const b of bands) seen[b] = 1;
   const present: number[] = [];
-  for (let b = 1; b <= OUTSIDE_BAND; b++) if (seen[b]) present.push(b);
+  for (let code = 1; code <= OUTSIDE_CODE; code++) if (seen[code]) present.push(codeKm(code));
   return present;
 }
 
@@ -152,9 +170,9 @@ export function insideMask(grid: Grid, rings: readonly Ring[]): Uint8Array {
   return mask;
 }
 
-/** Puts OUTSIDE_BAND into every cell inside the mask that has no band; changes `bands` in place. */
+/** Puts OUTSIDE_CODE into every cell inside the mask that has no band; changes `bands` in place. */
 export function fillOutside(bands: Uint8Array, inside: Uint8Array): Uint8Array {
-  for (let i = 0; i < bands.length; i++) if (bands[i] === 0 && inside[i]) bands[i] = OUTSIDE_BAND;
+  for (let i = 0; i < bands.length; i++) if (bands[i] === 0 && inside[i]) bands[i] = OUTSIDE_CODE;
   return bands;
 }
 
