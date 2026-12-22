@@ -175,6 +175,9 @@ test.describe('the Kunta level', () => {
       });
     const before = await where();
     await toKunta(page);
+    // The counts name municipalities at the Kunta level.
+    const count = page.locator('#controls').getByText(/^\d+ \/ \d+ (kuntaa|aluetta)$/);
+    await expect(count).toHaveText(/^\d+ \/ \d+ kuntaa$/);
     await pno(page).check();
     await expect(page.locator('#announce')).toHaveText('Taso: Postinumeroalue', SWITCH);
     await waitForIdle(page);
@@ -185,6 +188,7 @@ test.describe('the Kunta level', () => {
       /^40\d{3}$/,
     );
     await expect(heading(page)).toHaveText(/^Neliöhinta, kerrostalokaksiot, \d{4}$/);
+    await expect(count).toHaveText(/^\d+ \/ \d{3,} aluetta$/);
   });
 
   test('Municipality-only group: Muuttoliike, Työpaikat and Turvallisuus at the Kunta level only', async ({

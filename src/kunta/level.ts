@@ -24,6 +24,7 @@ import { loadDataFile } from '../app/data.ts';
 import { fiKunta } from '../i18n/fi-kunta.ts';
 import { addMessages, t } from '../i18n/index.ts';
 import { isKuntaCode, keepLimits, kuntaView, municipalityOf, switchChoices } from './switch.ts';
+import { useCountTexts } from './texts.ts';
 
 addMessages(fiKunta);
 
@@ -85,6 +86,7 @@ export function levelState(
   rootIndex: AreaIndex,
 ): LevelState {
   useMetrics(kunta?.metrics ?? MAP_METRICS);
+  useCountTexts(kunta !== null);
   const index = kunta?.areas ?? rootIndex;
   return {
     view: kunta?.view ?? root,
