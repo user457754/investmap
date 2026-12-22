@@ -7,6 +7,7 @@ export const fiKunta = {
   'group.jobs': 'Työpaikat',
   'group.safety': 'Turvallisuus',
   'metric.pop_change': 'Väkiluvun muutos, %',
+  'metric.pop_projection_change': 'Ennustettu väestönmuutos, %',
   'metric.net_migration_rate': 'Kuntien välinen nettomuutto / 1 000 asukasta',
   'metric.employment_rate': 'Työllisyysaste',
   'metric.crime_rate': 'Tietoon tulleet rikokset / 1 000 asukasta',
@@ -17,5 +18,6 @@ export const fiKunta = {
   'help.crimeButton': 'Tietoa tilastosta: tietoon tulleet rikokset',
   'help.crime':
     'Rikokset lasketaan kunnassa, jossa ne tapahtuivat, eikä asukkaiden kotikunnassa. Mukana ovat vain rikoslain rikokset, ei rikkomuksia.',
+  'panel.sourceProjection': 'taulukko {table}, ennuste {base}–{period}',
   'panel.sharedFigure': 'Espoon ja Kauniaisten yhteinen luku',
 } as const;

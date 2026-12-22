@@ -46,6 +46,7 @@ const FILE: KuntaSeriesFile = {
         [0.2, 0.4],
       ],
     ),
+    pop_projection_change: year(['2040'], [[12.4], [9.9], [3.1]]),
     net_migration_rate: year(['2025'], [[4.1], [-1.2], [2.3]]),
     employment_rate: year(['2025'], [[74.1], [70.2], [76.5]]),
     crime_rate: year(
@@ -90,6 +91,12 @@ describe('municipality panel', () => {
       flags: [],
     });
     assert.equal(row('Väkiluvun muutos, %')?.value, '−0,3 %');
+    assert.deepEqual(row('Ennustettu väestönmuutos, %'), {
+      label: 'Ennustettu väestönmuutos, %',
+      value: '9,9 %',
+      source: 'taulukko 14wx, ennuste 2024–2040',
+      flags: [],
+    });
     const crime = row('Tietoon tulleet rikokset / 1\u00a0000 asukasta');
     assert.equal(crime?.source, 'laskettu, taulukko 13ex, 2025');
     assert.equal(crime?.context, 'Rikokset tekokunnan mukaan');

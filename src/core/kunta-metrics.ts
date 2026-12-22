@@ -63,6 +63,11 @@ export const KUNTA_METRICS: readonly KuntaMetric[] = [
   },
   kuntaLevel('income_median', 'EUR/year', 'level', '14ww', 'income'),
   kuntaLevel('pop_change', '%', 'change', '142h', 'population'),
+  // The change from the projection's first year to its target year, the series' one period.
+  {
+    ...kuntaLevel('pop_projection_change', '%', 'change', '14wx', 'population'),
+    projectionYears: 16,
+  },
   // Rates per 1,000 residents, derived by the data build from the counts and the population.
   kuntaLevel('net_migration_rate', 'per_1000', 'level', '142h', 'migration', true),
   kuntaLevel('employment_rate', '%', 'share', '142h', 'jobs'),

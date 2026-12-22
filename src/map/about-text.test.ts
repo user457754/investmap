@@ -122,12 +122,13 @@ describe('shop data in the about view', () => {
 });
 
 describe('municipality data in the about view', () => {
-  test('Municipality tables listed: the price, income, crime and key figure tables by name', () => {
-    assert.deepEqual(['13mx', '14ww', '13ex', '142h'].map(sourceName), [
+  test('Municipality tables listed: the price, income, crime, key figure and projection tables by name', () => {
+    assert.deepEqual(['13mx', '14ww', '13ex', '142h', '14wx'].map(sourceName), [
       'Osakeasuntojen hinnat kunnittain, vuosittain',
       'Tulotaso ja tuloerot alueittain',
       'Tietoon tulleet rikokset tekokunnan mukaan',
       'Kuntien avainluvut',
+      'Väestöennuste: väestö iän ja sukupuolen mukaan alueittain',
     ]);
   });
 

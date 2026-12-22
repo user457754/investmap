@@ -55,7 +55,8 @@ export const METRIC_IDS = [
   'dwellings_blocks_share',
 ] as const;
 /** Statistics published only for municipalities: see kunta-metrics.ts. */
-export type KuntaOnlyId = 'pop_change' | 'net_migration_rate' | 'employment_rate' | 'crime_rate';
+export type KuntaOnlyId =
+  'pop_change' | 'pop_projection_change' | 'net_migration_rate' | 'employment_rate' | 'crime_rate';
 export type MetricId = (typeof METRIC_IDS)[number] | KuntaOnlyId;
 
 /** `level`: a published figure; `change`: change % (from the year before); `share`: a share in %. */
@@ -98,6 +99,11 @@ export interface MapMetric {
   derived?: true;
   /** What the legend notes of the statistic, e.g. where crimes are counted. */
   note?: MessageId;
+  /**
+   * A projected change over this many years, to the series' one period: the panel names the base
+   * and target years, and the statistic has no history chart.
+   */
+  projectionYears?: number;
 }
 
 export const byType = (prefix: string, types: readonly DwellingType[]): Record<string, string> =>

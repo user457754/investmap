@@ -7,6 +7,7 @@ export const fiKuntaAbout = {
   'source.14ww': 'Tulotaso ja tuloerot alueittain',
   'source.13ex': 'Tietoon tulleet rikokset tekokunnan mukaan',
   'source.142h': 'Kuntien avainluvut',
+  'source.14wx': 'Väestöennuste: väestö iän ja sukupuolen mukaan alueittain',
   'about.kunta.heading': 'Kunnat',
   'about.kunta.shapes':
     'Kuntien rajat on koottu postinumeroalueista: kunta on sen postinumeroalueiden yhdistelmä.',

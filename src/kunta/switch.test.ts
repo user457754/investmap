@@ -136,10 +136,16 @@ describe('statistics by level', () => {
     assert.deepEqual(availableDwellingTypes(VIEW, 'price_m2', 'year'), ['flats', 'row', 'all']);
   });
 
-  test('Väestö at each level: only "Väkiluvun muutos, %" at the Kunta level', () => {
+  test('Väestö at each level: population change and projected change only at the Kunta level', () => {
+    const population = (view: DataManifest) =>
+      availableMetrics(view).filter((m) => mapMetric(m).group === 'population');
+    assert.ok(!population(ROOT).includes('pop_change'));
+    assert.ok(!population(ROOT).includes('pop_projection_change'));
     useMetrics(KUNTA_METRICS);
-    const population = availableMetrics(VIEW).filter((m) => mapMetric(m).group === 'population');
-    assert.deepEqual(population.map(metricLabel), ['Väkiluvun muutos, %']);
+    assert.deepEqual(population(VIEW).map(metricLabel), [
+      'Väkiluvun muutos, %',
+      'Ennustettu väestönmuutos, %',
+    ]);
   });
 });
 

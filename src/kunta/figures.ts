@@ -42,10 +42,7 @@ export function kuntaFigures(file: KuntaSeriesFile, i: number): FigureGroup[] {
         const row: FigureRow = {
           label: rowLabel(metric, d),
           value: valueText(years.v[i]?.[p], years.s[i]?.[p], metric.unit),
-          source: t(metric.derived ? 'panel.sourceDerived' : 'panel.source', {
-            table: metric.sources.year ?? '',
-            period,
-          }),
+          source: sourceText(metric, period),
           flags: [],
         };
         if (metric.note) row.context = t(metric.note);
@@ -81,6 +78,16 @@ export function kuntaFigures(file: KuntaSeriesFile, i: number): FigureGroup[] {
   return groups;
 }
 
+/** The source line of a yearly figure: its table and year, or a projection's two years. */
+function sourceText(metric: (typeof KUNTA_METRICS)[number], period: string): string {
+  const table = metric.sources.year ?? '';
+  if (metric.projectionYears !== undefined) {
+    const base = String(Number(period) - metric.projectionYears);
+    return t('panel.sourceProjection', { table, base, period });
+  }
+  return t(metric.derived ? 'panel.sourceDerived' : 'panel.source', { table, period });
+}
+
 /** The price chart's dwelling type: the selected one for prices, else Kerrostalot. */
 function chartType(selection: Selection): (typeof KUNTA_PRICE_TYPES)[number] {
   const d = selection.dwellingType as (typeof KUNTA_PRICE_TYPES)[number];
@@ -89,10 +96,16 @@ function chartType(selection: Selection): (typeof KUNTA_PRICE_TYPES)[number] {
     : 'flats';
 }
 
-/** The yearly history of each yearly Kunta statistic; prices of the chart's dwelling type. */
+/**
+ * The yearly history of each yearly Kunta statistic; prices of the chart's dwelling type. A
+ * projection has one period and no history.
+ */
 export function kuntaCharts(file: KuntaSeriesFile, i: number, selection: Selection): ChartSeries[] {
   const d = chartType(selection);
-  return KUNTA_METRICS.filter((m) => m.sources.year !== undefined).map((metric) =>
+  const charted = KUNTA_METRICS.filter(
+    (m) => m.sources.year !== undefined && m.projectionYears === undefined,
+  );
+  return charted.map((metric) =>
     metric.id === 'price_m2'
       ? {
           title: t('panel.chart.price', { type: dwellingLabel(d).toLocaleLowerCase('fi') }),
