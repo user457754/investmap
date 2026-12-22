@@ -240,7 +240,7 @@ test.describe('shop overlay on a desktop', () => {
 
   test('Older release without the 500 m band: the control starts at 1 km', async ({ page }) => {
     await withMinKm(page, 1);
-    await openMap(page, '#v=2&shops=0.5&map=9/62.2416/25.7473');
+    const session = await openMap(page, '#v=2&shops=0.5&map=9/62.2416/25.7473');
     await expect(shopSwitch(page)).toBeChecked();
     await expect(distanceText(page)).toHaveText('1 km');
     await expect(legend(page)).toHaveText('Kirkas alue: ruokakauppa alle 1 km tietä pitkin');
@@ -251,19 +251,20 @@ test.describe('shop overlay on a desktop', () => {
     await expect(distanceText(page)).toHaveText('1 km');
     await page.keyboard.press('ArrowRight');
     await expect(distanceText(page)).toHaveText('2 km');
-    // Not checked for page errors: opening any `shops=` link recolours the map before its style
-    // has loaded, which throws "Style is not done loading" (also before this change).
+    expect(session.errors).toEqual([]);
   });
 
   test('Overlay in the link: shops=10 opens the overlay at 10 km and keeps the key order', async ({
     page,
   }) => {
-    await openMap(page, '#v=2&shops=10&map=9/62.2416/25.7473');
+    const session = await openMap(page, '#v=2&shops=10&map=9/62.2416/25.7473');
     await expect(shopSwitch(page)).toBeChecked();
     await expect(distanceText(page)).toHaveText('10 km');
     await expect(legend(page)).toHaveText('Kirkas alue: ruokakauppa alle 10 km tietä pitkin');
     await expect.poll(() => zoneFilter(page)).toEqual(['>', ['get', 'km'], 10]);
     expect(await hash(page)).toBe('#v=2&shops=10&map=9/62.2416/25.7473');
+    // The overlay reports its distance before the map's style has loaded; nothing draws early.
+    expect(session.errors).toEqual([]);
   });
 
   test('Invalid distance: shops=25, shops=1.5 and shops=abc leave the overlay off and are dropped', async ({

@@ -347,6 +347,10 @@ async function start(): Promise<void> {
   let announced = '';
   async function redraw(): Promise<void> {
     const seq = ++drawSeq;
+    // A layer opened from a link reports its distance before the map's style has loaded; the
+    // map can only be drawn on after that, and a later draw replaces this one.
+    await areaMap.ready;
+    if (seq !== drawSeq) return;
     const started = performance.now();
     const distances = layers.distances();
     let model: LegendModel | null = null;
