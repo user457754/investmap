@@ -7,6 +7,7 @@ Project tooling run through npm scripts, not part of the ETL or the app.
 - `derive.ts` – calculates the derived figures (below) from the checked statistics bundle and runs their data tests; used by `build-data.ts`.
 - `search-data.ts` – makes the search file (Swedish names and bounding boxes of the areas); used by `build-data.ts`.
 - `value-files.ts` – writes the value, reference and percentile files of the map metrics; used by `build-data.ts`.
+- `kunta-files.ts`, `kunta-tiles.ts` – write the Kunta level's municipality index, value files and tiles; used by `build-data.ts`.
 - `check-sizes.ts` – checks `dist/` against the size budgets and hosting limits (`npm run check:sizes`).
 - `headers.ts`, `csp.ts` – the security headers of the site and of the local preview server.
 
@@ -17,6 +18,16 @@ served with immutable caching.
 
 - `t/<hash>/{z}/{x}/{y}.pbf` – postal code area tiles, layer `pno`, zoom 4–10. Each feature's id is
   its postal code as a number.
+- `data/t-kunta-<hash>/{z}/{x}/{y}.pbf` – municipality tiles, layer `kunta`, zoom 4–10, built
+  only when the statistics release has municipality series. Each municipality is the union of the
+  postal code areas with its municipality code, merged with `ogr2ogr` (GDAL with SpatiaLite) and
+  then simplified and tiled like the postal code areas; each feature's id is its municipality code
+  as a number. The build fails unless there is exactly one polygon or multipolygon per entry of
+  the municipality index, each within 0.1 % of the area of its postal code areas.
+- `data/kunta.<hash>.json` – the municipality index: `{ "vintage", "codes", "names" }`, codes and
+  Finnish names in code order.
+- `data/km/<series>-<period>.<hash>.json` – the values of one municipality series and period, in
+  municipality index order, in the same format and with the same states as `data/m/`.
 - `data/areas.<hash>.json` – the area index: postal codes, Finnish names and municipalities as
   parallel arrays, in postal code order.
 - `data/m/<series>-<period>.<hash>.json` – the values of one map metric series and period, a year
@@ -64,7 +75,9 @@ served with immutable caching.
   file outside `data/m/`, `data/r/`, `data/p/` or `data/z/`. The app loads the reference and
   percentile files only on demand, and an assignment file only when quarterly data of its table is
   first shown, never at start-up. `search` names the
-  search file and `sources` the sources file; the app works without them.
+  search file and `sources` the sources file; the app works without them. `kunta`, when the
+  statistics release has municipality series, names the municipality index and tiles and lists
+  the Kunta level's statistics with their series, periods and `data/km/` files.
 
 ## Derived figures
 

@@ -13,9 +13,14 @@ const here = import.meta.dirname;
 const LISTINGS: Record<string, string> = {
   'StatFin/ashi': 'StatFin-ashi.json',
   'StatFin/asvu': 'StatFin-asvu.json',
+  'StatFin/rpk': 'StatFin-rpk.json',
+  'StatFin/tjt': 'StatFin-tjt.json',
+  'StatFin/vaenn': 'StatFin-vaenn.json',
   'StatFin_Passiivi/ashi': 'StatFin_Passiivi-ashi.json',
   Postinumeroalueittainen_avoin_tieto: 'Paavo-root.json',
   'Postinumeroalueittainen_avoin_tieto/2026': 'Paavo-2026.json',
+  Kuntien_avainluvut: 'Kuntien_avainluvut-root.json',
+  'Kuntien_avainluvut/2026': 'Kuntien_avainluvut-2026.json',
 };
 const PX = readFileSync(join(here, 'px', 'fixtures', '13mu-sample.px'));
 const CLASSIFICATIONS: Record<string, string> = {
@@ -81,13 +86,28 @@ describe('fetch command', () => {
     assert.equal(exitCode, 0);
     assert.deepEqual(
       results.map((r) => r.id),
-      ['13mu', '15is', '15fa', '12ey', '12f1', '12f2', '12f4'],
+      [
+        '13mu',
+        '15is',
+        '15fa',
+        '13mx',
+        '14ww',
+        '13ex',
+        '14wx',
+        '142h',
+        '12ey',
+        '12f1',
+        '12f2',
+        '12f4',
+      ],
     );
-    assert.equal(lines.length, 10);
-    assert.match(lines[7] ?? '', /^alue_43_20260625 {2}8 KB {2}6 items$/);
-    assert.match(lines[9] ?? '', /^kunta_1_20260101#maakunta_1_20260101 {2}1 KB {2}4 items$/);
+    assert.equal(lines.length, 15);
+    assert.match(lines[12] ?? '', /^alue_43_20260625 {2}8 KB {2}6 items$/);
+    assert.match(lines[14] ?? '', /^kunta_1_20260101#maakunta_1_20260101 {2}1 KB {2}4 items$/);
     assert.match(lines[0] ?? '', /^13mu {2}13mu\.px .* 16 cells: ok 11, suppressed 1, missing 4$/);
-    assert.match(lines[3] ?? '', /^12ey {2}12ey_ja2026\.px .*Paavo 2026$/);
+    assert.match(lines[7] ?? '', /^142h {2}142h_al2026_ka_as\.px /);
+    assert.doesNotMatch(lines[7] ?? '', /Paavo/);
+    assert.match(lines[8] ?? '', /^12ey {2}12ey_ja2026\.px .*Paavo 2026$/);
 
     const sources = JSON.parse(readFileSync(join(cacheDir, 'sources.json'), 'utf8')) as {
       table: string;
@@ -102,6 +122,11 @@ describe('fetch command', () => {
         '13mu',
         '15is',
         '15fa',
+        '13mx',
+        '14ww',
+        '13ex',
+        '14wx',
+        '142h',
         '12ey@2026',
         '12f1@2026',
         '12f2@2026',
@@ -112,12 +137,13 @@ describe('fetch command', () => {
       ],
     );
     assert.deepEqual(
-      sources.slice(7).map((s) => `${s.kind} ${s.updated}`),
+      sources.slice(12).map((s) => `${s.kind} ${s.updated}`),
       Array(3).fill('classification undefined'),
     );
     assert.ok(existsSync(join(cacheDir, 'classifications', 'alue_44_20260101.json')));
     assert.ok(sources.every((s) => /^[0-9a-f]{64}$/.test(s.sha256)));
     assert.ok(existsSync(join(cacheDir, 'StatFin', 'asvu', '15fa.px')));
+    assert.ok(existsSync(join(cacheDir, 'Kuntien_avainluvut', '2026', '142h_al2026_ka_as.px')));
   });
 
   test('one failing table: the others still run, exit code 1, no sources.json', async () => {
@@ -130,7 +156,7 @@ describe('fetch command', () => {
     );
     const { exitCode, results } = await done;
     assert.equal(exitCode, 1);
-    assert.equal(results.length, 7);
+    assert.equal(results.length, 12);
     assert.deepEqual(
       results.filter((r) => !r.ok).map((r) => r.id),
       ['15fa'],
@@ -158,7 +184,7 @@ describe('fetch command', () => {
       ],
     );
     assert.match(
-      lines[8] ?? '',
+      lines[13] ?? '',
       /^alue_44_20260101 FAILED {2}alue_44_20260101: download failed: HTTP 503/,
     );
     assert.equal(existsSync(join(cacheDir, 'sources.json')), false);

@@ -1,14 +1,20 @@
 // The statistics bundle: every series in one JSON document, published gzipped as a release asset.
 //
-// { "format": 2, "vintage": 2026, "areas": ["00100", …],
+// { "format": 3, "vintage": 2026, "areas": ["00100", …],
+//   "municipalities": [{ "code": "005", "name": "Alajärvi" }, …],
 //   "series": [ { "id", "unit", "table", "periods": ["2009", …],
 //                 "v": [[4817, null, …], …],   one array per period, in area order
 //                 "s": [[0, 3, …], …] },       0 ok, 1 coarse, 2 suppressed, 3 missing
 //               { …, "freq": "quarter", "preliminary": ["2026Q3"],   optional keys, in this order
-//                 "by": "zone", "zones": [{ "id", "name" }, …], "z": [0, -1, …], "v", "s" } ] }
+//                 "by": "zone", "zones": [{ "id", "name" }, …], "z": [0, -1, …], "v", "s" },
+//               { "id", "level": "kunta", "unit", …, "v", "s" } ] }   in municipality order
 //
 // Rules for readers:
-// - format 1 or 2; a format 1 bundle is a format 2 bundle without the optional keys;
+// - format 1, 2 or 3; a format 1 bundle is a format 2 bundle without the optional keys, and a
+//   format 2 bundle is a format 3 bundle without municipalities and municipality series;
+// - municipalities: in code order; a series with level `kunta` has one entry per municipality,
+//   never zones or coarse states, and comes after the postal code series. The same id may occur
+//   once per level;
 // - freq: absent means yearly (periods `YYYY`); `quarter` means periods `YYYYQn`;
 // - preliminary: a subset of periods, absent when none; it never changes a state;
 // - zones and z: present together; z has one entry per area: an index into zones, or -1;
@@ -24,16 +30,22 @@ import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 
 import { CellState } from '../px/parse-px.ts';
+import type { Municipality } from './municipalities.ts';
 import { seriesWidth, type SeriesData, type Zone } from './select.ts';
 
-export const BUNDLE_FORMAT = 2;
+export const BUNDLE_FORMAT = 3;
 /** Formats this reader accepts. */
-export const BUNDLE_FORMATS: readonly number[] = [1, 2];
+export const BUNDLE_FORMATS: readonly number[] = [1, 2, 3];
 
 export interface Bundle {
   vintage: number;
   areas: string[];
+  /** The postal code level series. */
   series: SeriesData[];
+  /** The municipality list; absent or empty before format 3. */
+  municipalities?: Municipality[];
+  /** The `kunta` level series, indexed by `municipalities`. */
+  municipalSeries?: SeriesData[];
 }
 
 export interface EncodedBundle {
@@ -69,12 +81,13 @@ export function seriesJson(s: SeriesData, areaCount: number): string {
     st.push(states);
   });
   // Key order is fixed; absent keys are omitted, so a yearly series is the same as in format 1.
-  const doc: Record<string, unknown> = {
-    id: s.id,
+  const doc: Record<string, unknown> = { id: s.id };
+  if (s.level !== undefined) doc.level = s.level;
+  Object.assign(doc, {
     unit: s.unit,
     table: s.table,
     periods: s.periods,
-  };
+  });
   if (s.freq !== undefined) doc.freq = s.freq;
   if (s.preliminary !== undefined) doc.preliminary = s.preliminary;
   if (s.by !== undefined) doc.by = s.by;
@@ -86,11 +99,16 @@ export function seriesJson(s: SeriesData, areaCount: number): string {
 }
 
 export function encodeBundle(bundle: Bundle): EncodedBundle {
-  const parts = bundle.series.map((s) => seriesJson(s, bundle.areas.length));
+  const municipalities = bundle.municipalities ?? [];
+  const parts = [
+    ...bundle.series.map((s) => seriesJson(s, bundle.areas.length)),
+    ...(bundle.municipalSeries ?? []).map((s) => seriesJson(s, municipalities.length)),
+  ];
   const head = JSON.stringify({
     format: BUNDLE_FORMAT,
     vintage: bundle.vintage,
     areas: bundle.areas,
+    municipalities: municipalities.map((m) => ({ code: m.code, name: m.name })),
   });
   const content = Buffer.from(`${head.slice(0, -1)},"series":[${parts.join(',')}]}`, 'utf8');
   const gz = gzipSync(content, { level: 9 });
@@ -105,6 +123,7 @@ export function encodeBundle(bundle: Bundle): EncodedBundle {
 
 const SERIES_KEYS = new Set([
   'id',
+  'level',
   'unit',
   'table',
   'periods',
@@ -120,7 +139,9 @@ const OPTIONAL_KEYS = ['freq', 'preliminary', 'by', 'zones', 'z'];
 const YEAR = /^\d{4}$/;
 const QUARTER = /^\d{4}Q[1-4]$/;
 
-/** Parse bundle content of format 1 or 2 strictly. Every problem names the series and position. */
+const MUNICIPALITY_CODE = /^\d{3}$/;
+
+/** Parse bundle content of format 1, 2 or 3 strictly. Every problem names the series and position. */
 export function parseBundle(text: string): Bundle {
   const fail = (message: string): never => {
     throw new Error(`statistics bundle: ${message}`);
@@ -134,23 +155,65 @@ export function parseBundle(text: string): Bundle {
   const doc = json as Record<string, unknown>;
   const format = doc.format;
   if (typeof format !== 'number' || !BUNDLE_FORMATS.includes(format)) {
-    fail(`format ${String(format)}, expected ${BUNDLE_FORMATS.join(' or ')}`);
+    fail(`format ${String(format)}, expected one of ${BUNDLE_FORMATS.join(', ')}`);
   }
   if (!Number.isInteger(doc.vintage)) fail('vintage is not an integer');
   const areas = doc.areas;
   if (!Array.isArray(areas) || !areas.every((a) => typeof a === 'string')) {
     fail('areas is not a list of strings');
   }
+  let municipalities: Municipality[] = [];
+  if (format === 3) {
+    const list = doc.municipalities;
+    if (
+      !Array.isArray(list) ||
+      !(list as unknown[]).every(
+        (m) =>
+          typeof m === 'object' &&
+          m !== null &&
+          Object.keys(m).join() === 'code,name' &&
+          typeof (m as Municipality).code === 'string' &&
+          MUNICIPALITY_CODE.test((m as Municipality).code) &&
+          typeof (m as Municipality).name === 'string',
+      )
+    ) {
+      fail('municipalities is not a list of { code, name } with three-digit codes');
+    }
+    municipalities = (list as Municipality[]).map((m) => ({ code: m.code, name: m.name }));
+    municipalities.forEach((m, i) => {
+      if (i > 0 && !((municipalities[i - 1]?.code ?? '') < m.code)) {
+        fail(`municipalities: ${m.code} is out of code order or repeated`);
+      }
+    });
+  } else if (doc.municipalities !== undefined) {
+    fail(`municipalities in format ${String(format)}`);
+  }
   if (!Array.isArray(doc.series)) fail('series is not a list');
   const A = (areas as string[]).length;
+  const M = municipalities.length;
+  const seen = new Set<string>();
+  let municipal = false;
 
   const series = (doc.series as unknown[]).map((raw, i): SeriesData => {
     const s = raw as Record<string, unknown>;
     const id = typeof s.id === 'string' ? s.id : fail(`series ${i}: no id`);
-    const where = `series ${id}`;
+    if (s.level !== undefined && s.level !== 'kunta') {
+      fail(`series ${id}: level ${JSON.stringify(s.level)} is not kunta`);
+    }
+    const kunta = s.level === 'kunta';
+    const where = `series ${id}${kunta ? ' (kunta)' : ''}`;
     for (const key of Object.keys(s)) {
       if (!SERIES_KEYS.has(key)) fail(`${where}: unknown key ${key}`);
       if (format === 1 && OPTIONAL_KEYS.includes(key)) fail(`${where}: key ${key} in format 1`);
+    }
+    if (kunta && format !== 3) fail(`${where}: level in format ${String(format)}`);
+    if (kunta) municipal = true;
+    else if (municipal) fail(`${where}: a postal code series after the municipality series`);
+    const key = `${kunta ? 'kunta' : 'pno'} ${id}`;
+    if (seen.has(key)) fail(`${where}: occurs twice`);
+    seen.add(key);
+    if (kunta && (s.by !== undefined || s.zones !== undefined || s.z !== undefined)) {
+      fail(`${where}: a municipality series has no zones`);
     }
     if (typeof s.unit !== 'string' || typeof s.table !== 'string')
       fail(`${where}: no unit or table`);
@@ -162,6 +225,7 @@ export function parseBundle(text: string): Bundle {
       id,
       unit: s.unit as string,
       table: s.table as string,
+      ...(kunta ? { level: 'kunta' as const } : {}),
       periods: periods as string[],
       values: new Float64Array(0),
       states: new Uint8Array(0),
@@ -223,9 +287,12 @@ export function parseBundle(text: string): Bundle {
       out.by = 'zone';
     }
 
-    const W = seriesWidth(out, A);
-    const indexName =
-      out.by === 'zone' ? (k: number) => out.zones?.[k]?.id : (k: number) => (areas as string[])[k];
+    const W = kunta ? M : seriesWidth(out, A);
+    const indexName = kunta
+      ? (k: number) => municipalities[k]?.code
+      : out.by === 'zone'
+        ? (k: number) => out.zones?.[k]?.id
+        : (k: number) => (areas as string[])[k];
     const coarseAllowed = out.zones !== undefined && out.by === undefined;
     const P = out.periods.length;
     const v = s.v;
@@ -265,5 +332,11 @@ export function parseBundle(text: string): Bundle {
     return out;
   });
 
-  return { vintage: doc.vintage as number, areas: areas as string[], series };
+  return {
+    vintage: doc.vintage as number,
+    areas: areas as string[],
+    series: series.filter((s) => s.level === undefined),
+    municipalities,
+    municipalSeries: series.filter((s) => s.level === 'kunta'),
+  };
 }

@@ -3,13 +3,14 @@
 
 import { isPostalCode } from '../../src/core/postal-code.ts';
 import { CellState } from '../px/parse-px.ts';
-import type { Catalogue } from './catalogue.ts';
+import { seriesLevel, type Catalogue, type SeriesSpec } from './catalogue.ts';
 import { seriesWidth, type SeriesData } from './select.ts';
 
 /** Problems listed per series before the rest are only counted. */
 const PER_SERIES = 10;
 const PLAIN_YEAR = /^\d{4}$/;
 const QUARTER = /^\d{4}Q[1-4]$/;
+const MUNICIPALITY_CODE = /^\d{3}$/;
 
 /**
  * @param areas the postal codes the series are indexed by
@@ -41,8 +42,64 @@ export function checkSeries(
     );
   }
 
+  const specs = catalogue.series.filter((s) => seriesLevel(s) === 'pno');
+  problems.push(...checkLevel(series, specs, areas, 'areas'));
+  return problems;
+}
+
+/**
+ * Data tests on the `kunta` level series.
+ *
+ * @param municipalities the municipality codes the series are indexed by
+ * @param expected the municipality codes of the current geometry
+ */
+export function checkMunicipalSeries(
+  series: readonly SeriesData[],
+  municipalities: readonly string[],
+  expected: readonly string[],
+  catalogue: Catalogue,
+): string[] {
+  const problems: string[] = [];
+  for (const [i, code] of municipalities.entries()) {
+    if (!MUNICIPALITY_CODE.test(code)) {
+      problems.push(`municipalities: "${code}" is not a three-digit municipality code`);
+    } else if (i > 0 && !((municipalities[i - 1] ?? '') < code)) {
+      problems.push(`municipalities: ${code} is out of code order or repeated`);
+    }
+  }
+  if (municipalities.join() !== expected.join()) {
+    const inData = new Set(municipalities);
+    const inGeometry = new Set(expected);
+    const extra = municipalities.filter((m) => !inGeometry.has(m));
+    const missing = expected.filter((m) => !inData.has(m));
+    problems.push(
+      `municipalities: ${municipalities.length} municipalities, the geometry has ${expected.length}` +
+        (missing.length ? `; missing ${missing.slice(0, 10).join(', ')}` : '') +
+        (extra.length ? `; not in the geometry ${extra.slice(0, 10).join(', ')}` : ''),
+    );
+  }
+  for (const s of series) {
+    if (s.level !== 'kunta') problems.push(`${s.id}: not a municipality series`);
+    if (s.zones !== undefined || s.by !== undefined)
+      problems.push(`${s.id}: a municipality series has zones`);
+  }
+  const specs = catalogue.series.filter((s) => seriesLevel(s) === 'kunta');
+  problems.push(
+    ...checkLevel(series, specs, municipalities, 'municipalities').map((p) => `kunta ${p}`),
+  );
+  return problems;
+}
+
+/** The checks of one level's series against that level's catalogue entries. */
+function checkLevel(
+  series: readonly SeriesData[],
+  specs: readonly SeriesSpec[],
+  areas: readonly string[],
+  indexWhat: string,
+): string[] {
+  const problems: string[] = [];
   const ids = series.map((s) => s.id);
-  const wanted = catalogue.series.map((s) => s.id);
+  const wanted = specs.map((s) => s.id);
   for (const id of wanted) if (!ids.includes(id)) problems.push(`${id}: catalogued series missing`);
   for (const id of ids) if (!wanted.includes(id)) problems.push(`${id}: not in the catalogue`);
   if (problems.length === 0 && ids.join() !== wanted.join()) {
@@ -51,7 +108,7 @@ export function checkSeries(
 
   const A = areas.length;
   for (const s of series) {
-    const spec = catalogue.series.find((c) => c.id === s.id);
+    const spec = specs.find((c) => c.id === s.id);
     if (!spec) continue;
     const own: string[] = [];
     const P = s.periods.length;
@@ -80,7 +137,7 @@ export function checkSeries(
     const W = seriesWidth(s, A);
     const nameOf = s.by === 'zone' ? (i: number) => s.zones?.[i]?.id : (i: number) => areas[i];
     if (s.values.length !== W * P || s.states.length !== W * P) {
-      const what = s.by === 'zone' ? 'zones' : 'areas';
+      const what = s.by === 'zone' ? 'zones' : indexWhat;
       problems.push(`${s.id}: ${s.states.length} entries, expected ${W} ${what} × ${P} periods`);
       continue;
     }
@@ -123,7 +180,7 @@ export function checkSeries(
       }
       const [low, high] = spec.coverage;
       if (withValue < low || withValue > high) {
-        const what = s.by === 'zone' ? 'regions' : 'areas';
+        const what = s.by === 'zone' ? 'regions' : indexWhat;
         problems.push(
           `${s.id}: ${withValue} ${what} with a value in ${s.periods[P - 1]}, expected ${low}–${high}`,
         );

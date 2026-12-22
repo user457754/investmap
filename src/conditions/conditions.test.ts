@@ -80,17 +80,19 @@ const input = (stats: StatCondition[]) =>
   ] as const;
 
 /** Enough of a MapLibre map to follow the layers, their order, filters and paint. */
-function fakeMap() {
+function fakeMap(level = 'pno') {
   const layers: {
     id: string;
     filter?: unknown;
     paint: Record<string, unknown>;
     layout: Record<string, unknown>;
-  }[] = ['pno-fill', 'pno-nodata', 'pno-line', 'pno-selected'].map((id) => ({
-    id,
-    paint: {},
-    layout: {},
-  }));
+  }[] = ['fill', 'nodata', 'line', 'selected']
+    .map((kind) => `${level}-${kind}`)
+    .map((id) => ({
+      id,
+      paint: {},
+      layout: {},
+    }));
   const find = (id: string) => layers.find((l) => l.id === id);
   const map = {
     getLayer: find,
@@ -164,7 +166,7 @@ describe('conditions', () => {
     assert.deepEqual(find('cond-0')?.filter, ['match', ['id'], [10, 11], true, false]);
     assert.deepEqual(find('pno-nodata')?.filter, ['match', ['id'], [12, 13], true, false]);
     assert.deepEqual(find('cond-outline')?.filter, ['match', ['id'], [10], true, false]);
-    assert.deepEqual(count, { opacity: layerOpacity(2), allMet: null });
+    assert.deepEqual(count, { opacity: layerOpacity(2), allMet: null, level: 'pno' });
 
     assert.equal(legend.title, '2 ehtoa');
     assert.deepEqual(
@@ -194,7 +196,7 @@ describe('conditions', () => {
     const { map, layers } = fakeMap();
     const conditions = createConditions({ map, manifest: MANIFEST, ids: IDS });
     const { count, legend } = conditions.render(...input(STATS.slice(0, 1)), { shops: 5 });
-    assert.deepEqual(count, { opacity: layerOpacity(2), allMet: [10, 11] });
+    assert.deepEqual(count, { opacity: layerOpacity(2), allMet: [10, 11], level: 'pno' });
     assert.ok(!layers.some((l) => l.id === 'cond-outline'));
     assert.equal(
       plain(legend.note),
@@ -211,6 +213,27 @@ describe('conditions', () => {
       ['pno-fill', 'pno-nodata', 'pno-line', 'pno-selected'],
     );
     assert.equal(layers[0]?.paint['fill-opacity'], 0.75);
+  });
+
+  test('at the Kunta level, on the municipality layers, and the outline goes on the zones by municipality', () => {
+    const { map, layers } = fakeMap('kunta');
+    const conditions = createConditions({ map, manifest: MANIFEST, ids: IDS, level: 'kunta' });
+    const { count } = conditions.render(...input(STATS), {});
+    assert.deepEqual(
+      layers.map((l) => l.id),
+      [
+        'kunta-fill',
+        'cond-0',
+        'cond-1',
+        'kunta-nodata',
+        'kunta-line',
+        'cond-outline',
+        'kunta-selected',
+      ],
+    );
+    assert.equal(count.level, 'kunta');
+    const shops = conditions.render(...input(STATS.slice(0, 1)), { shops: 5 });
+    assert.deepEqual(shops.count, { opacity: layerOpacity(2), allMet: [10, 11], level: 'kunta' });
   });
 
   test('fewer conditions remove the extra layers; one condition has no outline', () => {

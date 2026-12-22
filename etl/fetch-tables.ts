@@ -68,7 +68,7 @@ export async function fetchTables(options: FetchTablesOptions): Promise<FetchTab
   for (const table of options.tables ?? TABLES) {
     let result: TableResult;
     try {
-      const found = await discoverTable(table, getListing);
+      const found = await discoverTable(table, getListing, options.vintage);
       const { source, body } = await download(found, options);
       let parsed;
       try {

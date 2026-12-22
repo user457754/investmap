@@ -7,6 +7,8 @@
 // means: its data in the data manifest and its tiles in the site build, its switch texts in fi.ts,
 // and its overlay definition in src/distance-layers/ (map style, popup, texts), loaded on demand.
 
+import type { Level } from './level.ts';
+
 export interface DistanceLayerInfo {
   /** Layer id: its key in the link (`shops=5`) and the prefix of its element and map layer ids. */
   id: string;
@@ -26,12 +28,13 @@ export const DISTANCE_LAYERS: readonly DistanceLayerInfo[] = [
 /**
  * Conditions mode: instead of dimming beyond its distance, each layer that is on adds one
  * translucent layer of the conditions colour within its distance, at `opacity`. `allMet` lists the
- * postal code areas (feature ids) that meet every statistic condition, inside which the zone's
- * edge is outlined; null for no outline.
+ * areas of `level` (feature ids) that meet every statistic condition, inside which the zone's edge
+ * is outlined; null for no outline.
  */
 export interface CountMode {
   opacity: number;
   allMet: readonly number[] | null;
+  level: Level;
 }
 
 /** Each layer that is on, by id, with its distance in km. */

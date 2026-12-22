@@ -23,6 +23,18 @@ export const HATCH_IMAGE = 'nodata-hatch';
 export const LINE_LAYER = 'pno-line';
 export const SELECTED_LAYER = 'pno-selected';
 
+/**
+ * The source and layers of a level: `pno` (the constants above) or `kunta`. The source, its tile
+ * layer and the layer names' prefix are the level's name.
+ */
+export const levelLayers = (level: string) => ({
+  source: level,
+  fill: `${level}-fill`,
+  noData: `${level}-nodata`,
+  line: `${level}-line`,
+  selected: `${level}-selected`,
+});
+
 const LICENCE_URL = 'https://creativecommons.org/licenses/by/4.0/deed.fi';
 const SELECTED: ExpressionSpecification = ['boolean', ['feature-state', 'selected'], false];
 
@@ -89,24 +101,28 @@ export function colouring(classification: Classification, ids: readonly number[]
 /** The value colours' opacity; conditions mode sets it to 0 so the areas stay clickable. */
 export const FILL_OPACITY = 0.75;
 
-export function areaLayers(colours: Colouring = NO_COLOURING): LayerSpecification[] {
-  const base = { source: SOURCE_ID, 'source-layer': SOURCE_LAYER } as const;
+export function areaLayers(
+  colours: Colouring = NO_COLOURING,
+  level = SOURCE_ID,
+): LayerSpecification[] {
+  const ids = levelLayers(level);
+  const base = { source: ids.source, 'source-layer': ids.source } as const;
   return [
     {
-      id: FILL_LAYER,
+      id: ids.fill,
       type: 'fill',
       ...base,
       paint: { 'fill-color': colours.colour, 'fill-opacity': FILL_OPACITY },
     },
     {
-      id: NO_DATA_LAYER,
+      id: ids.noData,
       type: 'fill',
       ...base,
       filter: colours.noData,
       paint: { 'fill-pattern': HATCH_IMAGE, 'fill-opacity': 0.75 },
     },
     {
-      id: LINE_LAYER,
+      id: ids.line,
       type: 'line',
       ...base,
       paint: {
@@ -116,7 +132,7 @@ export function areaLayers(colours: Colouring = NO_COLOURING): LayerSpecificatio
       },
     },
     {
-      id: SELECTED_LAYER,
+      id: ids.selected,
       type: 'line',
       ...base,
       paint: {

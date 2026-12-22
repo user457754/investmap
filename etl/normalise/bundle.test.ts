@@ -4,6 +4,7 @@ import { gunzipSync } from 'node:zlib';
 
 import { CellState } from '../px/parse-px.ts';
 import { encodeBundle, parseBundle, seriesJson, sha256, type Bundle } from './bundle.ts';
+import type { SeriesData } from './select.ts';
 import { AREAS, selectFixtures, zoneFixtures } from './test-fixtures.ts';
 
 function fixtureBundle(): Bundle {
@@ -16,6 +17,7 @@ function zoneBundle(): Bundle {
 
 interface Doc {
   format: number;
+  municipalities?: { code: string; name: string }[];
   vintage: number;
   areas: string[];
   series: {
@@ -37,7 +39,8 @@ const doc = (content: Buffer): Doc => JSON.parse(content.toString('utf8')) as Do
 
 test('the bundle holds the vintage, the areas and every series in order', () => {
   const d = doc(encodeBundle(fixtureBundle()).content);
-  assert.equal(d.format, 2);
+  assert.equal(d.format, 3);
+  assert.deepEqual(d.municipalities, []);
   assert.equal(d.vintage, 2026);
   assert.deepEqual(d.areas, AREAS);
   assert.deepEqual(
@@ -101,7 +104,7 @@ test('gzip -> parse round trip gives the same series', () => {
 test('parse errors name the problem and the position', () => {
   const base = (): Doc => doc(encodeBundle(fixtureBundle()).content);
   const parse = (d: Doc) => () => parseBundle(JSON.stringify(d));
-  assert.throws(parse({ ...base(), format: 3 }), /format 3, expected 1 or 2/);
+  assert.throws(parse({ ...base(), format: 4 }), /format 4, expected one of 1, 2, 3/);
 
   const short = base();
   short.series[0]!.v[1] = [1, 2];
@@ -180,10 +183,12 @@ test('format 2 round trip keeps the zone fields', () => {
 
 test('Reading an older release: a format 1 bundle is accepted as is', () => {
   const d = doc(encodeBundle(fixtureBundle()).content);
+  delete d.municipalities;
   const format1 = JSON.stringify({ ...d, format: 1 });
   const parsed = parseBundle(format1);
   assert.deepEqual(parsed.series, fixtureBundle().series);
   const withZones = doc(encodeBundle(zoneBundle()).content);
+  delete withZones.municipalities;
   assert.throws(
     () => parseBundle(JSON.stringify({ ...withZones, format: 1 })),
     /series price_m2_q-studio: key freq in format 1/,
@@ -221,8 +226,8 @@ test('format 2 rules: z length, coarse without zones, zone-indexed arrays, unkno
   );
 
   const unknown = base();
-  (at(unknown, 'population') as Record<string, unknown>).level = 'x';
-  assert.throws(parse(unknown), /series population: unknown key level/);
+  (at(unknown, 'population') as Record<string, unknown>).colour = 'x';
+  assert.throws(parse(unknown), /series population: unknown key colour/);
 
   const lonely = base();
   delete at(lonely, 'price_m2_q-flat2').z;
@@ -235,4 +240,150 @@ test('format 2 rules: z length, coarse without zones, zone-indexed arrays, unkno
   const period = base();
   at(period, 'price_m2_q-flat2').periods[0] = '2026';
   assert.throws(parse(period), /period "2026" does not fit its frequency/);
+});
+
+// --- Format 3: municipalities ---------------------------------------------------------------
+
+const MUNICIPALITIES = [
+  { code: '091', name: 'Helsinki' },
+  { code: '179', name: 'Jyväskylä' },
+];
+
+/** A municipality series over MUNICIPALITIES for 2024 and 2025; null is missing. */
+function municipal(id: string, rows: (number | null)[][]): SeriesData {
+  const values = rows.flat().map((v) => v ?? NaN);
+  return {
+    id,
+    level: 'kunta',
+    unit: 'persons',
+    table: '142h',
+    periods: ['2024', '2025'],
+    values: Float64Array.from(values),
+    states: Uint8Array.from(
+      values.map((v) => (Number.isNaN(v) ? CellState.missing : CellState.ok)),
+    ),
+  };
+}
+
+function kuntaBundle(): Bundle {
+  return {
+    ...fixtureBundle(),
+    municipalities: MUNICIPALITIES,
+    municipalSeries: [
+      municipal('population', [
+        [674500, 146000],
+        [684018, 148000],
+      ]),
+      municipal('crimes', [
+        [60000, null],
+        [61000, 9000],
+      ]),
+    ],
+  };
+}
+
+test('Bundle format 3: municipalities, then the municipality series after the postal series', () => {
+  const encoded = encodeBundle(kuntaBundle());
+  const d = doc(encoded.content);
+  assert.deepEqual(d.municipalities, MUNICIPALITIES);
+  assert.deepEqual(
+    d.series.map((s) => `${s.id}${(s as { level?: string }).level ? ' kunta' : ''}`),
+    [
+      'price_m2-studio',
+      'price_m2-flat2',
+      'transactions-studio',
+      'population',
+      'household_size',
+      'population kunta',
+      'crimes kunta',
+    ],
+  );
+  const crimes = d.series.at(-1);
+  assert.deepEqual(Object.keys(crimes ?? {}), [
+    'id',
+    'level',
+    'unit',
+    'table',
+    'periods',
+    'v',
+    's',
+  ]);
+  assert.deepEqual(crimes?.v, [
+    [60000, null],
+    [61000, 9000],
+  ]);
+  assert.deepEqual(crimes?.s, [
+    [0, 3],
+    [0, 0],
+  ]);
+  // The postal code series serialise as before.
+  const postal = encodeBundle(fixtureBundle());
+  assert.deepEqual(encoded.seriesSha256.slice(0, 5), postal.seriesSha256);
+  assert.equal(encoded.seriesSha256.length, 7);
+});
+
+test('format 3 round trip: the same id at both levels, each in its own list', () => {
+  const original = kuntaBundle();
+  const encoded = encodeBundle(original);
+  const parsed = parseBundle(gunzipSync(encoded.gz).toString('utf8'));
+  assert.deepEqual(parsed.series, original.series);
+  assert.deepEqual(parsed.municipalities, MUNICIPALITIES);
+  assert.deepEqual(parsed.municipalSeries, original.municipalSeries);
+  assert.ok(parsed.series.every((s) => s.level === undefined));
+  assert.equal(encodeBundle(parsed).contentSha256, encoded.contentSha256);
+  // A format 2 release reads with no municipalities.
+  const older = doc(encodeBundle(fixtureBundle()).content);
+  delete older.municipalities;
+  const two = parseBundle(JSON.stringify({ ...older, format: 2 }));
+  assert.deepEqual([two.municipalities, two.municipalSeries], [[], []]);
+});
+
+test('format 3 rules: municipality order, widths, no zones, levels, order of series', () => {
+  const base = (): Doc => doc(encodeBundle(kuntaBundle()).content);
+  const parse = (d: Doc) => () => parseBundle(JSON.stringify(d));
+  const last = (d: Doc) => d.series.at(-1) as Doc['series'][number] & Record<string, unknown>;
+
+  const unordered = base();
+  unordered.municipalities = [...MUNICIPALITIES].reverse();
+  assert.throws(parse(unordered), /municipalities: 091 is out of code order or repeated/);
+
+  const badCode = base();
+  badCode.municipalities = [{ code: 'KU091', name: 'Helsinki' }, MUNICIPALITIES[1]!];
+  assert.throws(parse(badCode), /municipalities is not a list of \{ code, name \}/);
+
+  const wide = base();
+  last(wide).v[0] = [1, 2, 3];
+  assert.throws(parse(wide), /series crimes \(kunta\): v\[0\] does not have 2 entries/);
+
+  const missingValue = base();
+  last(missingValue).v[0]![1] = 5;
+  assert.throws(parse(missingValue), /series crimes \(kunta\) 179 2024: a value with state 3/);
+
+  const zoned = base();
+  last(zoned).by = 'zone';
+  assert.throws(parse(zoned), /series crimes \(kunta\): a municipality series has no zones/);
+
+  const badLevel = base();
+  last(badLevel).level = 'pno';
+  assert.throws(parse(badLevel), /series crimes: level "pno" is not kunta/);
+
+  const twice = base();
+  twice.series.push({ ...last(twice) });
+  assert.throws(parse(twice), /series crimes \(kunta\): occurs twice/);
+
+  const postalLast = base();
+  postalLast.series.push(postalLast.series.shift()!);
+  assert.throws(
+    parse(postalLast),
+    /series price_m2-studio: a postal code series after the municipality series/,
+  );
+
+  const inFormat2 = base();
+  delete inFormat2.municipalities;
+  assert.throws(
+    parse({ ...inFormat2, format: 2 }),
+    /series population \(kunta\): level in format 2/,
+  );
+  const listInFormat2 = doc(encodeBundle(fixtureBundle()).content);
+  assert.throws(parse({ ...listInFormat2, format: 2 }), /municipalities in format 2/);
 });

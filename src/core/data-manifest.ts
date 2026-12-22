@@ -4,6 +4,8 @@
 // table the file that assigns each postal code area to its price or rent area, and per yearly
 // series its reference values (medians) and percentile files, and per two-digit postal code prefix
 // the area series file of the area panel.
+// At the Kunta level it names the municipality index, the municipality tiles and the value files of
+// the municipality series, when the statistics release has them (see kunta-manifest.ts).
 // The app validates it, since it arrives over the network.
 
 import type { AreaIndex } from './area-index.ts';
@@ -92,6 +94,12 @@ export interface DataManifest {
   series?: Record<string, string>;
   /** The grocery shop layer, when the build has a shop release. */
   shops?: ShopsManifest;
+  /**
+   * The Kunta level, when the statistics release has municipality series: only checked to be an
+   * object here, so that start-up does not carry its parser. The Kunta level's code checks it with
+   * `parseKuntaManifest` (kunta-manifest.ts) when the level is first chosen.
+   */
+  kunta?: object;
 }
 
 /**
@@ -128,10 +136,10 @@ export const ZONES_PATH = /^data\/z\/[0-9a-z]{2,8}\.[0-9a-f]{8}\.json$/;
 const SOURCE = /^[0-9a-z]{2,8}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
-const isObject = (x: unknown): x is Record<string, unknown> =>
+export const isObject = (x: unknown): x is Record<string, unknown> =>
   typeof x === 'object' && x !== null && !Array.isArray(x);
 
-function invalid(): never {
+export function invalid(): never {
   throw new Error('data manifest is not valid');
 }
 
@@ -277,6 +285,7 @@ export function parseManifest(json: unknown): DataManifest {
     ...sourcesField(json['sources']),
     ...areaSeriesField(json['series']),
     ...shopsField(json['shops']),
+    ...(isObject(json['kunta']) ? { kunta: json['kunta'] } : {}),
   };
 }
 

@@ -9,7 +9,7 @@ import {
   type ValueFile,
   type ZoneFile,
 } from '../core/data-manifest.ts';
-import { mapMetric, type MetricId } from '../core/map-metrics.ts';
+import { isMetricId, mapMetric, type MetricId } from '../core/map-metrics.ts';
 import type { Selection } from '../core/selection.ts';
 import { t, type MessageId } from '../i18n/index.ts';
 import { formatNumber, metricLabel } from '../map/format.ts';
@@ -24,8 +24,10 @@ import {
   type TableRow,
 } from './rows.ts';
 
-/** What the table shows: the map's current selection and its loaded files. */
+/** What the table shows: the level's areas and data, the map's selection and its loaded files. */
 export interface TableState {
+  index: AreaIndex;
+  manifest: DataManifest;
   selection: Selection;
   values: ValueFile;
   zones: ZoneFile | null;
@@ -34,8 +36,6 @@ export interface TableState {
 
 export interface TableViewOptions {
   root: HTMLElement;
-  manifest: DataManifest;
-  index: AreaIndex;
   onSelect: (code: string) => void;
   onClose: () => void;
   /** Receives the time of each render in milliseconds. */
@@ -75,7 +75,7 @@ function el<K extends keyof HTMLElementTagNameMap>(
 }
 
 export function createTableView(options: TableViewOptions): TableView {
-  const { root, manifest, index, onSelect, onClose, onRendered } = options;
+  const { root, onSelect, onClose, onRendered } = options;
 
   const close = el('button', t('table.close'), 'table-close');
   close.type = 'button';
@@ -122,13 +122,21 @@ export function createTableView(options: TableViewOptions): TableView {
   let transactionsPath: string | undefined;
   let seq = 0;
 
+  // Municipalities have three-digit codes, and their name is the municipality.
+  const isKunta = () => state?.index.codes[0]?.length === 3;
+
   function buildColumns(s: TableState): Column[] {
     const metric = mapMetric(s.selection.metric);
-    const cols: Column[] = [
-      { key: 'code', label: t('table.code') },
-      { key: 'name', label: t('table.name') },
-      { key: 'municipality', label: t('table.municipality') },
-    ];
+    const cols: Column[] = isKunta()
+      ? [
+          { key: 'code', label: t('table.kuntaCode') },
+          { key: 'name', label: t('table.municipality') },
+        ]
+      : [
+          { key: 'code', label: t('table.code') },
+          { key: 'name', label: t('table.name') },
+          { key: 'municipality', label: t('table.municipality') },
+        ];
     if (s.zones) {
       const zone: MessageId = metric.group === 'rents' ? 'details.rentArea' : 'details.priceArea';
       cols.push({ key: 'zone', label: t(zone) });
@@ -182,7 +190,9 @@ export function createTableView(options: TableViewOptions): TableView {
     const button = el('button');
     button.type = 'button';
     th.append(button);
-    template.append(th, el('td'), el('td'));
+    const kunta = isKunta();
+    template.append(th, el('td'));
+    if (!kunta) template.append(el('td'));
     if (state?.zones) template.append(el('td'));
     template.append(el('td', undefined, 'num'));
     if (transactions) template.append(el('td', undefined, 'num'));
@@ -196,12 +206,14 @@ export function createTableView(options: TableViewOptions): TableView {
       rowButton.dataset['code'] = row.code;
       rowButton.setAttribute(
         'aria-label',
-        t('table.select', { code: row.code, name: row.name, municipality: row.municipality }),
+        kunta
+          ? t('table.selectKunta', { code: row.code, name: row.name })
+          : t('table.select', { code: row.code, name: row.name, municipality: row.municipality }),
       );
       let c = 1;
       const next = () => cells[c++] as HTMLTableCellElement;
       next().textContent = row.name;
-      next().textContent = row.municipality;
+      if (!kunta) next().textContent = row.municipality;
       if (state?.zones) next().textContent = row.zoneName ?? '';
       const value = next();
       value.textContent = row.text;
@@ -249,8 +261,9 @@ export function createTableView(options: TableViewOptions): TableView {
       sortKey = 'code';
       direction = 'ascending';
     }
+    filter.placeholder = t(isKunta() ? 'table.filterHintKunta' : 'table.filterHint');
     rows = tableRows({
-      index,
+      index: state.index,
       unit: metric.unit,
       values: state.values,
       transactions,
@@ -277,14 +290,16 @@ export function createTableView(options: TableViewOptions): TableView {
   return {
     async update(next) {
       const mine = ++seq;
-      const path = WITH_TRANSACTIONS.includes(next.selection.metric)
-        ? valueFilePath(manifest, { ...next.selection, metric: 'transactions' })
-        : undefined;
+      // The Kunta level has no transaction counts.
+      const path =
+        WITH_TRANSACTIONS.includes(next.selection.metric) && isMetricId('transactions')
+          ? valueFilePath(next.manifest, { ...next.selection, metric: 'transactions' })
+          : undefined;
       // The transactions file loads before the table is filled, so it is built once. Without it
       // the column is left out.
       let file: ValueFile | null = path === transactionsPath ? transactions : null;
       if (path && path !== transactionsPath) {
-        file = await loadValues(path, index.codes.length).catch(() => null);
+        file = await loadValues(path, next.index.codes.length).catch(() => null);
       }
       if (mine !== seq) return; // a later selection won
       state = next;

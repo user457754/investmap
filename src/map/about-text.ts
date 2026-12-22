@@ -7,8 +7,12 @@ import {
   type SourcesFile,
 } from '../core/sources.ts';
 import { fi } from '../i18n/fi.ts';
+import { fiKuntaAbout } from '../i18n/fi-kunta-about.ts';
 import { ts } from '../i18n/fi-shops.ts';
-import { t, type MessageId } from '../i18n/index.ts';
+import { addMessages, t, type MessageId } from '../i18n/index.ts';
+
+// The Kunta level's source names and explanations load with this view, not at start-up.
+addMessages(fiKuntaAbout);
 
 /** An ISO date or date-time in Finnish date format: `2026-07-01T17:44:10` → `1.7.2026`. */
 export function finnishDate(iso: string): string {
@@ -19,7 +23,9 @@ export function finnishDate(iso: string): string {
 /** The Finnish name of a source, or undefined when the texts have none. */
 export function sourceName(id: string): string | undefined {
   const key = `source.${sourceNameKey(id)}`;
-  return Object.hasOwn(fi, key) ? t(key as MessageId) : undefined;
+  return Object.hasOwn(fi, key) || Object.hasOwn(fiKuntaAbout, key)
+    ? t(key as MessageId)
+    : undefined;
 }
 
 /** One line of the source list: the name and the id with the update date of a table. */
@@ -58,6 +64,17 @@ export const LIMITATIONS: readonly [heading: MessageId, text: MessageId][] = [
   ['about.limit.rents', 'about.limit.rents.text'],
   ['about.limit.statistical', 'about.limit.statistical.text'],
   ['about.limit.changing', 'about.limit.changing.text'],
+];
+
+/** The explanations of the municipality data, in display order: where it comes from, then what
+ * the figures count. */
+export const KUNTA_ABOUT: readonly MessageId[] = [
+  'about.kunta.shapes',
+  'about.kunta.figures',
+  'about.kunta.crimePlace',
+  'about.kunta.crimeKind',
+  'about.kunta.rates',
+  'about.kunta.shared',
 ];
 
 /** The shop data's part of the view: its source, licence, release and limitations. */

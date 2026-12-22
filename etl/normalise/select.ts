@@ -2,6 +2,8 @@
 // period and per area. For postal code tables the areas are those of the current geometry, and
 // areas without a source row stay `missing`. For zone tables they are the table's own area codes
 // (price areas, cities, regions …), which the area assignment later maps to postal code areas.
+// For municipality tables they are the municipality list, and municipalities without a source row
+// stay `missing`.
 
 import { CellState, type PxTable } from '../px/parse-px.ts';
 import type { SeriesSpec, TableSpec } from './catalogue.ts';
@@ -16,6 +18,8 @@ export interface SeriesData {
   id: string;
   unit: string;
   table: string;
+  /** `kunta`: indexed by the municipality list instead of by postal code area. */
+  level?: 'kunta';
   /** Years (`2025`) or quarters (`2026Q3`) in source order. */
   periods: string[];
   /** Absent: yearly. */
@@ -61,8 +65,10 @@ export interface Selection {
    * table's frequency and preliminary periods set.
    */
   series: SeriesData[];
-  /** Postal tables: source codes outside the current areas. */
+  /** Postal and municipality tables: source codes outside the current areas or municipalities. */
   unmapped: UnmappedCode[];
+  /** Municipality tables with a merger map: the codes whose counts were added to another. */
+  merged: { code: string; into: string }[];
   /** Periods whose label carries the preliminary marker `*`. */
   preliminary: string[];
 }
@@ -78,6 +84,7 @@ export function selectSeries(
   px: PxTable,
   table: TableSpec,
   specs: readonly SeriesSpec[],
+  /** The postal codes of the current areas, or for a municipality table the municipality list. */
   areas: readonly string[],
 ): Selection {
   const fail = (message: string): never => {
@@ -88,14 +95,26 @@ export function selectSeries(
     `${dims[i]?.name} (${dims[i]?.variableCode ?? 'no variable code'})`;
 
   const zone = table.kind === 'zone';
-  const prefix = zone ? AREA_PREFIX : POSTAL_PREFIX;
-  const what = zone ? 'area' : 'postal code';
-  const postalDims = dims.flatMap((d, i) => (d.variableCode?.startsWith(prefix) ? [i] : []));
-  if (postalDims.length !== 1) {
-    fail(
-      `expected one ${what} dimension with a ${prefix}… variable code, ` +
-        `found ${postalDims.length} among ${dims.map((_, i) => describe(i)).join(', ')}`,
-    );
+  const municipal = table.kind === 'municipality';
+  let postalDims: number[];
+  if (municipal) {
+    postalDims = dims.flatMap((d, i) => (d.variableCode === table.areaVariable ? [i] : []));
+    if (postalDims.length !== 1) {
+      fail(
+        `expected one municipality dimension with the variable code ${table.areaVariable}, ` +
+          `found ${postalDims.length} among ${dims.map((_, i) => describe(i)).join(', ')}`,
+      );
+    }
+  } else {
+    const prefix = zone ? AREA_PREFIX : POSTAL_PREFIX;
+    const what = zone ? 'area' : 'postal code';
+    postalDims = dims.flatMap((d, i) => (d.variableCode?.startsWith(prefix) ? [i] : []));
+    if (postalDims.length !== 1) {
+      fail(
+        `expected one ${what} dimension with a ${prefix}… variable code, ` +
+          `found ${postalDims.length} among ${dims.map((_, i) => describe(i)).join(', ')}`,
+      );
+    }
   }
   const timeDims = dims.flatMap((d, i) => (d.isTime ? [i] : []));
   if (timeDims.length !== 1) fail(`expected one period dimension, found ${timeDims.length}`);
@@ -153,12 +172,31 @@ export function selectSeries(
 
   const codes = postal.codes;
   if (new Set(codes).size !== codes.length)
-    fail(`a${zone ? 'n area' : ' postal'} code occurs twice`);
+    fail(`a${zone || municipal ? 'n area' : ' postal'} code occurs twice`);
   const areaIndex = new Map(areas.map((a, i) => [a, i]));
-  const exclude = new Set(zone ? [] : table.exclude);
-  const target = zone
-    ? codes.map((_, i) => i)
-    : codes.map((c) => (exclude.has(c) ? EXCLUDED : (areaIndex.get(c) ?? UNMAPPED)));
+  let target: number[];
+  if (table.kind === 'zone') target = codes.map((_, i) => i);
+  else if (table.kind === 'municipality') {
+    target = codes.map((c) => {
+      const code = table.municipalityCode.exec(c)?.[1];
+      if (code === undefined) return EXCLUDED;
+      const into = table.merged?.[code];
+      return areaIndex.get(into ?? code) ?? UNMAPPED;
+    });
+  } else {
+    const exclude = new Set(table.exclude);
+    target = codes.map((c) => (exclude.has(c) ? EXCLUDED : (areaIndex.get(c) ?? UNMAPPED)));
+  }
+
+  // Municipality tables: a code published for several municipalities also fills the others.
+  const alsoTo = codes.map((c): number[] => {
+    if (table.kind !== 'municipality') return [];
+    const others = table.alsoFor?.[table.municipalityCode.exec(c)?.[1] ?? ''] ?? [];
+    return others.flatMap((m) => {
+      const at = areaIndex.get(m);
+      return at === undefined ? [] : [at];
+    });
+  });
 
   const A = zone ? codes.length : areas.length;
   const P = periods.length;
@@ -167,6 +205,7 @@ export function selectSeries(
       id: spec.id,
       unit: spec.unit,
       table: table.id,
+      ...(municipal ? { level: 'kunta' as const } : {}),
       periods: [...periods],
       values: new Float64Array(A * P).fill(NaN),
       states: new Uint8Array(A * P).fill(CellState.missing),
@@ -176,6 +215,9 @@ export function selectSeries(
     return out;
   });
   const latestOkOfCode = new Map<number, number>();
+  // With a merger map, two codes can fill one municipality: their cells are added up.
+  const adds = table.kind === 'municipality' && table.merged !== undefined;
+  const written = adds ? series.map(() => new Uint8Array(A * P)) : [];
 
   // One pass over the cells in data order (the last dimension changes fastest).
   const index = dims.map(() => 0);
@@ -191,9 +233,18 @@ export function selectSeries(
       const state = px.states[c] ?? CellState.missing;
       if (t >= 0) {
         const out = series[s]!;
-        const k = p * A + t;
-        out.states[k] = state;
-        out.values[k] = state === CellState.ok ? (px.values[c] ?? NaN) : NaN;
+        const value = state === CellState.ok ? (px.values[c] ?? NaN) : NaN;
+        for (const at of [t, ...(alsoTo[codeAt] ?? [])]) {
+          const k = p * A + at;
+          const seen = written[s];
+          if (seen !== undefined && seen[k] === 1) {
+            addCell(out, k, state, value);
+            continue;
+          }
+          if (seen !== undefined) seen[k] = 1;
+          out.states[k] = state;
+          out.values[k] = value;
+        }
       } else if (t === UNMAPPED && state === CellState.ok) {
         if (p > (latestOkOfCode.get(codeAt) ?? -1)) latestOkOfCode.set(codeAt, p);
       }
@@ -217,13 +268,71 @@ export function selectSeries(
     unmapped.push(entry);
   });
 
+  const merged: Selection['merged'] = [];
+  if (table.kind === 'municipality' && table.merged !== undefined) {
+    for (const c of codes) {
+      const code = table.municipalityCode.exec(c)?.[1];
+      const into = code === undefined ? undefined : table.merged[code];
+      if (code !== undefined && into !== undefined) merged.push({ code, into });
+    }
+  }
+
   return {
     table: table.id,
     areaVariable: postal.variableCode ?? '',
     codes,
     labels: postal.labels.map((l) => l.trim()),
-    series,
+    series: series.map((out, s) => {
+      const change = specs[s]?.change;
+      return change === undefined ? out : changeSeries(out, change.years, A, fail);
+    }),
     unmapped,
+    merged,
     preliminary,
   };
+}
+
+/** Add a cell to one already written: ok only when both are ok, else the worse state. */
+function addCell(out: SeriesData, k: number, state: number, value: number): void {
+  const before = out.states[k] ?? CellState.missing;
+  if (before === CellState.ok && state === CellState.ok) {
+    out.values[k] = (out.values[k] ?? NaN) + value;
+    return;
+  }
+  out.states[k] = Math.max(before, state);
+  out.values[k] = NaN;
+}
+
+/**
+ * The change, in %, from the first period to the period `years` later, rounded to one decimal:
+ * one period, the target. Ok only when both cells are ok and the base is positive; otherwise the
+ * worse of the two states, and missing for a base of zero.
+ */
+function changeSeries(
+  s: SeriesData,
+  years: number,
+  width: number,
+  fail: (message: string) => never,
+): SeriesData {
+  const base = s.periods[0];
+  const target = base === undefined ? undefined : String(Number(base) + years);
+  const t = target === undefined ? -1 : s.periods.indexOf(target);
+  if (t < 0)
+    fail(`${s.id}: no period ${target ?? '(none)'}, ${years} years after the first period`);
+  const values = new Float64Array(width).fill(NaN);
+  const states = new Uint8Array(width).fill(CellState.missing);
+  for (let a = 0; a < width; a++) {
+    const bs = s.states[a] ?? CellState.missing;
+    const ts = s.states[t * width + a] ?? CellState.missing;
+    const b = s.values[a] ?? NaN;
+    if (bs === CellState.ok && ts === CellState.ok) {
+      if (b > 0) {
+        states[a] = CellState.ok;
+        values[a] = Math.round(((s.values[t * width + a] ?? NaN) * 1000) / b - 1000) / 10;
+      }
+    } else states[a] = Math.max(bs, ts);
+  }
+  const out: SeriesData = { ...s, periods: [target!], values, states };
+  delete out.preliminary;
+  return out;
 }

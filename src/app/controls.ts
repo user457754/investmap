@@ -60,57 +60,68 @@ export interface Controls {
   rangeHost: (group: MetricGroup) => HTMLElement | undefined;
   /** Shows or hides a group's note that its values could not be loaded. */
   showError(group: MetricGroup, visible: boolean): void;
+  /** Makes the groups again for another level's manifest. */
+  setManifest(manifest: DataManifest): void;
 }
 
-export function createControls(manifest: DataManifest, events: ControlEvents): Controls {
+export function createControls(initial: DataManifest, events: ControlEvents): Controls {
   const form = byId<HTMLFormElement>('controls');
   const template = byId<HTMLTemplateElement>('stat-group');
   form.setAttribute('aria-label', t('controls.label'));
   form.addEventListener('submit', (e) => e.preventDefault());
-  const metrics = availableMetrics(manifest);
+  let manifest = initial;
   const groups = new Map<MetricGroup, HTMLElement>();
 
-  for (const group of METRIC_GROUPS) {
-    const own = metrics.filter((m) => mapMetric(m).group === group);
-    const section = template.content.firstElementChild?.cloneNode(true) as HTMLElement | undefined;
-    if (!section || own.length === 0) continue;
-    const id = `g-${group}`;
-    // Each element marked `data-id` gets its id with the group as the prefix; `data-for` labels.
-    for (const el of section.querySelectorAll<HTMLElement>('[data-id]')) el.id = id + el.dataset.id;
-    for (const el of section.querySelectorAll<HTMLLabelElement>('[data-for]')) {
-      el.htmlFor = id + el.dataset.for;
-    }
-    // Each element marked `data-t` gets the text of that message.
-    for (const el of section.querySelectorAll<HTMLElement>('[data-t]')) {
-      el.textContent = t(el.dataset.t as MessageId);
-    }
-    const tick = part<HTMLInputElement>(section, 'input');
-    part(section, 'label').textContent = groupLabel(group);
-    const metric = part<HTMLSelectElement>(section, `#${id}-metric`);
-    setOptions(
-      metric,
-      own.map((m) => [m, metricLabel(m)]),
-    );
-    for (const input of part(section, '.sgroup-frequency').querySelectorAll('input')) {
-      input.name = `${id}-frequency`;
-      input.addEventListener('change', () => {
-        if (input.checked && isFrequency(input.value)) {
-          void events.onChange(group, { frequency: input.value });
-        }
+  /** A group for each of the manifest's metric groups of the shown level that has data. */
+  function build(): void {
+    for (const section of groups.values()) section.remove();
+    groups.clear();
+    const metrics = availableMetrics(manifest);
+    for (const group of METRIC_GROUPS) {
+      const own = metrics.filter((m) => mapMetric(m).group === group);
+      const section = template.content.firstElementChild?.cloneNode(true) as
+        HTMLElement | undefined;
+      if (!section || own.length === 0) continue;
+      const id = `g-${group}`;
+      // Each element marked `data-id` gets its id with the group as the prefix; `data-for` labels.
+      for (const el of section.querySelectorAll<HTMLElement>('[data-id]'))
+        el.id = id + el.dataset.id;
+      for (const el of section.querySelectorAll<HTMLLabelElement>('[data-for]')) {
+        el.htmlFor = id + el.dataset.for;
+      }
+      // Each element marked `data-t` gets the text of that message.
+      for (const el of section.querySelectorAll<HTMLElement>('[data-t]')) {
+        el.textContent = t(el.dataset.t as MessageId);
+      }
+      const tick = part<HTMLInputElement>(section, 'input');
+      part(section, 'label').textContent = groupLabel(group);
+      const metric = part<HTMLSelectElement>(section, `#${id}-metric`);
+      setOptions(
+        metric,
+        own.map((m) => [m, metricLabel(m)]),
+      );
+      for (const input of part(section, '.sgroup-frequency').querySelectorAll('input')) {
+        input.name = `${id}-frequency`;
+        input.addEventListener('change', () => {
+          if (input.checked && isFrequency(input.value)) {
+            void events.onChange(group, { frequency: input.value });
+          }
+        });
+      }
+      tick.addEventListener('change', () => void events.onTick(group, tick.checked));
+      metric.addEventListener('change', () => {
+        if (isMetricId(metric.value)) void events.onChange(group, { metric: metric.value });
       });
+      const dwelling = part<HTMLSelectElement>(section, `#${id}-dwelling`);
+      dwelling.addEventListener('change', () => {
+        if (isDwellingType(dwelling.value))
+          void events.onChange(group, { dwellingType: dwelling.value });
+      });
+      form.append(section);
+      groups.set(group, section);
     }
-    tick.addEventListener('change', () => void events.onTick(group, tick.checked));
-    metric.addEventListener('change', () => {
-      if (isMetricId(metric.value)) void events.onChange(group, { metric: metric.value });
-    });
-    const dwelling = part<HTMLSelectElement>(section, `#${id}-dwelling`);
-    dwelling.addEventListener('change', () => {
-      if (isDwellingType(dwelling.value))
-        void events.onChange(group, { dwellingType: dwelling.value });
-    });
-    form.append(section);
-    groups.set(group, section);
   }
+  build();
   form.hidden = false;
 
   return {
@@ -143,6 +154,10 @@ export function createControls(manifest: DataManifest, events: ControlEvents): C
     },
     rangeHost: (group) =>
       groups.get(group)?.querySelector<HTMLElement>('.sgroup-range') ?? undefined,
+    setManifest(next) {
+      manifest = next;
+      build();
+    },
     showError(group, visible) {
       const error = groups.get(group)?.querySelector<HTMLElement>('.sgroup-error');
       if (error) error.hidden = !visible;

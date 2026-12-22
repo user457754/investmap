@@ -13,6 +13,9 @@ import {
 } from './lock.ts';
 import {
   AREAS,
+  KUNTA_CATALOGUE,
+  kuntaFixtures,
+  MUNICIPALITIES,
   selectFixtures,
   TEST_CATALOGUE,
   ZONE_CATALOGUE,
@@ -235,4 +238,69 @@ test('lockCatalogueProblems: zone tables need their classifications in the lock'
     ),
   );
   assert.deepEqual(lockCatalogueProblems(lock, ZONE_CATALOGUE), []);
+});
+
+/** A lock with the fixture series and the municipality fixtures, as a format 3 release. */
+function kuntaLock(): StatsLock {
+  const { series } = selectFixtures();
+  const municipal = kuntaFixtures();
+  const encoded = encodeBundle({
+    vintage: 2026,
+    areas: AREAS,
+    series,
+    municipalities: MUNICIPALITIES,
+    municipalSeries: municipal,
+  });
+  const lock = lockFor('stats-2026-12-21-0000');
+  return {
+    ...lock,
+    sources: [...lock.sources, { ...lock.sources[1]!, table: '142h' }],
+    series: [
+      ...lock.series,
+      ...municipal.map((s, i) =>
+        summarise(s, MUNICIPALITIES.length, encoded.seriesSha256[series.length + i] ?? ''),
+      ),
+    ],
+  };
+}
+
+test('Municipality series summary: level kunta, municipalities with a value', () => {
+  const lock = kuntaLock();
+  const crimes = lock.series.at(-1);
+  assert.deepEqual(
+    { id: crimes?.id, level: crimes?.level, periods: crimes?.periods, latestOk: crimes?.latestOk },
+    { id: 'crimes', level: 'kunta', periods: ['2024', '2025'], latestOk: 2 },
+  );
+  assert.deepEqual(Object.keys(crimes ?? {}), ['id', 'level', 'periods', 'latestOk', 'sha256']);
+  assert.ok(lock.series.slice(0, -2).every((s) => !('level' in s)));
+  assert.deepEqual(parseLock(JSON.parse(formatLock(lock)), 'x'), lock);
+  const bad = JSON.parse(formatLock(lock)) as { series: { level?: string }[] };
+  bad.series.at(-1)!.level = 'pno';
+  assert.throws(() => parseLock(bad, 'x'), /x: series\[\d+\]\.level is not kunta/);
+});
+
+test('Release without municipality series: consistent; the postal code series must still match', () => {
+  assert.deepEqual(lockCatalogueProblems(lockFor('t'), KUNTA_CATALOGUE), []);
+  const lock = lockFor('t');
+  const copy = { ...lock, series: lock.series.filter((s) => s.id !== 'population') };
+  assert.deepEqual(lockCatalogueProblems(copy, KUNTA_CATALOGUE), [
+    'population: missing from the lock file',
+  ]);
+});
+
+test('Release with municipality series: every one must match, with its source', () => {
+  assert.deepEqual(lockCatalogueProblems(kuntaLock(), KUNTA_CATALOGUE), []);
+  const lock = kuntaLock();
+  const withoutCrimes = { ...lock, series: lock.series.slice(0, -1) };
+  assert.deepEqual(lockCatalogueProblems(withoutCrimes, KUNTA_CATALOGUE), [
+    'crimes (kunta): missing from the lock file',
+  ]);
+  const withoutSource = { ...lock, sources: lock.sources.filter((s) => s.table !== '142h') };
+  assert.deepEqual(lockCatalogueProblems(withoutSource, KUNTA_CATALOGUE), [
+    '142h: no source entry in the lock file',
+  ]);
+  assert.deepEqual(lockCatalogueProblems(lock, TEST_CATALOGUE), [
+    'population (kunta): in the lock file but not catalogued',
+    'crimes (kunta): in the lock file but not catalogued',
+  ]);
 });

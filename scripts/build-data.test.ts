@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, test } from 'node:test';
@@ -12,6 +20,7 @@ import type { AreaIndex } from '../src/core/area-index.ts';
 import type { DataManifest } from '../src/core/data-manifest.ts';
 import { encodeBundle, type Bundle, type EncodedBundle } from '../etl/normalise/bundle.ts';
 import type { SeriesData } from '../etl/normalise/select.ts';
+import { KUNTA_METRICS } from '../src/core/kunta-metrics.ts';
 import { FREQUENCIES, MAP_METRICS, allSeries } from '../src/core/map-metrics.ts';
 import type { Catalogue } from '../etl/normalise/catalogue.ts';
 import type { StatsLock } from '../etl/normalise/lock.ts';
@@ -19,6 +28,7 @@ import { parseManifest, parseSearchData } from '../src/core/data-manifest.ts';
 import { parseSources } from '../src/core/sources.ts';
 import { buildData, checkStatistics, checkTippecanoe, listFiles, type Run } from './build-data.ts';
 import { DERIVED, inputsOf } from './derive.ts';
+import { MERGE_SQL } from './kunta-tiles.ts';
 import { writeValueFiles } from './value-files.ts';
 
 const AREAS: AreaRecord[] = [
@@ -52,7 +62,7 @@ function layerGz(codes: string[]): Buffer {
         ],
       ],
     },
-    properties: { posti_alue: code, nimi: code, namn: code, kunta: '179' },
+    properties: { posti_alue: code, nimi: code, namn: code, kunta: code < '01' ? '091' : '179' },
   }));
   return gzipSync(JSON.stringify({ type: 'FeatureCollection', features }), { level: 9 });
 }
@@ -193,10 +203,15 @@ function serving(bytes: Buffer, calls: string[] = [], stats: Uint8Array = STATS.
 
 /** Stands in for mapshaper, tippecanoe and ogr2ogr at the process boundary. */
 function fakeTools(version = 'tippecanoe v2.53.0', tileBytes = 'tile'): Run {
+  let kuntaAreas = '';
   return (file, args) => {
     if (file === 'ogr2ogr') {
+      // The areas loaded for the merge: the last argument is the input.
+      if (args.includes('kunta') && args.includes('areas')) kuntaAreas = args.at(-1) ?? '';
+      // The merged municipalities: the postal code areas' polygons grouped by municipality.
+      else if (args.includes(MERGE_SQL)) writeFileSync(args.at(-2) ?? '', merged(kuntaAreas));
       // The cut zones: the last but one argument is the output.
-      if (args.includes('-sql')) writeFileSync(args.at(-2) ?? '', SPLIT_ZONES);
+      else if (args.includes('-sql')) writeFileSync(args.at(-2) ?? '', SPLIT_ZONES);
       return Promise.resolve({ stdout: '', stderr: '' });
     }
     if (file === 'tippecanoe' && args[0] === '--version')
@@ -212,6 +227,29 @@ function fakeTools(version = 'tippecanoe v2.53.0', tileBytes = 'tile'): Run {
     writeFileSync(args[args.indexOf('-o') + 1] ?? '', '{}');
     return Promise.resolve({ stdout: '', stderr: '' });
   };
+}
+
+interface TestFeature {
+  properties: { kunta: string };
+  geometry: { coordinates: unknown };
+}
+
+/** The areas in `path` merged by municipality, each a multipolygon of its areas' polygons. */
+function merged(path: string): string {
+  const parts = new Map<string, unknown[]>();
+  for (const f of readJson<{ features: TestFeature[] }>(path).features) {
+    const list = parts.get(f.properties.kunta) ?? [];
+    list.push(f.geometry.coordinates);
+    parts.set(f.properties.kunta, list);
+  }
+  return JSON.stringify({
+    type: 'FeatureCollection',
+    features: [...parts].map(([kunta, coordinates]) => ({
+      type: 'Feature',
+      properties: { kunta },
+      geometry: { type: 'MultiPolygon', coordinates },
+    })),
+  });
 }
 
 const SPLIT_ZONES = JSON.stringify({
@@ -580,7 +618,7 @@ describe('build-data', () => {
     const catalogue: Catalogue = {
       tables: [],
       series: [
-        ...STATS_CATALOGUE.series,
+        ...STATS_CATALOGUE.series.filter((x) => !x.id.startsWith('rent_m2-all')),
         {
           id: 'rent_m2-all',
           unit: 'EUR/m2',
@@ -603,6 +641,7 @@ describe('build-data', () => {
     };
     const zoneStats = (coarse: number): EncodedBundle => {
       const data = statsBundleData();
+      data.series = data.series.filter((x) => !x.id.startsWith('rent_m2-all'));
       data.series.push(
         {
           id: 'rent_m2-all',
@@ -661,7 +700,10 @@ describe('build-data', () => {
       series: STATS_CATALOGUE.series.filter((x) => yearly.has(x.id)),
     };
     const content = Buffer.from(
-      encodeBundle(data).content.toString('utf8').replace('"format":2', '"format":1'),
+      encodeBundle(data)
+        .content.toString('utf8')
+        .replace('"format":3', '"format":1')
+        .replace(',"municipalities":[]', ''),
     );
     const gz = gzipSync(content, { level: 9 });
     const sha = (b: Uint8Array) => createHash('sha256').update(b).digest('hex');
@@ -682,6 +724,213 @@ describe('build-data', () => {
       serving(asset, [], gz),
     );
     assert.equal(lock.contentSha256, old.contentSha256);
+  });
+
+  test('Bundle format 3: municipality series are checked against the municipality list', async () => {
+    const kunta = (id: string, rows: number[]): SeriesData => ({
+      id,
+      level: 'kunta',
+      unit: 'persons',
+      table: '142h',
+      periods: ['2024', '2025'],
+      values: Float64Array.from(rows),
+      states: Uint8Array.from(rows.map(() => 0)),
+    });
+    const catalogue: Catalogue = {
+      ...STATS_CATALOGUE,
+      series: [
+        ...STATS_CATALOGUE.series,
+        ...['population', 'net_migration', 'crimes'].map((id) => ({
+          id,
+          level: 'kunta' as const,
+          unit: 'persons',
+          table: '142h',
+          select: {},
+          bounds: [-100_000, 1_000_000] as [number, number],
+          coverage: [2, 2] as [number, number],
+        })),
+      ],
+    };
+    const withMunicipalities = (names: string[]): EncodedBundle =>
+      encodeBundle({
+        ...statsBundleData(),
+        municipalities: [
+          { code: '091', name: names[0]! },
+          { code: '179', name: names[1]! },
+        ],
+        municipalSeries: [
+          kunta('population', [674_500, 146_000, 684_018, 148_000]),
+          kunta('net_migration', [5_000, 1_240, 6_054, 900]),
+          kunta('crimes', [60_000, 9_100, 61_000, 9_000]),
+        ],
+      });
+    const asset = layerGz(['00100', '40100']);
+    const good = withMunicipalities(['Helsinki', 'Jyväskylä']);
+    const { root } = project(asset, AREAS, statsLock(good));
+    const { bundle } = await checkStatistics(
+      root,
+      2026,
+      ['00100', '40100'],
+      catalogue,
+      serving(asset, [], good.gz),
+    );
+    assert.deepEqual(
+      bundle.municipalSeries?.map((x) => x.id),
+      ['population', 'net_migration', 'crimes'],
+    );
+    assert.ok(bundle.series.every((x) => x.level === undefined));
+
+    const renamed = withMunicipalities(['Helsinki', 'Jyväskylän kaupunki']);
+    const p2 = project(asset, AREAS, statsLock(renamed));
+    await assert.rejects(
+      checkStatistics(p2.root, 2026, ['00100', '40100'], catalogue, serving(asset, [], renamed.gz)),
+      /- municipalities: 179 is "Jyväskylän kaupunki", data\/areas\.csv says "Jyväskylä"/,
+    );
+
+    // A municipality series without its catalogue entry is reported like a postal one.
+    const p3 = project(asset, AREAS, statsLock(good));
+    await assert.rejects(
+      checkStatistics(
+        p3.root,
+        2026,
+        ['00100', '40100'],
+        STATS_CATALOGUE,
+        serving(asset, [], good.gz),
+      ),
+      /- kunta population: not in the catalogue/,
+    );
+  });
+
+  test('Kunta level: the build writes the municipality index, value files and rates', async () => {
+    // Every municipality series the Kunta metrics need, and the inputs of the rates.
+    const ids = [
+      ...KUNTA_METRICS.filter((m) => !m.derived).flatMap((m) =>
+        FREQUENCIES.flatMap((f) => allSeries(m, f).map((id) => ({ id, f }))),
+      ),
+      ...['population', 'net_migration', 'crimes'].map((id) => ({ id, f: 'year' as const })),
+    ];
+    const kuntaSeries = ids.map(({ id, f }): SeriesData => {
+      const population = id === 'population';
+      return {
+        id,
+        level: 'kunta',
+        unit: 'x',
+        table: 't',
+        periods: f === 'quarter' ? QUARTERS : ['2024', '2025'],
+        ...(f === 'quarter' ? { freq: 'quarter' as const } : {}),
+        values: Float64Array.from(
+          population ? [150_000, 2_000, 150_000, 2_000] : [1240, 5, 1240, 5],
+        ),
+        states: Uint8Array.from([0, 0, 0, 0]),
+      };
+    });
+    const catalogue: Catalogue = {
+      ...STATS_CATALOGUE,
+      series: [
+        ...STATS_CATALOGUE.series,
+        ...kuntaSeries.map((x) => ({
+          id: x.id,
+          level: 'kunta' as const,
+          unit: 'x',
+          table: 't',
+          select: {},
+          bounds: [-1_000_000, 1_000_000] as [number, number],
+          coverage: [0, 2] as [number, number],
+        })),
+      ],
+    };
+    const stats = encodeBundle({
+      ...statsBundleData(),
+      municipalities: [
+        { code: '091', name: 'Helsinki' },
+        { code: '179', name: 'Jyväskylä' },
+      ],
+      municipalSeries: kuntaSeries,
+    });
+    const asset = layerGz(['00100', '40100']);
+    const { root, distDir } = project(asset, AREAS, statsLock(stats));
+    // Tiles of an earlier build are replaced.
+    mkdirSync(join(distDir, 'data', 't-kunta-00000000'), { recursive: true });
+    const tools = fakeTools();
+    const calls: (readonly string[])[] = [];
+    const manifest = await buildData({
+      catalogue,
+      root,
+      distDir,
+      fetch: serving(asset, [], stats.gz),
+      run: (file, args) => {
+        calls.push([file, ...args]);
+        return tools(file, args);
+      },
+    });
+    const parsed = parseManifest(readJson(join(distDir, 'data-manifest.json')));
+    // The municipality tiles: the postal code areas merged by municipality code, then simplified
+    // and tiled like the areas, into layer `kunta` with the code as the feature id.
+    assert.match(
+      manifest.kunta?.tiles ?? '',
+      /^data\/t-kunta-[0-9a-f]{8}\/\{z\}\/\{x\}\/\{y\}\.pbf$/,
+    );
+    const tileDir = join(distDir, (manifest.kunta?.tiles ?? '').split('/{z}')[0] ?? '');
+    assert.deepEqual(listFiles(tileDir), [join(tileDir, '4', '8', '4.pbf')]);
+    assert.ok(!existsSync(join(distDir, 'data', 't-kunta-00000000')));
+    assert.ok(calls.some((c) => c[0] === 'ogr2ogr' && c.includes(MERGE_SQL)));
+    const kuntaTiling = calls.find((c) => c[0] === 'tippecanoe' && c.includes('kunta'));
+    assert.ok(kuntaTiling?.includes('--use-attribute-for-id=kunta_id'));
+    assert.ok(
+      calls.some((c) => c.includes('-filter-fields') && c.includes('kunta_id=Number(kunta)')),
+    );
+    assert.deepEqual(parsed.kunta, manifest.kunta);
+    assert.deepEqual(
+      Object.keys(manifest.kunta?.metrics ?? {}),
+      KUNTA_METRICS.map((m) => m.id),
+    );
+    assert.equal(manifest.kunta?.metrics.households_single_share, undefined);
+    const rate = manifest.kunta?.metrics.net_migration_rate?.series['net_migration_rate'];
+    assert.deepEqual(rate?.periods, ['2024', '2025']);
+    // 1 240 ÷ 150 000 × 1 000 = 8.3 for Helsinki; 5 ÷ 2 000 × 1 000 = 2.5 for Jyväskylä.
+    assert.deepEqual(readJson(join(distDir, rate?.files['2025'] ?? '')), {
+      v: [8.3, 2.5],
+      s: [0, 0],
+    });
+    assert.deepEqual(readJson(join(distDir, manifest.kunta?.areas ?? '')), {
+      vintage: 2026,
+      codes: ['091', '179'],
+      names: ['Helsinki', 'Jyväskylä'],
+    });
+
+    // The current release has no municipality series: no Kunta level.
+    const p2 = project(asset, AREAS, statsLock(STATS));
+    const without = await buildData({
+      catalogue: STATS_CATALOGUE,
+      root: p2.root,
+      distDir: p2.distDir,
+      fetch: serving(asset),
+      run: fakeTools(),
+    });
+    assert.equal(without.kunta, undefined);
+    assert.ok(!readdirSync(join(p2.distDir, 'data')).some((n) => n.startsWith('t-kunta-')));
+
+    // A municipality without a shape stops the build.
+    const p3 = project(asset, AREAS, statsLock(stats));
+    await assert.rejects(
+      buildData({
+        catalogue,
+        root: p3.root,
+        distDir: p3.distDir,
+        fetch: serving(asset, [], stats.gz),
+        run: async (file, args) => {
+          const result = await tools(file, args);
+          if (args.includes(MERGE_SQL)) {
+            const out = args.at(-2) ?? '';
+            const json = readJson<{ features: TestFeature[] }>(out);
+            json.features = json.features.filter((f) => f.properties.kunta === '091');
+            writeFileSync(out, JSON.stringify(json));
+          }
+          return result;
+        },
+      }),
+      /municipality shapes fail 1 checks:\n- no shape for municipalities 179/,
+    );
   });
 
   test('without a statistics lock file the build stops and says what to do', async () => {

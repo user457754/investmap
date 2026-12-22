@@ -48,7 +48,26 @@
         <div id="fold">
           <!-- The statistic groups (prices, rents, …), made from the template below: a ticked
                group shows its statistic, dwelling type, frequency, latest period and range. -->
-          <form id="controls" hidden></form>
+          <form id="controls" hidden>
+            <!-- The area level: postal code areas or municipalities (level-switch.ts). -->
+            <fieldset id="level" class="sgroup-frequency">
+              <legend data-t="level.label"></legend>
+              <label
+                ><input type="radio" name="level" value="pno" checked /><span
+                  data-t="level.pno"
+                ></span
+              ></label>
+              <label
+                ><input
+                  type="radio"
+                  name="level"
+                  value="kunta"
+                  aria-describedby="level-note" /><span data-t="level.kunta"></span
+              ></label>
+            </fieldset>
+            <p id="level-note" class="sgroup-period" hidden></p>
+            <p id="level-error" class="sgroup-error" role="alert" hidden></p>
+          </form>
           <template id="stat-group">
             <fieldset class="sgroup">
               <legend><input type="checkbox" data-id="-on" /><label data-for="-on"></label></legend>

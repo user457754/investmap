@@ -23,11 +23,17 @@ import { gunzipSync } from 'node:zlib';
 import { parseAreasCsv } from './geometry/areas-csv.ts';
 import { ensureLockedAsset } from './locked-asset.ts';
 import { encodeBundle, parseBundle, sha256, type Bundle } from './normalise/bundle.ts';
-import { CATALOGUE, type Catalogue } from './normalise/catalogue.ts';
+import { CATALOGUE, seriesLevel, tableSeries, type Catalogue } from './normalise/catalogue.ts';
 import { assignAreas, type AssignmentReport } from './normalise/assign.ts';
-import { checkSeries } from './normalise/check.ts';
+import { checkMunicipalSeries, checkSeries } from './normalise/check.ts';
 import { expandZoneSeries } from './normalise/expand.ts';
 import { joinSelection, type JoinReport } from './normalise/join.ts';
+import {
+  joinMunicipalities,
+  municipalityJoinLines,
+  municipalityList,
+  type MunicipalityJoinReport,
+} from './normalise/municipalities.ts';
 import {
   formatLock,
   mergeSources,
@@ -44,7 +50,7 @@ import {
   releaseTag,
   releaseTitle,
 } from './normalise/release.ts';
-import { compareBundles, type ChangeReport } from './normalise/report.ts';
+import { compareBundles, reportName, type ChangeReport } from './normalise/report.ts';
 import { selectSeries, type SeriesData } from './normalise/select.ts';
 import { parsePx } from './px/parse-px.ts';
 import { originRepo } from './repo.ts';
@@ -130,6 +136,8 @@ async function run(options: NormaliseOptions): Promise<NormaliseResult> {
   const records = parseAreasCsv(readFileSync(join(root, 'data', 'areas.csv'), 'utf8'));
   const areas = records.map((a) => a.code as string);
   const municipalities = records.map((a) => ({ code: a.code, municipality: a.municipalityCode }));
+  const municipalityRows = municipalityList(records);
+  const municipalityCodes = municipalityRows.map((m) => m.code);
   const vintage = geometryVintage(join(root, 'data', 'geometry.lock.json'));
   const sources = readSources(join(statfinDir, 'sources.json'));
 
@@ -173,10 +181,12 @@ async function run(options: NormaliseOptions): Promise<NormaliseResult> {
 
   const selected: SeriesData[] = [];
   const reports: JoinReport[] = [];
+  const municipalityReports: MunicipalityJoinReport[] = [];
+  const municipalSeries: SeriesData[] = [];
   const assignments: AssignmentReport[] = [];
   const problems: string[] = [];
   for (const table of catalogue.tables) {
-    const specs = catalogue.series.filter((s) => s.table === table.id && s.by === undefined);
+    const specs = tableSeries(catalogue, table).filter((s) => s.by === undefined);
     if (specs.length === 0) continue;
     const { bytes, shown } = sourceOf(table.id, 'source');
     let px;
@@ -184,6 +194,14 @@ async function run(options: NormaliseOptions): Promise<NormaliseResult> {
       px = parsePx(bytes);
     } catch (error) {
       throw new Error(`${table.id}: ${shown}: ${(error as Error).message}`, { cause: error });
+    }
+    if (table.kind === 'municipality') {
+      const selection = selectSeries(px, table, specs, municipalityCodes);
+      const joined = joinMunicipalities(selection, table, municipalityRows);
+      municipalSeries.push(...selection.series);
+      problems.push(...joined.problems);
+      municipalityReports.push(joined.report);
+      continue;
     }
     const selection = selectSeries(px, table, specs, areas);
     if (table.kind !== 'zone') {
@@ -210,15 +228,30 @@ async function run(options: NormaliseOptions): Promise<NormaliseResult> {
     }
   }
 
-  const series = catalogue.series.flatMap((spec) => selected.filter((s) => s.id === spec.id));
+  const series = catalogue.series
+    .filter((spec) => seriesLevel(spec) === 'pno')
+    .flatMap((spec) => selected.filter((s) => s.id === spec.id));
+  const kuntaSeries = catalogue.series
+    .filter((spec) => seriesLevel(spec) === 'kunta')
+    .flatMap((spec) => municipalSeries.filter((s) => s.id === spec.id));
   problems.push(...checkSeries(series, areas, areas, catalogue));
+  problems.push(
+    ...checkMunicipalSeries(kuntaSeries, municipalityCodes, municipalityCodes, catalogue),
+  );
   if (problems.length > 0) {
     throw new Error(
       `normalisation failed; nothing was written. ${problems.length} problems:\n- ${problems.join('\n- ')}`,
     );
   }
 
-  const bundle: Bundle = { vintage, areas, series };
+  const bundle: Bundle = {
+    vintage,
+    areas,
+    series,
+    municipalities: municipalityRows,
+    municipalSeries: kuntaSeries,
+  };
+  const counts = { pno: areas.length, kunta: municipalityCodes.length };
   const encoded = encodeBundle(bundle);
   const lockPath = join(root, LOCK);
   const previous = existsSync(lockPath)
@@ -237,8 +270,9 @@ async function run(options: NormaliseOptions): Promise<NormaliseResult> {
       status: 'unchanged',
       tag: previous.tag,
       lines: [
-        ...seriesLines(series, areas.length, catalogue, undefined),
+        ...seriesLines([...series, ...kuntaSeries], counts, catalogue, undefined),
         ...joinLines(reports),
+        ...municipalityJoinLines(municipalityReports),
         ...assignmentLines(assignments),
         '',
         `No change since ${previous.tag}: nothing was written.`,
@@ -272,7 +306,9 @@ async function run(options: NormaliseOptions): Promise<NormaliseResult> {
       previous,
       releaseUrl,
     ),
-    series: series.map((s, i) => summarise(s, areas.length, encoded.seriesSha256[i] ?? '')),
+    series: [...series, ...kuntaSeries].map((s, i) =>
+      summarise(s, counts[s.level ?? 'pno'], encoded.seriesSha256[i] ?? ''),
+    ),
   };
 
   const releaseDir = join(statsDir, tag);
@@ -309,8 +345,9 @@ async function run(options: NormaliseOptions): Promise<NormaliseResult> {
     notes: releaseNotes(release),
     command,
     lines: [
-      ...seriesLines(series, areas.length, catalogue, changes),
+      ...seriesLines([...series, ...kuntaSeries], counts, catalogue, changes),
       ...joinLines(reports),
+      ...municipalityJoinLines(municipalityReports),
       ...assignmentLines(assignments),
       '',
       ...changeLines(changes, previous),
@@ -327,25 +364,30 @@ async function run(options: NormaliseOptions): Promise<NormaliseResult> {
 
 function seriesLines(
   series: readonly SeriesData[],
-  areaCount: number,
+  counts: Readonly<Record<'pno' | 'kunta', number>>,
   catalogue: Catalogue,
   changes: ChangeReport | undefined,
 ): string[] {
   const lines = [
-    'Series: latest period, areas (regions for -region) with a value (expected range), changes',
+    'Series: latest period, areas (regions for -region, municipalities for kunta) with a value ' +
+      '(expected range), changes',
   ];
   for (const s of series) {
-    const summary = summarise(s, areaCount, '');
-    const [low, high] = catalogue.series.find((c) => c.id === s.id)?.coverage ?? [0, 0];
-    const change = changes?.series.find((c) => c.id === s.id);
+    const level = s.level ?? 'pno';
+    const summary = summarise(s, counts[level], '');
+    const spec = catalogue.series.find((c) => c.id === s.id && seriesLevel(c) === level);
+    const [low, high] = spec?.coverage ?? [0, 0];
+    const name = reportName(s);
+    const change = changes?.series.find((c) => c.id === name);
+    const what = level === 'kunta' ? 'municipalities' : 'areas';
     const changed = change
-      ? `  ${change.changedAreas} areas changed` +
+      ? `  ${change.changedAreas} ${what} changed` +
         (change.addedPeriods.length ? `, +${change.addedPeriods.join(' +')}` : '') +
         (change.removedPeriods.length ? `, -${change.removedPeriods.join(' -')}` : '')
       : '';
     const preliminary = s.preliminary?.length ? `  preliminary ${s.preliminary.join(' ')}` : '';
     lines.push(
-      `  ${s.id.padEnd(24)} ${summary.periods.join('–')}  ${summary.periods[1]}: ` +
+      `  ${name.padEnd(24)} ${summary.periods.join('–')}  ${summary.periods[1]}: ` +
         `${String(summary.latestOk).padStart(4)} (${low}–${high})${changed}${preliminary}`,
     );
   }

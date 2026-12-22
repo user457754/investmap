@@ -2,13 +2,42 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
 import { PALETTES, classify, classifyChange, classifyZones } from '../core/classify.ts';
+import { KUNTA_METRICS } from '../core/kunta-metrics.ts';
+import { MAP_METRICS, useMetrics } from '../core/map-metrics.ts';
 import type { Selection } from '../core/selection.ts';
 import { formatNumber, formatPeriod, formatValue } from './format.ts';
 import { legendModel, selectionTitle, valueRows } from './legend.ts';
+import { fiKunta } from '../i18n/fi-kunta.ts';
+import { addMessages } from '../i18n/index.ts';
+
+// The Kunta level's code adds its texts when it loads.
+addMessages(fiKunta);
 
 const DEFAULT: Selection = { metric: 'price_m2', dwellingType: 'flat2', period: '2025' };
 
 describe('legend', () => {
+  test('Crime rate legend: per 1 000 residents, noting where crimes are counted', (t) => {
+    useMetrics(KUNTA_METRICS);
+    t.after(() => useMetrics(MAP_METRICS));
+    const selection: Selection = { metric: 'crime_rate', dwellingType: 'all', period: '2025' };
+    const values = [42.9, 98.5, 133.3, 61, 70, 55];
+    const model = legendModel(
+      selection,
+      'per_1000',
+      '13ex',
+      classify(
+        values,
+        values.map(() => 0),
+      ),
+      {
+        derived: true,
+        note: 'Rikokset tekokunnan mukaan',
+      },
+    );
+    assert.equal(model.title, 'Tietoon tulleet rikokset / 1\u00a0000 asukasta, 2025');
+    assert.equal(model.note, 'Rikokset tekokunnan mukaan');
+  });
+
   test('Default legend: 5 ranges in €/m², a no-data entry with 2,563 areas and the source', () => {
     const values = [
       ...Array.from({ length: 455 }, (_, i) => 1000 + i * 10),

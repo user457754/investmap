@@ -9,6 +9,7 @@ import { join, relative, sep } from 'node:path';
 import { gzipSync } from 'node:zlib';
 
 import { parseManifest, valueFilePath } from '../src/core/data-manifest.ts';
+import { parseKuntaManifest } from '../src/core/kunta-manifest.ts';
 
 export const BUDGETS = {
   /** Application code loaded at start-up: the entry chunk and its static imports, without MapLibre. */
@@ -27,13 +28,16 @@ export const BUDGETS = {
   search: 80_000,
   /** The area panel and chart code, loaded when an area is first selected; not start-up code. */
   panel: 30_000,
-  /** Any single area series file, loaded when an area of its prefix is selected. */
+  /** Any single area series file, loaded when an area of its prefix is selected; municipality
+   * series files included. */
   areaSeries: 60_000,
   /** The grocery shop layer's code and CSS (the distance layer overlay and the shop layer's
    * definition), loaded when the layer is first turned on. */
   shops: 25_000,
   /** Any single shop overlay tile; measured when the data manifest names the shop tiles. */
   shopTile: 100_000,
+  /** Any single municipality tile; measured when the data manifest names the Kunta level. */
+  kuntaTile: 100_000,
 } as const;
 
 export const LIMITS = {
@@ -75,10 +79,12 @@ const MAP_ENGINE_CHUNK = 'maplibre';
 export const PANEL_ENTRY = 'src/panel/panel.ts';
 /** The source modules the shop layer's overlay code is loaded from on demand. */
 export const SHOPS_ENTRIES = ['src/distance-layers/overlay.ts', 'src/distance-layers/shops.ts'];
+/** The Kunta level's code, loaded when the level is first chosen. */
+export const KUNTA_ENTRY = 'src/kunta/level.ts';
 /** Budgets measured as their largest file rather than as a sum. */
-const LARGEST: readonly BudgetName[] = ['tile', 'areaSeries', 'shopTile'];
+const LARGEST: readonly BudgetName[] = ['tile', 'areaSeries', 'shopTile', 'kuntaTile'];
 /** Budgets that are skipped, not failed, when the build has no such files. */
-const OPTIONAL: readonly BudgetName[] = ['shopTile'];
+const OPTIONAL: readonly BudgetName[] = ['shopTile', 'kuntaTile'];
 
 function listFiles(dir: string): string[] {
   return readdirSync(dir, { recursive: true, encoding: 'utf8' })
@@ -145,6 +151,13 @@ export function measure(dir: string): SizeReport {
   const defaultValues = valueFilePath(dataManifest, dataManifest.default);
   const shopTiles = dataManifest.shops?.tiles;
   const shopPrefix = shopTiles?.slice(0, shopTiles.indexOf('{'));
+  const kunta = dataManifest.kunta && parseKuntaManifest(dataManifest.kunta);
+  const kuntaTiles = kunta?.tiles;
+  const kuntaPrefix = kuntaTiles?.slice(0, kuntaTiles.indexOf('{'));
+  const named: Partial<Record<BudgetName, string | undefined>> = {
+    shopTile: shopTiles,
+    kuntaTile: kuntaTiles,
+  };
   const startup = [...chunks.app, ...chunks.engine];
 
   const groups: Record<BudgetName, string[]> = {
@@ -160,14 +173,21 @@ export function measure(dir: string): SizeReport {
     tile: files.filter((f) => f.startsWith(tilePrefix) && f.endsWith('.pbf')),
     search: dataManifest.search ? [dataManifest.search] : [],
     panel: lazyChunks(viteManifest, [PANEL_ENTRY], startup),
-    areaSeries: Object.values(dataManifest.series ?? {}),
+    areaSeries: [
+      ...Object.values(dataManifest.series ?? {}),
+      ...Object.values(kunta?.series ?? {}),
+    ],
     shops: lazyChunks(viteManifest, SHOPS_ENTRIES, startup),
     shopTile: shopPrefix ? files.filter((f) => f.startsWith(shopPrefix) && f.endsWith('.pbf')) : [],
+    kuntaTile: kuntaPrefix
+      ? files.filter((f) => f.startsWith(kuntaPrefix) && f.endsWith('.pbf'))
+      : [],
   };
   // On-demand code must not be loaded at start-up.
   for (const [name, entries] of [
     ['panel', [PANEL_ENTRY]],
     ['shops', SHOPS_ENTRIES],
+    ['kunta', [KUNTA_ENTRY]],
   ] as const) {
     for (const entry of entries) {
       const file = viteManifest[entry]?.file;
@@ -182,7 +202,7 @@ export function measure(dir: string): SizeReport {
     const group = groups[name];
     const budget = BUDGETS[name];
     if (group.length === 0) {
-      if (OPTIONAL.includes(name) && !shopTiles) continue;
+      if (OPTIONAL.includes(name) && !named[name]) continue;
       problems.push(`${name}: no files found`);
       measurements.push({ name, bytes: 0, budget, files: [] });
       continue;

@@ -4,7 +4,7 @@
 
 import './app.css';
 
-import type { Area } from '../core/area-index.ts';
+import type { Area, AreaIndex } from '../core/area-index.ts';
 import { createAreaLookup } from '../core/area-index.ts';
 import { classifyFor, classifyZones } from '../core/classify.ts';
 import {
@@ -24,12 +24,13 @@ import {
 } from '../core/filters.ts';
 import {
   parseLink,
-  resolveArea,
+  type RawLinkState,
   resolveChoices,
   resolveLayers,
   resolveView,
   serialiseLink,
 } from '../core/link-state.ts';
+import type { Level } from '../core/level.ts';
 import { mapMetric, type MetricGroup } from '../core/map-metrics.ts';
 import { isPreliminary, type Selection } from '../core/selection.ts';
 import { LANG, t } from '../i18n/index.ts';
@@ -50,7 +51,9 @@ import { createFold } from './fold.ts';
 import { createMap, loadBasemapStyle } from './map.ts';
 import { createSearchBox, loadSearchData } from './search-box.ts';
 import { createDistanceSwitches } from './distance-switch.ts';
+import { createLevelSwitch } from './level-switch.ts';
 import { createTableSwitch } from './table-switch.ts';
+import type { KuntaLevel, LevelState } from '../kunta/level.ts';
 
 function byId(id: string): HTMLElement {
   const el = document.getElementById(id);
@@ -109,13 +112,16 @@ async function start(): Promise<void> {
   // here, so its first frame is already coloured. The first ticked statistic (or the default one
   // when none is ticked) is the one the table, the area panel's value and value mode show.
   const link = parseLink(location.hash);
-  const fallback = defaultChoice(manifest);
+  // The shown level's manifest: the root manifest's metrics, index and tiles, or the Kunta level's.
+  let levelManifest = manifest;
+  let level: Level = 'pno';
+  let fallback = defaultChoice(levelManifest);
   const primaryOf = (list: readonly StatChoice[]) => list[0] ?? fallback;
   let choices: StatChoice[] = resolveChoices(link, manifest);
   let selection: Selection = primaryOf(choices).selection;
-  const pathOf = (s: Selection) => valueFilePath(manifest, s);
+  const pathOf = (s: Selection) => valueFilePath(levelManifest, s);
   const firstPath = pathOf(selection) ?? '';
-  const firstZones = seriesFiles(manifest, selection)?.zones;
+  const firstZones = seriesFiles(levelManifest, selection)?.zones;
   prefetchValues(firstPath);
   const loaded = await loadAreaIndex(manifest)
     .then(async (index) => {
@@ -131,14 +137,15 @@ async function start(): Promise<void> {
     status.textContent = t('map.dataError');
     return;
   }
-  const { index } = loaded;
+  let index: AreaIndex = loaded.index;
   let values: ValueFile = loaded.values;
   // Quarterly data: the price or rent area of each postal code area.
   let zones: ZoneFile | null = loaded.zones;
-  const lookup = createAreaLookup(index);
-  const areaExists = (code: string) => lookup(code) !== undefined;
-  const position = new Map(index.codes.map((code, i) => [code, i]));
-  const ids = index.codes.map(Number);
+  let lookup = createAreaLookup(index);
+  let position = new Map(index.codes.map((code, i) => [code, i]));
+  // Feature ids are the codes as numbers.
+  let ids = index.codes.map(Number);
+  let pick: LevelState['pick'];
   const classes = () => {
     const kind = mapMetric(selection.metric).kind;
     return zones
@@ -154,7 +161,7 @@ async function start(): Promise<void> {
     zones: ZoneFile | null;
   }
   const loadData = async (s: Selection): Promise<Data> => {
-    const zonesPath = seriesFiles(manifest, s)?.zones;
+    const zonesPath = seriesFiles(levelManifest, s)?.zones;
     const [v, z] = await Promise.all([
       loadValues(pathOf(s) ?? '', index.codes.length),
       zonesPath ? loadZones(zonesPath, index.codes.length) : null,
@@ -203,7 +210,7 @@ async function start(): Promise<void> {
               kind: metric.group === 'rents' ? 'rent' : 'price',
               name: zones.areas[zone]?.name ?? null,
             },
-            preliminary: isPreliminary(manifest, selection),
+            preliminary: isPreliminary(levelManifest, selection),
           }
         : undefined,
     );
@@ -228,7 +235,7 @@ async function start(): Promise<void> {
     const { lng, lat } = areaMap.map.getCenter();
     const view = { zoom: areaMap.map.getZoom(), lat, lon: lng };
     const code = shown?.code ?? null;
-    written = `#${serialiseLink({ choices, code, view, table: table.isOpen(), layers: layers.distances() })}`;
+    written = `#${serialiseLink({ choices, code, view, table: table.isOpen(), layers: layers.distances(), level })}`;
     if (location.hash !== written) history.replaceState(history.state, '', written);
   }
 
@@ -248,7 +255,7 @@ async function start(): Promise<void> {
       opener?: HTMLElement | null;
     } = {},
   ): void {
-    // Feature ids are the numeric postal codes.
+    // Feature ids are the numeric codes.
     areaMap.select(code === null ? null : Number(code));
     const area = code === null ? undefined : lookup(code);
     if (code === null) {
@@ -273,23 +280,31 @@ async function start(): Promise<void> {
       root: searchRoot,
       index,
       load: () => loadSearchData(searchPath, index.codes.length),
-      onChoose: (code, bbox) =>
+      onChoose: (code, bbox, file) => {
+        // At the Kunta level, the municipality of the postal code.
+        if (pick) [code, bbox] = pick(code, file?.bbox);
         selectArea(code, {
           fit: bbox,
           focus: true,
           opener: document.getElementById('search-input'),
-        }),
+        });
+      },
     });
   }
 
   // The table view of all areas, loaded on first use. It follows the selection and selects areas
   // through `selectArea`, without moving the map.
   const table = createTableSwitch({
-    manifest,
-    index,
     map: container,
     onMapShown: () => areaMap.map.resize(),
-    state: () => ({ selection, values, zones, preliminary: isPreliminary(manifest, selection) }),
+    state: () => ({
+      index,
+      manifest: levelManifest,
+      selection,
+      values,
+      zones,
+      preliminary: isPreliminary(levelManifest, selection),
+    }),
     selected: () => shown?.code ?? null,
     onSelect: (code) => selectArea(code),
     onToggle: () => writeLink(),
@@ -319,7 +334,8 @@ async function start(): Promise<void> {
     return legendModel(selection, metric.unit, metric.sources[frequency] ?? '', classes(), {
       // Quarterly price change is published, not derived.
       derived: metric.derived === true && frequency === 'year',
-      preliminary: isPreliminary(manifest, selection),
+      preliminary: isPreliminary(levelManifest, selection),
+      ...(metric.note ? { note: t(metric.note) } : {}),
     });
   }
 
@@ -328,6 +344,7 @@ async function start(): Promise<void> {
    * outlines, or the conditions (loaded on first use); then the legend and the ranges.
    */
   let drawSeq = 0;
+  let announced = '';
   async function redraw(): Promise<void> {
     const seq = ++drawSeq;
     const started = performance.now();
@@ -335,7 +352,7 @@ async function start(): Promise<void> {
     let model: LegendModel | null = null;
     if (isConditions(choices, Object.keys(distances).length)) {
       conditionsCode ??= import('../conditions/conditions.ts').then((m) =>
-        m.createConditions({ map: areaMap.map, manifest, ids }),
+        m.createConditions({ map: areaMap.map, manifest: levelManifest, ids, level }),
       );
       const code = await conditionsCode;
       if (seq !== drawSeq) return;
@@ -353,7 +370,9 @@ async function start(): Promise<void> {
     renderLegend(model);
     fold.render(model);
     if (shown) details.update(viewOf(shown));
-    live.textContent = model?.title ?? t('controls.none');
+    // Announced when it changes, so a redraw does not repeat it over another announcement.
+    const title = model?.title ?? t('controls.none');
+    if (title !== announced) live.textContent = announced = title;
     timing.lastApplyMs = performance.now() - started;
     void drawRanges();
   }
@@ -386,15 +405,55 @@ async function start(): Promise<void> {
     async onTick(group, on) {
       const { firstChoice } = await rangeModule();
       const rest = chosen.filter((c) => groupOf(c) !== group);
-      const added = on ? firstChoice(manifest, group) : null;
+      const added = on ? firstChoice(levelManifest, group) : null;
       await update(added ? [...rest, added] : rest);
     },
     async onChange(group, change) {
       const { changeChoice } = await rangeModule();
       await update(
-        chosen.map((c) => (groupOf(c) === group ? (changeChoice(manifest, c, change) ?? c) : c)),
+        chosen.map((c) =>
+          groupOf(c) === group ? (changeChoice(levelManifest, c, change) ?? c) : c,
+        ),
       );
     },
+  });
+
+  // The area level, postal code areas or municipalities. The Kunta level's code and data load
+  // when it is first chosen.
+  const rootIndex = index;
+  async function changeLevel(next: Level, kunta: KuntaLevel | null): Promise<void> {
+    const code = await import('../kunta/level.ts');
+    await areaMap.ready;
+    level = next;
+    // The new level's statistics are the only ones known from here on, so until its values are
+    // loaded nothing is shown: a link written or a redraw meanwhile must not name the old ones.
+    const from = chosen;
+    choices = chosen = [];
+    data = new Map();
+    ({
+      view: levelManifest,
+      index,
+      lookup,
+      position,
+      ids,
+      pick,
+    } = code.levelState(kunta, manifest, rootIndex));
+    fallback = defaultChoice(levelManifest);
+    code.showLevel(areaMap.map, level, tilesUrl(levelManifest), manifest.areaVintage);
+    areaMap.setLevel(level);
+    // The conditions are made again for the level's areas.
+    conditions?.clear();
+    conditions = null;
+    conditionsCode = undefined;
+    selectArea(null);
+    controls.setManifest(levelManifest);
+    code.addHelp();
+    await update(await code.nextChoices(from, levelManifest, loadData));
+  }
+  const levelSwitch = createLevelSwitch({
+    manifest,
+    onChange: changeLevel,
+    announce: (text) => (live.textContent = text),
   });
 
   /**
@@ -432,12 +491,19 @@ async function start(): Promise<void> {
     writeLink();
   }
 
-  /** A hash changed outside this page (address bar, a link): applied like a new link. */
-  function followLink(): void {
-    if (location.hash === written) return;
-    const next = parseLink(location.hash);
-    const target = resolveChoices(next, manifest);
-    const code = resolveArea(next.code, areaExists);
+  /**
+   * A hash changed outside this page (address bar, a link), or a link opens at the Kunta level:
+   * applied like a new link, at its level first. At start-up the page's link is passed as `first`,
+   * since the hash may have been rewritten meanwhile, and the map is drawn even when the statistics
+   * stay the same.
+   */
+  async function followLink(first?: RawLinkState): Promise<void> {
+    if (!first && location.hash === written) return;
+    const next = first ?? parseLink(location.hash);
+    await levelSwitch.set(next.level ?? 'pno');
+    const target = resolveChoices(next, levelManifest);
+    // The level's own key; the lookup knows the level's codes.
+    const code = lookup(level === 'kunta' ? next.kunta : next.code)?.code ?? null;
     const view = resolveView(next.view);
     if (code !== (shown?.code ?? null)) selectArea(code);
     if (view) areaMap.map.jumpTo({ center: [view.lon, view.lat], zoom: view.zoom });
@@ -445,20 +511,21 @@ async function start(): Promise<void> {
     if (next.table !== true && table.isOpen()) table.close({ focus: false });
     layers.set(resolveLayers(next.layers ?? {}, manifest));
     const text = (list: readonly StatChoice[]) => list.map(choiceText).join();
-    if (text(target) !== text(chosen)) void update(target);
+    if (first || text(target) !== text(chosen)) void update(target);
     // Rewrites an invalid or partial hash in its canonical form.
     else writeLink();
   }
 
   controls.render(choices);
   // A linked area is selected the way a tap selects it; a linked map view is kept as it is.
-  const linkedArea = resolveArea(link.code, areaExists);
-  if (linkedArea !== null) selectArea(linkedArea);
+  const linkedArea = link.level ? undefined : lookup(link.code)?.code;
+  if (linkedArea) selectArea(linkedArea);
   if (link.table === true) void table.open({ focus: false });
   if (link.layers !== undefined) layers.set(resolveLayers(link.layers, manifest));
-  // The first draw changes the map's style, so it waits until the style has loaded.
-  void areaMap.ready.then(() => update(choices));
-  window.addEventListener('hashchange', followLink);
+  // The first draw changes the map's style, so it waits until the style has loaded. A link at the
+  // Kunta level is opened there.
+  void areaMap.ready.then(() => (link.level ? followLink(link) : update(choices)));
+  window.addEventListener('hashchange', () => void followLink());
   status.textContent = basemap ? t('map.hint') : `${t('map.basemapUnavailable')} ${t('map.hint')}`;
 
   // Browser tests need the map instance; it is exposed only when the page is opened with ?e2e.

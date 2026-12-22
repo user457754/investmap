@@ -1,8 +1,18 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
-import { DWELLING_TYPES, METRIC_IDS, UNITS } from '../core/map-metrics.ts';
-import { dwellingLabel, formatNumber, formatValue, metricLabel, unitText } from './format.ts';
+import { KUNTA_METRICS } from '../core/kunta-metrics.ts';
+import { DWELLING_TYPES, METRIC_GROUPS, METRIC_IDS, UNITS } from '../core/map-metrics.ts';
+import { fiKunta } from '../i18n/fi-kunta.ts';
+import { addMessages } from '../i18n/index.ts';
+import {
+  dwellingLabel,
+  formatNumber,
+  formatValue,
+  groupLabel,
+  metricLabel,
+  unitText,
+} from './format.ts';
 
 const fi = new Intl.NumberFormat('fi-FI', { maximumFractionDigits: 1 });
 
@@ -22,8 +32,12 @@ describe('formatting', () => {
     assert.equal(formatValue(500, 'dwellings'), '500 asuntoa');
   });
 
-  test('every metric, dwelling type and unit has a text', () => {
+  test('every metric, group, dwelling type and unit has a text', () => {
+    // The Kunta level's own statistics and groups have theirs in fi-kunta.ts, added when it loads.
+    addMessages(fiKunta);
     for (const id of METRIC_IDS) assert.ok(metricLabel(id).length > 0, id);
+    for (const { id } of KUNTA_METRICS) assert.ok(metricLabel(id).length > 0, id);
+    for (const group of METRIC_GROUPS) assert.ok(groupLabel(group).length > 0, group);
     for (const type of DWELLING_TYPES) assert.ok(dwellingLabel(type).length > 0, type);
     for (const unit of UNITS) assert.ok(unitText(unit).length > 0, unit);
   });

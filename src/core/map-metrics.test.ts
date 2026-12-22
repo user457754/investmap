@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
+import { KUNTA_METRICS } from './kunta-metrics.ts';
 import { CATALOGUE } from '../../etl/normalise/catalogue.ts';
 import {
   DEFAULT_METRIC,
@@ -97,8 +98,15 @@ describe('map metrics', () => {
       MAP_METRICS.map((m) => m.id),
       [...METRIC_IDS],
     );
-    const groups = MAP_METRICS.map((m) => m.group).filter((g, i, all) => g !== all[i - 1]);
-    assert.deepEqual(groups, [...METRIC_GROUPS]);
+    // The groups of both levels: the postal code areas' first, then the Kunta level's own.
+    const kuntaOnly = KUNTA_METRICS.filter((k) => !MAP_METRICS.some((m) => m.id === k.id));
+    const runs = (list: readonly { group: string }[]) =>
+      list.map((m) => m.group).filter((g, i, all) => g !== all[i - 1]);
+    assert.deepEqual(runs(MAP_METRICS), METRIC_GROUPS.slice(0, 6));
+    assert.deepEqual(runs(kuntaOnly), ['population', 'migration', 'jobs', 'safety']);
+    // At the Kunta level too, each group's statistics are next to each other.
+    const kunta = runs(KUNTA_METRICS);
+    assert.equal(new Set(kunta).size, kunta.length);
   });
 
   test('the default is the price per m² of two-room flats', () => {

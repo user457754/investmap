@@ -13,6 +13,12 @@
 //   dist/data/sources.<hash>.json      the statistics release and its sources, for the about view
 //   dist/k/<hash>/{z}/{x}/{y}.pbf      grocery shop overlay tiles (layers `zones` and `shops`),
 //                                      when data/shops.lock.json names a shop release
+//   dist/data/kunta.<hash8>.json       the municipality index, when the release has municipality series
+//   dist/data/km/<series>-<period>.<hash8>.json   municipality value files
+//   dist/data/t-kunta-<hash8>/{z}/{x}/{y}.pbf
+//                                      municipality tiles (layer `kunta`, zoom 4-10, uncompressed),
+//                                      the postal code areas merged by municipality, with the
+//                                      municipality index
 //   dist/data-manifest.json            tells the app the current file names, metrics and default
 //
 // The geometry comes only from the GitHub Release asset named in data/geometry.lock.json, checked
@@ -44,13 +50,17 @@ import { parseAreasCsv } from '../etl/geometry/areas-csv.ts';
 import { ensureLockedAsset } from '../etl/locked-asset.ts';
 import { parseBundle, type Bundle } from '../etl/normalise/bundle.ts';
 import { CATALOGUE, type Catalogue } from '../etl/normalise/catalogue.ts';
-import { checkSeries } from '../etl/normalise/check.ts';
+import { checkMunicipalSeries, checkSeries } from '../etl/normalise/check.ts';
+import { municipalityList } from '../etl/normalise/municipalities.ts';
 import { parseLock, type StatsLock } from '../etl/normalise/lock.ts';
 import type { AreaIndex } from '../src/core/area-index.ts';
 import { MANIFEST_VERSION, type DataManifest } from '../src/core/data-manifest.ts';
+import type { KuntaManifest } from '../src/core/kunta-manifest.ts';
 import { MAP_METRICS, type MapMetric } from '../src/core/map-metrics.ts';
 import { releasePage, sourcesFile } from '../src/core/sources.ts';
 import { deriveForMap } from './derive.ts';
+import { writeKuntaFiles } from './kunta-files.ts';
+import { buildKuntaTiles, KUNTA_TILE_LAYER, type KuntaTilesOptions } from './kunta-tiles.ts';
 import type { AreaRecord } from '../etl/geometry/validate.ts';
 import type { GeometryLock } from '../etl/geometry/snapshot.ts';
 import { checkAreaOrder, writeValueFiles } from './value-files.ts';
@@ -114,22 +124,31 @@ export async function checkTippecanoe(run: Run): Promise<void> {
   }
 }
 
+/** A tiled layer: its name and the code property whose number becomes the feature id. */
+export interface TileLayer {
+  name: string;
+  code: string;
+}
+export const PNO_LAYER: TileLayer = { name: TILE_LAYER, code: 'posti_alue' };
+export const KUNTA_LAYER: TileLayer = { name: KUNTA_TILE_LAYER, code: 'kunta' };
+
 /** Simplifies the raw layer and builds the tile directory into `outDir`. */
 export async function buildTiles(
   rawGeoJsonPath: string,
   workDir: string,
   outDir: string,
   run: Run,
+  layer: TileLayer = PNO_LAYER,
 ): Promise<void> {
-  const simple = join(workDir, 'simplified.geojson');
+  const simple = join(workDir, `simplified-${layer.name}.geojson`);
   await run(process.execPath, [
     join(import.meta.dirname, '..', 'node_modules', 'mapshaper', 'bin', 'mapshaper'),
     '-i',
     rawGeoJsonPath,
     '-filter-fields',
-    'posti_alue',
+    layer.code,
     '-each',
-    'pno_id=Number(posti_alue)',
+    `${layer.name}_id=Number(${layer.code})`,
     '-simplify',
     'interval=20',
     'keep-shapes',
@@ -143,8 +162,8 @@ export async function buildTiles(
     `-Z${ZOOM.min}`,
     `-z${ZOOM.max}`,
     '-l',
-    TILE_LAYER,
-    '--use-attribute-for-id=pno_id',
+    layer.name,
+    `--use-attribute-for-id=${layer.name}_id`,
     '--detect-shared-borders',
     '--no-tile-size-limit',
     '--low-detail=11',
@@ -232,6 +251,28 @@ export async function checkStatistics(
   }
   checkAreaOrder(bundle.areas, areas);
   const problems = checkSeries(bundle.series, bundle.areas, areas, catalogue);
+  // A bundle without municipality series (format 2, or before the first municipality data) has
+  // no Kunta level; one with them must match the geometry's municipality list.
+  if ((bundle.municipalSeries ?? []).length > 0) {
+    const records = parseAreasCsv(readFileSync(join(root, 'data', 'areas.csv'), 'utf8'));
+    const expected = municipalityList(records);
+    const listed = bundle.municipalities ?? [];
+    const named = new Map(expected.map((m) => [m.code, m.name]));
+    for (const m of listed) {
+      const name = named.get(m.code);
+      if (name !== undefined && name !== m.name) {
+        problems.push(`municipalities: ${m.code} is "${m.name}", data/areas.csv says "${name}"`);
+      }
+    }
+    problems.push(
+      ...checkMunicipalSeries(
+        bundle.municipalSeries ?? [],
+        listed.map((m) => m.code),
+        expected.map((m) => m.code),
+        catalogue,
+      ),
+    );
+  }
   if (problems.length > 0) {
     throw new Error(
       `statistics bundle ${lock.tag} fails ${problems.length} data tests:\n- ${problems.join('\n- ')}`,
@@ -240,7 +281,12 @@ export async function checkStatistics(
   return { lock, bundle };
 }
 
-export async function buildData(options: BuildOptions): Promise<DataManifest> {
+/** The written manifest, with the Kunta section as the build made it. */
+export interface BuiltManifest extends DataManifest {
+  kunta?: KuntaManifest;
+}
+
+export async function buildData(options: BuildOptions): Promise<BuiltManifest> {
   const { root, distDir } = options;
   const run = options.run ?? runProcess;
   const now = options.now ?? (() => new Date());
@@ -294,6 +340,19 @@ export async function buildData(options: BuildOptions): Promise<DataManifest> {
     mkdirSync(join(distDir, 'data'), { recursive: true });
     writeFileSync(join(distDir, indexName), indexJson);
     const values = writeValueFiles(figures.bundle, codes, distDir, metrics, figures.panel);
+    const kuntaFiles = writeKuntaFiles(figures.bundle, distDir);
+    const kunta = kuntaFiles && {
+      ...kuntaFiles.manifest,
+      tiles: await publishKuntaTiles({
+        run,
+        work,
+        areas: layer,
+        areasPath: rawPath,
+        codes: (figures.bundle.municipalities ?? []).map((m) => m.code),
+        distDir,
+      }),
+    };
+    if (!kunta) removeKuntaTiles(distDir);
     const areaSeries = writeAreaSeries(
       { bundle: figures.bundle, municipalityOf, metrics: values.metrics, panel: figures.panel },
       distDir,
@@ -337,7 +396,7 @@ export async function buildData(options: BuildOptions): Promise<DataManifest> {
       areasKey: lock.sha256,
     });
 
-    const manifest: DataManifest = {
+    const manifest: BuiltManifest = {
       version: MANIFEST_VERSION,
       generated: now().toISOString().slice(0, 10),
       areaVintage: lock.vintage,
@@ -349,12 +408,39 @@ export async function buildData(options: BuildOptions): Promise<DataManifest> {
       sources: sourcesName,
       series: areaSeries.series,
       ...(shops ? { shops } : {}),
+      ...(kunta ? { kunta } : {}),
     };
     writeFileSync(join(distDir, 'data-manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
     return manifest;
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
+}
+
+const KUNTA_TILE_DIR = /^t-kunta-[0-9a-f]{8}$/;
+
+/** Removes the municipality tiles of earlier builds. */
+function removeKuntaTiles(distDir: string): void {
+  const dataDir = join(distDir, 'data');
+  if (!existsSync(dataDir)) return;
+  for (const name of readdirSync(dataDir)) {
+    if (KUNTA_TILE_DIR.test(name)) rmSync(join(dataDir, name), { recursive: true, force: true });
+  }
+}
+
+/** Builds the municipality tiles into dist/data/t-kunta-<hash8>/ and returns their URL template. */
+async function publishKuntaTiles(
+  options: Omit<KuntaTilesOptions, 'tile'> & { distDir: string },
+): Promise<string> {
+  const { distDir, ...rest } = options;
+  const tilesTmp = await buildKuntaTiles({
+    ...rest,
+    tile: (input, outDir) => buildTiles(input, rest.work, outDir, rest.run, KUNTA_LAYER),
+  });
+  const dir = `data/t-kunta-${hashDirectory(tilesTmp).slice(0, 8)}`;
+  removeKuntaTiles(distDir);
+  renameSync(tilesTmp, join(distDir, dir));
+  return `${dir}/{z}/{x}/{y}.pbf`;
 }
 
 /** Reads published JSON files from `distDir` by path, each once; undefined when absent. */
@@ -388,6 +474,15 @@ if (import.meta.main) {
       `${count('z')} area assignment files, ${count('s')} area series files, ` +
       `default ${manifest.default.metric} ${manifest.default.dwellingType} ${manifest.default.period}`,
   );
+  if (manifest.kunta) {
+    console.log(
+      `kunta ${manifest.kunta.areas}: ${count('km')} value files, ` +
+        `${listFiles(join(distDir, manifest.kunta.tiles.split('/{z}')[0] ?? '')).length} tiles in ${manifest.kunta.tiles}, ` +
+        `${Object.keys(manifest.kunta.metrics).length} statistics`,
+    );
+  } else {
+    console.log('kunta: the statistics release has no municipality series');
+  }
   const shopLock = readShopsLock(root);
   if (manifest.shops && shopLock) {
     const shopTiles = listFiles(join(distDir, manifest.shops.tiles.split('/{z}')[0] ?? 'k')).length;

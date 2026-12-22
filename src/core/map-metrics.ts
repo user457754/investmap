@@ -3,11 +3,13 @@
 // price metrics, one series per dwelling type. Derived metrics (change % and shares) are calculated
 // by the data build from the published series; see scripts/derive.ts.
 
+import type { MessageId } from '../i18n/index.ts';
+
 /** Dwelling types of the price metrics: blocks of flats by room count, and row houses. */
 export const PRICE_TYPES = ['studio', 'flat2', 'flat3', 'row'] as const;
 /** Room types of the rent metrics: all, and blocks of flats by room count. */
 export const RENT_TYPES = ['all', 'studio', 'flat2', 'flat3'] as const;
-export const DWELLING_TYPES = ['all', ...PRICE_TYPES] as const;
+export const DWELLING_TYPES = ['all', ...PRICE_TYPES, 'flats'] as const;
 export type DwellingType = (typeof DWELLING_TYPES)[number];
 
 /** Yearly data (periods `2025`) or quarterly data (periods `2026Q3`). */
@@ -22,6 +24,7 @@ export const UNITS = [
   'dwellings',
   'count',
   '%',
+  'per_1000',
 ] as const;
 export type Unit = (typeof UNITS)[number];
 
@@ -51,7 +54,10 @@ export const METRIC_IDS = [
   'dwellings',
   'dwellings_blocks_share',
 ] as const;
-export type MetricId = (typeof METRIC_IDS)[number];
+/** Statistics published only for municipalities: see kunta-metrics.ts. */
+export type KuntaOnlyId =
+  'pop_change' | 'pop_projection_change' | 'net_migration_rate' | 'employment_rate' | 'crime_rate';
+export type MetricId = (typeof METRIC_IDS)[number] | KuntaOnlyId;
 
 /** `level`: a published figure; `change`: change % (from the year before); `share`: a share in %. */
 export const METRIC_KINDS = ['level', 'change', 'share'] as const;
@@ -65,6 +71,9 @@ export const METRIC_GROUPS = [
   'income',
   'households',
   'dwellings',
+  'migration',
+  'jobs',
+  'safety',
 ] as const;
 export type MetricGroup = (typeof METRIC_GROUPS)[number];
 
@@ -88,9 +97,16 @@ export interface MapMetric {
   group: MetricGroup;
   /** True for metrics whose yearly figures are calculated by the data build. */
   derived?: true;
+  /** What the legend notes of the statistic, e.g. where crimes are counted. */
+  note?: MessageId;
+  /**
+   * A projected change over this many years, to the series' one period: the panel names the base
+   * and target years, and the statistic has no history chart.
+   */
+  projectionYears?: number;
 }
 
-const byType = (prefix: string, types: readonly DwellingType[]): Record<string, string> =>
+export const byType = (prefix: string, types: readonly DwellingType[]): Record<string, string> =>
   Object.fromEntries(types.map((d) => [d, `${prefix}-${d}`]));
 
 const level = (id: MetricId, unit: Unit, source: string, group: MetricGroup): MapMetric => ({
@@ -190,8 +206,9 @@ export const DEFAULT_METRIC: { metric: MetricId; dwellingType: DwellingType } = 
   dwellingType: 'flat2',
 };
 
+/** A metric of the shown level. */
 export function isMetricId(id: unknown): id is MetricId {
-  return typeof id === 'string' && (METRIC_IDS as readonly string[]).includes(id);
+  return active.some((m) => m.id === id);
 }
 
 export function isDwellingType(x: unknown): x is DwellingType {
@@ -206,8 +223,17 @@ export function isUnit(x: unknown): x is Unit {
   return typeof x === 'string' && (UNITS as readonly string[]).includes(x);
 }
 
+/** The metrics of the shown level: the postal code areas' until the Kunta level is chosen. */
+let active: readonly MapMetric[] = MAP_METRICS;
+export const activeMetrics = (): readonly MapMetric[] => active;
+/** Shows the metrics of another level, e.g. KUNTA_METRICS. */
+export function useMetrics(metrics: readonly MapMetric[]): void {
+  active = metrics;
+}
+
+/** A metric of the shown level. */
 export function mapMetric(id: MetricId): MapMetric {
-  const metric = MAP_METRICS.find((m) => m.id === id);
+  const metric = active.find((m) => m.id === id);
   if (!metric) throw new Error(`unknown map metric ${id}`);
   return metric;
 }
@@ -216,16 +242,19 @@ export function isFrequency(x: unknown): x is Frequency {
   return typeof x === 'string' && (FREQUENCIES as readonly string[]).includes(x);
 }
 
-export function hasDwellingTypes(metric: MapMetric): boolean {
+/** The series of a metric, at either level. */
+export type MetricSeries = Pick<MapMetric, 'series' | 'quarterly'>;
+
+export function hasDwellingTypes(metric: Pick<MapMetric, 'dwellingTypes'>): boolean {
   return metric.dwellingTypes.length > 0;
 }
 
-function seriesMap(metric: MapMetric, frequency: Frequency): SeriesMap | undefined {
+function seriesMap(metric: MetricSeries, frequency: Frequency): SeriesMap | undefined {
   return frequency === 'year' ? metric.series : metric.quarterly;
 }
 
 /** The frequencies a metric has, yearly first. */
-export function metricFrequencies(metric: MapMetric): Frequency[] {
+export function metricFrequencies(metric: MetricSeries): Frequency[] {
   return FREQUENCIES.filter((f) => seriesMap(metric, f) !== undefined);
 }
 
@@ -234,7 +263,7 @@ export function metricFrequencies(metric: MapMetric): Frequency[] {
  * such series. The dwelling type matters only for metrics with dwelling types.
  */
 export function seriesId(
-  metric: MapMetric,
+  metric: MetricSeries,
   dwellingType: DwellingType,
   frequency: Frequency = 'year',
 ): string | undefined {
@@ -243,7 +272,7 @@ export function seriesId(
 }
 
 /** Every series of a metric, of one frequency or of both. */
-export function allSeries(metric: MapMetric, frequency?: Frequency): string[] {
+export function allSeries(metric: MetricSeries, frequency?: Frequency): string[] {
   const frequencies = frequency ? [frequency] : FREQUENCIES;
   return frequencies.flatMap((f) => {
     const map = seriesMap(metric, f);

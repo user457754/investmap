@@ -33,6 +33,8 @@ export interface LegendOptions {
   derived?: boolean;
   /** The period is preliminary, and the title says so. */
   preliminary?: boolean;
+  /** A note about what the statistic counts, e.g. that crimes are counted where they happened. */
+  note?: string;
 }
 
 /** Names the selection, e.g. "Neliöhinta, kerrostalokaksiot, 2025" or "…, 2026 Q3 (ennakko)". */
@@ -57,7 +59,7 @@ export function legendModel(
   classification: Classification,
   options: LegendOptions = {},
 ): LegendModel {
-  const { derived = false, preliminary = false } = options;
+  const { derived = false, preliminary = false, note } = options;
   const quarterly = classification.outside !== undefined;
   return {
     title: selectionTitle(selection, preliminary),
@@ -73,6 +75,7 @@ export function legendModel(
           note: t('legend.areaNote'),
         }
       : {}),
+    ...(note ? { note } : {}),
     source: t(derived ? 'legend.sourceDerived' : 'legend.source', {
       table: source,
       year: formatPeriod(selection.period),

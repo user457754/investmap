@@ -3,11 +3,14 @@
 // - shares in % of Paavo counts of the same area and year (tenure, household types, dwellings in
 //   blocks of flats, four broad age groups);
 // - for every map series, published or derived: the national and municipal medians per year
-//   (reference values) and each area's national percentile.
+//   (reference values) and each area's national percentile;
+// - at the municipality level, rates per 1,000 residents: a count of the municipality divided by
+//   its population at the end of the same year, times 1,000 (net migration, reported crimes).
 //
 // A derived value has a value only when every input has one. Otherwise its state is suppressed if
 // any input is suppressed, else missing; a zero denominator or a zero previous-year value also
-// gives missing. Nothing is interpolated or carried over. All functions are pure.
+// gives missing. A rate follows its own rule: missing if either input is missing, else suppressed.
+// Nothing is interpolated or carried over. All functions are pure.
 
 import type { Bundle } from '../etl/normalise/bundle.ts';
 import type { SeriesData } from '../etl/normalise/select.ts';
@@ -194,6 +197,145 @@ export function deriveSeries(
           A,
         ),
   );
+}
+
+// --- Rates per 1,000 residents (municipality level) ---------------------------------------------
+
+export interface RateDefinition {
+  id: string;
+  kind: 'rate';
+  table: string;
+  /** The municipality series counted per 1,000 residents. */
+  count: string;
+  /** The municipality population series of the same years. */
+  population: string;
+  bounds: readonly [number, number];
+}
+
+/** The unit of a rate: per 1,000 residents. */
+export const PER_1000 = 'per_1000';
+
+/** The municipality-level rates. Their ids are the series ids of the rate statistics. */
+export const RATES: readonly RateDefinition[] = [
+  {
+    id: 'net_migration_rate',
+    kind: 'rate',
+    table: '142h',
+    count: 'net_migration',
+    population: 'population',
+    bounds: [-1000, 1000],
+  },
+  {
+    id: 'crime_rate',
+    kind: 'rate',
+    table: '13ex',
+    count: 'crimes',
+    population: 'population',
+    // Above 1,000 is possible in a small municipality: Luhanka (about 700 residents) had 1,144.9
+    // in 1997, as one case can count as many offences.
+    bounds: [0, 5000],
+  },
+];
+
+/**
+ * The rate of one municipality and year: `count / population × 1,000`, rounded to one decimal.
+ * Without a value for both, or with a population of 0, the rate has none: missing if either input
+ * is missing, else suppressed.
+ */
+export function rateOf(
+  count: number,
+  countState: number,
+  population: number,
+  populationState: number,
+): { value: number; state: number } {
+  if (countState === OK && populationState === OK) {
+    return population !== 0 && Number.isFinite(count) && Number.isFinite(population)
+      ? { value: round1((count / population) * 1000), state: OK }
+      : { value: Number.NaN, state: MISSING };
+  }
+  const state = countState === MISSING || populationState === MISSING ? MISSING : SUPPRESSED;
+  return { value: Number.NaN, state };
+}
+
+function municipalInput(series: readonly SeriesData[], def: RateDefinition, id: string) {
+  const s = series.find((x) => x.id === id && x.freq === undefined);
+  if (!s) throw new Error(`rate ${def.id}: input ${id} is not a municipality series of the bundle`);
+  return s;
+}
+
+/**
+ * Calculates the rates from the bundle's municipality series, for the years both inputs have.
+ * Fails when an input is absent.
+ */
+export function deriveRates(
+  bundle: Bundle,
+  definitions: readonly RateDefinition[] = RATES,
+): SeriesData[] {
+  const series = bundle.municipalSeries ?? [];
+  const M = (bundle.municipalities ?? []).length;
+  return definitions.map((def) => {
+    const count = municipalInput(series, def, def.count);
+    const population = municipalInput(series, def, def.population);
+    const periods = count.periods.filter((p) => population.periods.includes(p));
+    const out: SeriesData = {
+      id: def.id,
+      level: 'kunta',
+      unit: PER_1000,
+      table: def.table,
+      periods,
+      values: new Float64Array(periods.length * M).fill(Number.NaN),
+      states: new Uint8Array(periods.length * M).fill(MISSING),
+    };
+    periods.forEach((period, p) => {
+      const c = count.periods.indexOf(period);
+      const q = population.periods.indexOf(period);
+      for (let m = 0; m < M; m++) {
+        const { value, state } = rateOf(
+          count.values[c * M + m] ?? Number.NaN,
+          count.states[c * M + m] ?? MISSING,
+          population.values[q * M + m] ?? Number.NaN,
+          population.states[q * M + m] ?? MISSING,
+        );
+        out.values[p * M + m] = value;
+        out.states[p * M + m] = state;
+      }
+    });
+    return out;
+  });
+}
+
+/** Checks the rates: finite values within their bounds, naming the series, year and municipality. */
+export function checkRates(
+  rates: readonly SeriesData[],
+  municipalities: readonly string[],
+  definitions: readonly RateDefinition[] = RATES,
+): string[] {
+  const M = municipalities.length;
+  const problems: string[] = [];
+  for (const s of rates) {
+    const def = definitions.find((d) => d.id === s.id);
+    if (!def) {
+      problems.push(`${s.id} is not a rate`);
+      continue;
+    }
+    const [low, high] = def.bounds;
+    const own: string[] = [];
+    s.periods.forEach((period, p) => {
+      for (let m = 0; m < M; m++) {
+        if (s.states[p * M + m] !== OK) continue;
+        const value = s.values[p * M + m] ?? Number.NaN;
+        const where = `${s.id} ${period} ${municipalities[m]}`;
+        if (!Number.isFinite(value)) own.push(`${where}: value is not a finite number`);
+        else if (value < low || value > high)
+          own.push(`${where}: ${value} is outside ${low}–${high}`);
+      }
+    });
+    problems.push(...own.slice(0, PROBLEMS_PER_SERIES));
+    if (own.length > PROBLEMS_PER_SERIES) {
+      problems.push(`${s.id}: … ${own.length - PROBLEMS_PER_SERIES} more problems`);
+    }
+  }
+  return problems;
 }
 
 // --- Reference values and percentiles ----------------------------------------------------------
@@ -384,7 +526,7 @@ export function checkDerived(input: DerivedCheckInput): string[] {
 // --- Everything the map build needs ------------------------------------------------------------
 
 export interface MapFigures {
-  /** The checked bundle with the derived series added. */
+  /** The checked bundle with the derived series and the rates added. */
   bundle: Bundle;
   /** Reference values and percentiles of every series of `metrics`. */
   panel: Map<string, PanelFigures>;
@@ -404,7 +546,13 @@ export function deriveForMap(
   const wanted = new Set(metrics.filter((m) => m.derived).flatMap((m) => allSeries(m, 'year')));
   const definitions = DERIVED.filter((d) => wanted.has(d.id));
   const derived = deriveSeries(bundle, definitions);
-  const full: Bundle = { ...bundle, series: [...bundle.series, ...derived] };
+  // The rates exist once the bundle has municipality series.
+  const rates = (bundle.municipalSeries ?? []).length > 0 ? deriveRates(bundle) : [];
+  const full: Bundle = {
+    ...bundle,
+    series: [...bundle.series, ...derived],
+    municipalSeries: [...(bundle.municipalSeries ?? []), ...rates],
+  };
   const series = yearlySeries(full);
   const municipalities = [...new Set(municipalityOf)].sort();
   const panel = new Map<string, PanelFigures>();
@@ -413,7 +561,13 @@ export function deriveForMap(
     if (!s) throw new Error(`map series ${id} is not in the statistics bundle`);
     panel.set(id, panelFigures(s, municipalityOf, municipalities));
   }
-  const problems = checkDerived({ derived, definitions, series, panel, codes, municipalityOf });
+  const problems = [
+    ...checkDerived({ derived, definitions, series, panel, codes, municipalityOf }),
+    ...checkRates(
+      rates,
+      (bundle.municipalities ?? []).map((m) => m.code),
+    ),
+  ];
   if (problems.length > 0) {
     throw new Error(
       `derived figures fail ${problems.length} data tests:\n- ${problems.join('\n- ')}`,

@@ -2,10 +2,13 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { CellState } from '../px/parse-px.ts';
-import { checkSeries } from './check.ts';
+import { checkMunicipalSeries, checkSeries } from './check.ts';
 import type { SeriesData } from './select.ts';
 import {
   AREAS,
+  KUNTA_CATALOGUE,
+  kuntaFixtures,
+  MUNICIPALITY_CODES,
   selectFixtures,
   TEST_CATALOGUE,
   ZONE_CATALOGUE,
@@ -149,4 +152,53 @@ test('region coverage counts regions, and bounds apply to coarse values', () => 
     'price_m2_q-studio 00100 2026Q1: value 99999 outside 300–20000',
     'price_m2_q-studio-region: 0 regions with a value in 2026Q3, expected 1–1',
   ]);
+});
+
+test('Postal code checks ignore the municipality entries of the catalogue', () => {
+  assert.deepEqual(checkSeries(fixtureSeries(), AREAS, AREAS, KUNTA_CATALOGUE), []);
+});
+
+test('the municipality fixture series pass every check', () => {
+  assert.deepEqual(
+    checkMunicipalSeries(kuntaFixtures(), MUNICIPALITY_CODES, MUNICIPALITY_CODES, KUNTA_CATALOGUE),
+    [],
+  );
+});
+
+test('Municipality problems name the series, municipality, period and value', () => {
+  const series = kuntaFixtures();
+  const crimes = series[1]!;
+  crimes.values[0] = 600_000; // Helsinki 2024
+  crimes.states[4] = 3; // Jyväskylä 2025: coverage drops to 1
+  crimes.values[4] = NaN;
+  assert.deepEqual(
+    checkMunicipalSeries(series, MUNICIPALITY_CODES, MUNICIPALITY_CODES, KUNTA_CATALOGUE),
+    [
+      'kunta crimes 091 2024: value 600000 outside 0–500000',
+      'kunta crimes: 1 municipalities with a value in 2025, expected 2–3',
+    ],
+  );
+});
+
+test('municipality list, missing series and level problems', () => {
+  const [population] = kuntaFixtures();
+  assert.ok(population);
+  const postal = { ...population, level: undefined };
+  assert.deepEqual(
+    checkMunicipalSeries([postal], ['091', '179'], MUNICIPALITY_CODES, KUNTA_CATALOGUE),
+    [
+      'municipalities: 2 municipalities, the geometry has 3; missing 478',
+      'population: not a municipality series',
+      'kunta crimes: catalogued series missing',
+      'kunta population: 6 entries, expected 2 municipalities × 2 periods',
+    ],
+  );
+  assert.deepEqual(
+    checkMunicipalSeries([], ['179', '091', 'KU478'], [], { ...KUNTA_CATALOGUE, series: [] }),
+    [
+      'municipalities: 091 is out of code order or repeated',
+      'municipalities: "KU478" is not a three-digit municipality code',
+      'municipalities: 3 municipalities, the geometry has 0; not in the geometry 179, 091, KU478',
+    ],
+  );
 });

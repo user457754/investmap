@@ -7,7 +7,7 @@
 import { periodFrequency, seriesFiles, type DataManifest } from './data-manifest.ts';
 import {
   FREQUENCIES,
-  MAP_METRICS,
+  activeMetrics,
   hasDwellingTypes,
   mapMetric,
   type DwellingType,
@@ -56,11 +56,11 @@ export function availableFrequencies(manifest: DataManifest, metric: MetricId): 
   );
 }
 
-/** The metrics the manifest has values for, in the app's order. */
+/** The metrics of the shown level that the manifest has values for, in the app's order. */
 export function availableMetrics(manifest: DataManifest): MetricId[] {
-  return MAP_METRICS.filter((m) => availableFrequencies(manifest, m.id).length > 0).map(
-    (m) => m.id,
-  );
+  return activeMetrics()
+    .filter((m) => availableFrequencies(manifest, m.id).length > 0)
+    .map((m) => m.id);
 }
 
 /**

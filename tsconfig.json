@@ -31,10 +31,12 @@
     "coverage",
     "src/app",
     "src/panel/panel.ts",
+    "src/kunta/panel.ts",
     "src/charts/chart.ts",
     "src/table/view.ts",
     "src/distance-layers/overlay.ts",
     "src/filters/range.ts",
+    "src/kunta/level.ts",
     "e2e"
   ]
 }

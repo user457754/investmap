@@ -6,7 +6,13 @@ import type { Bundle } from './bundle.ts';
 import { bundleFileName, releaseAssetUrl, releaseCommand, releaseTag } from './release.ts';
 import { compareBundles } from './report.ts';
 import type { SeriesData } from './select.ts';
-import { AREAS as TEST_AREAS, selectFixtures, zoneFixtures } from './test-fixtures.ts';
+import {
+  AREAS as TEST_AREAS,
+  kuntaFixtures,
+  MUNICIPALITIES,
+  selectFixtures,
+  zoneFixtures,
+} from './test-fixtures.ts';
 
 const AREAS = Array.from({ length: 20 }, (_, i) => String(100 + i * 10).padStart(5, '0'));
 
@@ -151,4 +157,34 @@ test('Series added to an existing release: zone and context series are added, ye
     report.series.map((c) => `${c.id} ${c.changedAreas}`),
     yearly.map((s) => `${s.id} 0`),
   );
+});
+
+test('Municipality series are compared by municipality, apart from the postal series', () => {
+  const postal = series('population', ['2024']);
+  const withKunta = (municipalSeries: SeriesData[]): Bundle => ({
+    ...bundle(postal),
+    municipalities: MUNICIPALITIES,
+    municipalSeries,
+  });
+  const before = kuntaFixtures();
+  const first = compareBundles(bundle(postal), withKunta(before));
+  assert.deepEqual(first.addedSeries, ['population (kunta)', 'crimes (kunta)']);
+  assert.deepEqual(
+    first.series.map((s) => s.id),
+    ['population'],
+  );
+
+  const after = kuntaFixtures();
+  after[1]!.values[1] = 9200; // Jyväskylä 2024 crimes revised
+  const report = compareBundles(withKunta(before), withKunta(after));
+  assert.deepEqual(report.series, [
+    { id: 'population', changedAreas: 0, addedPeriods: [], removedPeriods: [] },
+    { id: 'population (kunta)', changedAreas: 0, addedPeriods: [], removedPeriods: [] },
+    { id: 'crimes (kunta)', changedAreas: 1, addedPeriods: [], removedPeriods: [] },
+  ]);
+  assert.deepEqual(compareBundles(undefined, withKunta(after)).addedSeries, [
+    'population',
+    'population (kunta)',
+    'crimes (kunta)',
+  ]);
 });

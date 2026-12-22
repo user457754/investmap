@@ -123,7 +123,13 @@ export const ZONE_CATALOGUE: Catalogue = {
 
 const here = import.meta.dirname;
 
-type Fixture = 'prices-sample.px' | 'paavo-sample.px' | 'zone-sample.px';
+type Fixture =
+  | 'prices-sample.px'
+  | 'paavo-sample.px'
+  | 'zone-sample.px'
+  | 'kunta-sample.px'
+  | 'key-figures-sample.px'
+  | 'projection-sample.px';
 
 export function fixtureText(name: Fixture): string {
   return readFileSync(join(here, 'fixtures', name), 'utf8');
@@ -190,3 +196,65 @@ export function zoneFixtures(): SeriesData[] {
   const expanded = sel.series.map((s) => expandZoneSeries(s, sel.codes.length, assignment));
   return [...expanded.map((e) => e.area), ...expanded.map((e) => e.region)];
 }
+
+// --- Municipality level ---------------------------------------------------------------------
+
+/** The test municipalities. */
+export const MUNICIPALITIES = [
+  { code: '091', name: 'Helsinki' },
+  { code: '179', name: 'Jyväskylä' },
+  { code: '478', name: 'Maarianhamina - Mariehamn' },
+];
+export const MUNICIPALITY_CODES = MUNICIPALITIES.map((m) => m.code);
+
+/** A municipality series over MUNICIPALITIES, one row per period; null is missing. */
+export function municipalSeries(
+  id: string,
+  rows: (number | null)[][],
+  periods = ['2024', '2025'],
+): SeriesData {
+  const values = rows.flat().map((v) => v ?? NaN);
+  return {
+    id,
+    level: 'kunta',
+    unit: 'persons',
+    table: '142h',
+    periods,
+    values: Float64Array.from(values),
+    states: Uint8Array.from(values.map((v) => (Number.isNaN(v) ? 3 : 0))),
+  };
+}
+
+/** Two municipality series: Maarianhamina has no crimes value in the sample. */
+export function kuntaFixtures(): SeriesData[] {
+  return [
+    municipalSeries('population', [
+      [674500, 146000, 11800],
+      [684018, 148000, 11900],
+    ]),
+    municipalSeries('crimes', [
+      [60000, 9100, null],
+      [61000, 9000, null],
+    ]),
+  ];
+}
+
+const kuntaSpec = (id: string, max: number, coverage: readonly [number, number]): SeriesSpec => ({
+  id,
+  level: 'kunta',
+  unit: 'persons',
+  table: '142h',
+  select: {},
+  bounds: [0, max],
+  coverage,
+});
+
+/** TEST_CATALOGUE with the two municipality series. */
+export const KUNTA_CATALOGUE: Catalogue = {
+  ...TEST_CATALOGUE,
+  series: [
+    ...TEST_CATALOGUE.series,
+    kuntaSpec('population', 1_000_000, [3, 3]),
+    kuntaSpec('crimes', 500_000, [2, 3]),
+  ],
+};
