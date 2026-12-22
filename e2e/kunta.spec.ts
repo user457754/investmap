@@ -202,9 +202,12 @@ test.describe('the Kunta level', () => {
       'Työpaikat',
       'Turvallisuus',
     ]);
-    // Väestö offers only the population change.
+    // Väestö offers the population change and the projected change, none of its postal statistics.
     await tick(page, 'Väestö').check();
-    await expect(page.locator('#g-population-metric option')).toHaveText(['Väkiluvun muutos, %']);
+    await expect(page.locator('#g-population-metric option')).toHaveText([
+      'Väkiluvun muutos, %',
+      'Ennustettu väestönmuutos, %',
+    ]);
     const axe = await new AxeBuilder({ page }).include('#controls').analyze();
     expect(axe.violations).toEqual([]);
   });
@@ -312,6 +315,12 @@ test.describe('the Kunta level', () => {
     const crime = figure(page, 'Tietoon tulleet rikokset / 1\u00a0000 asukasta');
     await expect(crime).toContainText('Rikokset tekokunnan mukaan');
     await expect(crime).toContainText(/laskettu, taulukko 13ex, \d{4}/);
+    // The projection names its base and target years, 16 years apart, and has no chart.
+    const projection = figure(page, 'Ennustettu väestönmuutos, %');
+    await expect(projection).toContainText(/%.*taulukko 14wx, ennuste \d{4}–\d{4}/);
+    const [, base, target] =
+      /ennuste (\d{4})–(\d{4})/.exec((await projection.textContent()) ?? '') ?? [];
+    expect(Number(target) - Number(base)).toBe(16);
     await expect(page.locator('#area-panel .panel-charts figure')).toHaveCount(6);
     expect(
       await page.evaluate(
@@ -464,6 +473,7 @@ test.describe('the Kunta level', () => {
       ['13mx', 'Osakeasuntojen hinnat kunnittain, vuosittain'],
       ['13ex', 'Tietoon tulleet rikokset tekokunnan mukaan'],
       ['142h', 'Kuntien avainluvut'],
+      ['14wx', 'Väestöennuste: väestö iän ja sukupuolen mukaan alueittain'],
     ]) {
       await expect(about.getByRole('listitem').filter({ hasText: id })).toHaveText(
         new RegExp(`${name}\\s*taulukko ${id}, päivitetty \\d{1,2}\\.\\d{1,2}\\.\\d{4}`),
