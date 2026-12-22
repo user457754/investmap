@@ -11,4 +11,11 @@ export const fiKunta = {
   'metric.employment_rate': 'Työllisyysaste',
   'metric.crime_rate': 'Tietoon tulleet rikokset / 1 000 asukasta',
   'legend.crimeNote': 'Rikokset tekokunnan mukaan',
+  'table.kuntaCode': 'Kuntanumero',
+  'table.filterHintKunta': 'Kuntanumero tai kunta',
+  'table.selectKunta': 'Valitse {name} ({code})',
+  'help.crimeButton': 'Tietoa tilastosta: tietoon tulleet rikokset',
+  'help.crime':
+    'Rikokset lasketaan kunnassa, jossa ne tapahtuivat, eikä asukkaiden kotikunnassa. Mukana ovat vain rikoslain rikokset, ei rikkomuksia.',
+  'panel.sharedFigure': 'Espoon ja Kauniaisten yhteinen luku',
 } as const;

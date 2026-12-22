@@ -28,7 +28,8 @@ export const BUDGETS = {
   search: 80_000,
   /** The area panel and chart code, loaded when an area is first selected; not start-up code. */
   panel: 30_000,
-  /** Any single area series file, loaded when an area of its prefix is selected. */
+  /** Any single area series file, loaded when an area of its prefix is selected; municipality
+   * series files included. */
   areaSeries: 60_000,
   /** The grocery shop layer's code and CSS (the distance layer overlay and the shop layer's
    * definition), loaded when the layer is first turned on. */
@@ -150,7 +151,8 @@ export function measure(dir: string): SizeReport {
   const defaultValues = valueFilePath(dataManifest, dataManifest.default);
   const shopTiles = dataManifest.shops?.tiles;
   const shopPrefix = shopTiles?.slice(0, shopTiles.indexOf('{'));
-  const kuntaTiles = dataManifest.kunta && parseKuntaManifest(dataManifest.kunta).tiles;
+  const kunta = dataManifest.kunta && parseKuntaManifest(dataManifest.kunta);
+  const kuntaTiles = kunta?.tiles;
   const kuntaPrefix = kuntaTiles?.slice(0, kuntaTiles.indexOf('{'));
   const named: Partial<Record<BudgetName, string | undefined>> = {
     shopTile: shopTiles,
@@ -171,7 +173,10 @@ export function measure(dir: string): SizeReport {
     tile: files.filter((f) => f.startsWith(tilePrefix) && f.endsWith('.pbf')),
     search: dataManifest.search ? [dataManifest.search] : [],
     panel: lazyChunks(viteManifest, [PANEL_ENTRY], startup),
-    areaSeries: Object.values(dataManifest.series ?? {}),
+    areaSeries: [
+      ...Object.values(dataManifest.series ?? {}),
+      ...Object.values(kunta?.series ?? {}),
+    ],
     shops: lazyChunks(viteManifest, SHOPS_ENTRIES, startup),
     shopTile: shopPrefix ? files.filter((f) => f.startsWith(shopPrefix) && f.endsWith('.pbf')) : [],
     kuntaTile: kuntaPrefix

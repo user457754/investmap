@@ -22,8 +22,8 @@ import type { StatData } from '../filters/values.ts';
 import { NO_COLOURING, areaLayers, areaSource, levelLayers } from '../map/style.ts';
 import { loadDataFile } from '../app/data.ts';
 import { fiKunta } from '../i18n/fi-kunta.ts';
-import { addMessages } from '../i18n/index.ts';
-import { isKuntaCode, keepLimits, kuntaView, switchChoices } from './switch.ts';
+import { addMessages, t } from '../i18n/index.ts';
+import { isKuntaCode, keepLimits, kuntaView, municipalityOf, switchChoices } from './switch.ts';
 
 addMessages(fiKunta);
 
@@ -69,7 +69,11 @@ export interface LevelState {
   position: Map<string, number>;
   /** Feature ids: the codes as numbers. */
   ids: number[];
+  /** At the Kunta level: the municipality of a postal code chosen from search, and its box. */
+  pick?: (code: string, boxes?: readonly Box[]) => [string, Box | null];
 }
+
+type Box = [number, number, number, number];
 
 /**
  * Makes `kunta`'s metrics the shown ones, or the postal code areas' with null, and returns what
@@ -88,6 +92,7 @@ export function levelState(
     lookup: createAreaLookup(index, kunta ? isKuntaCode : undefined),
     position: new Map(index.codes.map((c, i) => [c, i])),
     ids: index.codes.map(Number),
+    ...(kunta ? { pick: (code, boxes) => municipalityOf(code, rootIndex, index, boxes) } : {}),
   };
 }
 
@@ -127,4 +132,25 @@ export async function nextChoices(
     const d = data[k];
     return d ? keepLimits(c, d.values) : c;
   });
+}
+
+/**
+ * The help of the Turvallisuus group: an "i" button after its name that opens a popover saying
+ * what the crime rate counts. Added after the groups are built for the Kunta level.
+ */
+export function addHelp(): void {
+  const legend = document.getElementById('g-safety-on')?.closest('legend');
+  if (!legend || legend.querySelector('.help')) return;
+  const pop = document.createElement('div');
+  pop.id = 'help-safety';
+  pop.className = 'help-pop';
+  pop.popover = 'auto';
+  pop.textContent = t('help.crime');
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'help';
+  button.textContent = 'i';
+  button.setAttribute('aria-label', t('help.crimeButton'));
+  button.popoverTargetElement = pop;
+  legend.append(button, pop);
 }

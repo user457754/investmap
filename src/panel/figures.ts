@@ -49,7 +49,7 @@ export interface FigureGroup {
 }
 
 /** The series of a metric and frequency with their dwelling types, in selector order. */
-function seriesOf(metric: MapMetric, frequency: Frequency): [DwellingType | null, string][] {
+export function seriesOf(metric: MapMetric, frequency: Frequency): [DwellingType | null, string][] {
   const map = frequency === 'year' ? metric.series : metric.quarterly;
   if (map === undefined) return [];
   if (typeof map === 'string') return [[null, map]];
@@ -59,7 +59,7 @@ function seriesOf(metric: MapMetric, frequency: Frequency): [DwellingType | null
   });
 }
 
-function rowLabel(metric: MapMetric, dwellingType: DwellingType | null): string {
+export function rowLabel(metric: MapMetric, dwellingType: DwellingType | null): string {
   const label = metricLabel(metric.id);
   return dwellingType === null
     ? label
@@ -71,7 +71,7 @@ export function salesText(count: number): string {
   return count === 1 ? t('panel.salesOne') : t('panel.sales', { count: formatNumber(count) });
 }
 
-function valueText(
+export function valueText(
   value: number | null | undefined,
   state: number | undefined,
   unit: Unit,
@@ -284,7 +284,8 @@ export function chartDwellingType(selection: Selection): (typeof PRICE_TYPES)[nu
     : 'flat2';
 }
 
-function points(file: AreaSeriesFile, i: number, id: string): ChartPoint[] {
+/** Every year of series `id` of the area at index `i`; a file's `years` as in the area series file. */
+export function points(file: Pick<AreaSeriesFile, 'years'>, i: number, id: string): ChartPoint[] {
   const years = file.years[id];
   if (!years) return [];
   return years.periods.map((period, p) => ({

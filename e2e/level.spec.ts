@@ -51,6 +51,7 @@ async function withKunta(
     json['kunta'] = {
       areas: KUNTA_INDEX,
       tiles: 'data/t-kunta-0a1b2c3d/{z}/{x}/{y}.pbf',
+      series: { '1': 'data/ks/1.0a1b2c3d.json' },
       metrics: {},
     };
     await route.fulfill({ response, json });

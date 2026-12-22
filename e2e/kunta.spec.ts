@@ -23,6 +23,10 @@ interface KuntaMap {
   getFilter(id: string): unknown;
   getStyle(): { layers: { id: string; source?: string }[] };
   project(lngLat: [number, number]): { x: number; y: number };
+  jumpTo(options: { center: [number, number]; zoom: number }): void;
+  getFeatureState(feature: { source: string; sourceLayer: string; id: number }): {
+    selected?: boolean;
+  };
   queryRenderedFeatures(
     point: { x: number; y: number },
     options: { layers: string[] },
@@ -97,6 +101,29 @@ const featureAt = (page: Page, layer: string, lngLat: [number, number]) =>
     },
     [layer, lngLat] as const,
   );
+
+/** Centres the map on a place, waits for it to draw, and clicks the place. */
+async function clickAt(page: Page, lngLat: [number, number], zoom = 9): Promise<void> {
+  await page.evaluate(
+    ([center, z]) => (window as unknown as E2eWindow).__investmap?.map.jumpTo({ center, zoom: z }),
+    [lngLat, zoom] as const,
+  );
+  await waitForIdle(page);
+  const point = await page.evaluate(
+    (center) => (window as unknown as E2eWindow).__investmap?.map.project(center) ?? { x: 0, y: 0 },
+    lngLat,
+  );
+  const box = await page.locator('#map').boundingBox();
+  await page.mouse.click((box?.x ?? 0) + point.x, (box?.y ?? 0) + point.y);
+}
+
+const ESPOO: [number, number] = [24.656, 60.205];
+const KAUNIAINEN: [number, number] = [24.728, 60.211];
+const panel = (page: Page) => page.locator('#area-panel');
+const figures = (page: Page) => page.locator('#area-panel .panel-figures');
+/** The figure row of a label. */
+const figure = (page: Page, label: string) =>
+  figures(page).locator('.figure', { has: page.getByText(label, { exact: true }) });
 
 test.describe('the Kunta level', () => {
   test.use(DESKTOP);
@@ -257,5 +284,131 @@ test.describe('the Kunta level', () => {
         SWITCH,
       )
       .toBeGreaterThan(0);
+  });
+
+  test('Clicking Jyväskylä: highlighted, and its panel with every statistic and six charts', async ({
+    page,
+  }) => {
+    const errors = await openMap(page, VIEW);
+    await toKunta(page);
+    await clickAt(page, JYVASKYLA);
+    await expect(panel(page)).toBeVisible();
+    await expect(page.locator('#area-panel-list dd').first()).toHaveText('Jyväskylä (179)');
+    await expect(page.locator('#announce')).toHaveText('Jyväskylä (179)');
+    await expect(figures(page)).toBeVisible(SWITCH);
+    await expect(figures(page).locator('h4')).toHaveText([
+      'Asuntokaupat',
+      'Asuntokaupat, neljännesvuosittain',
+      'Vuokrat',
+      'Väestö',
+      'Tulot',
+      'Muuttoliike',
+      'Työpaikat',
+      'Turvallisuus',
+    ]);
+    await expect(figure(page, 'Neliöhinta, kerrostalot').first()).toContainText(
+      /€\/m².*taulukko 13mx, \d{4}/,
+    );
+    const crime = figure(page, 'Tietoon tulleet rikokset / 1\u00a0000 asukasta');
+    await expect(crime).toContainText('Rikokset tekokunnan mukaan');
+    await expect(crime).toContainText(/laskettu, taulukko 13ex, \d{4}/);
+    await expect(page.locator('#area-panel .panel-charts figure')).toHaveCount(6);
+    expect(
+      await page.evaluate(
+        () =>
+          (window as unknown as E2eWindow).__investmap?.map.getFeatureState({
+            source: 'kunta',
+            sourceLayer: 'kunta',
+            id: 179,
+          }).selected,
+      ),
+    ).toBe(true);
+    const results = await new AxeBuilder({ page }).include('#area-panel').analyze();
+    expect(results.violations).toEqual([]);
+    expect(errors).toEqual([]);
+  });
+
+  test('Espoo and Kauniainen share a quarterly figure, with its note', async ({ page }) => {
+    await openMap(page, VIEW);
+    await toKunta(page);
+    const shared: string[] = [];
+    for (const [place, name] of [
+      [ESPOO, 'Espoo (049)'],
+      [KAUNIAINEN, 'Kauniainen (235)'],
+    ] as const) {
+      await clickAt(page, place, 11);
+      await expect(page.locator('#area-panel-list dd').first()).toHaveText(name);
+      const quarterly = figures(page)
+        .locator('h4', { hasText: 'Asuntokaupat, neljännesvuosittain' })
+        .locator('+ dl .figure')
+        .first();
+      await expect(quarterly).toContainText('Espoon ja Kauniaisten yhteinen luku', SWITCH);
+      shared.push((await quarterly.locator('.figure-value').textContent()) ?? '');
+    }
+    expect(shared[0]).toMatch(/€\/m²/);
+    expect(shared[1]).toBe(shared[0]);
+  });
+
+  test('Table at the Kunta level: one row per municipality, and filtering "jyv" leaves Jyväskylä', async ({
+    page,
+  }) => {
+    await openMap(page, VIEW);
+    await toKunta(page);
+    await page.locator('#table-open').click();
+    const rows = page.locator('#table-view tbody tr');
+    await expect(page.locator('#table-view thead th')).toHaveText([
+      /^Kuntanumero/,
+      /^Kunta/,
+      /^Neliöhinta/,
+    ]);
+    const total = await page.evaluate(
+      async () =>
+        ((await (await fetch('/data-manifest.json')).json()) as { kunta: { areas: string } }).kunta
+          .areas,
+    );
+    const index = (await (await page.request.get(`/${total}`)).json()) as { codes: string[] };
+    await expect(rows).toHaveCount(index.codes.length);
+    await page.locator('#table-filter').fill('jyv');
+    await expect(rows).toHaveCount(1);
+    await expect(rows.first().locator('td').first()).toHaveText('Jyväskylä');
+    await rows.first().getByRole('button', { name: 'Valitse Jyväskylä (179)' }).click();
+    await expect(page.locator('#area-panel-list dd').first()).toHaveText('Jyväskylä (179)');
+    // Back at the postal code level the open table lists the postal code areas again.
+    await pno(page).check();
+    await expect(page.locator('#announce')).toHaveText('Taso: Postinumeroalue', SWITCH);
+    await expect(page.locator('#table-view thead th').first()).toHaveText(/^Postinumero/);
+  });
+
+  test('Searching a postal code: 40100 selects Jyväskylä and opens its panel', async ({ page }) => {
+    await openMap(page, VIEW);
+    await toKunta(page);
+    const input = page.locator('#search-input');
+    await input.focus();
+    await input.pressSequentially('40100');
+    await expect(page.locator('#search-list li').first()).toBeVisible();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#area-panel-list dd').first()).toHaveText('Jyväskylä (179)');
+    await expect(page.locator('#area-panel-heading')).toBeFocused();
+    // The map moves to the whole municipality, not to the postal code area.
+    await waitForIdle(page);
+    const zoom = await page.evaluate(() =>
+      (window as unknown as E2eWindow).__investmap?.map.getZoom(),
+    );
+    expect(zoom).toBeLessThan(10);
+  });
+
+  test('Crime help: the "i" button opens what the figure counts', async ({ page }) => {
+    await openMap(page, VIEW);
+    await toKunta(page);
+    const help = page.getByRole('button', { name: 'Tietoa tilastosta: tietoon tulleet rikokset' });
+    await help.click();
+    const pop = page.locator('#help-safety');
+    await expect(pop).toBeVisible();
+    await expect(pop).toHaveText(/tapahtuivat.*vain rikoslain rikokset, ei rikkomuksia/);
+    const results = await new AxeBuilder({ page }).include('#controls').analyze();
+    expect(results.violations).toEqual([]);
+    await page.keyboard.press('Escape');
+    await expect(pop).toBeHidden();
+    await expect(help).toBeFocused();
   });
 });

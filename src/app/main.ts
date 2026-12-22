@@ -53,7 +53,7 @@ import { createSearchBox, loadSearchData } from './search-box.ts';
 import { createDistanceSwitches } from './distance-switch.ts';
 import { createLevelSwitch } from './level-switch.ts';
 import { createTableSwitch } from './table-switch.ts';
-import type { KuntaLevel } from '../kunta/level.ts';
+import type { KuntaLevel, LevelState } from '../kunta/level.ts';
 
 function byId(id: string): HTMLElement {
   const el = document.getElementById(id);
@@ -146,6 +146,7 @@ async function start(): Promise<void> {
   let position = new Map(index.codes.map((code, i) => [code, i]));
   // Feature ids are the codes as numbers.
   let ids = index.codes.map(Number);
+  let pick: LevelState['pick'];
   const classes = () => {
     const kind = mapMetric(selection.metric).kind;
     return zones
@@ -255,12 +256,7 @@ async function start(): Promise<void> {
       opener?: HTMLElement | null;
     } = {},
   ): void {
-    // A municipality is highlighted; its panel is not made yet.
-    if (level === 'kunta') {
-      areaMap.select(code === null ? null : Number(code));
-      return;
-    }
-    // Feature ids are the numeric postal codes.
+    // Feature ids are the numeric codes.
     areaMap.select(code === null ? null : Number(code));
     const area = code === null ? undefined : lookup(code);
     if (code === null) {
@@ -285,23 +281,26 @@ async function start(): Promise<void> {
       root: searchRoot,
       index,
       load: () => loadSearchData(searchPath, index.codes.length),
-      onChoose: (code, bbox) =>
+      onChoose: (code, bbox, file) => {
+        // At the Kunta level, the municipality of the postal code.
+        if (pick) [code, bbox] = pick(code, file?.bbox);
         selectArea(code, {
           fit: bbox,
           focus: true,
           opener: document.getElementById('search-input'),
-        }),
+        });
+      },
     });
   }
 
   // The table view of all areas, loaded on first use. It follows the selection and selects areas
   // through `selectArea`, without moving the map.
   const table = createTableSwitch({
-    manifest,
-    index,
     map: container,
     onMapShown: () => areaMap.map.resize(),
     state: () => ({
+      index,
+      manifest: levelManifest,
       selection,
       values,
       zones,
@@ -438,6 +437,7 @@ async function start(): Promise<void> {
       lookup,
       position,
       ids,
+      pick,
     } = code.levelState(kunta, manifest, rootIndex));
     fallback = defaultChoice(levelManifest);
     code.showLevel(areaMap.map, level, tilesUrl(levelManifest), manifest.areaVintage);
@@ -447,8 +447,8 @@ async function start(): Promise<void> {
     conditions = null;
     conditionsCode = undefined;
     selectArea(null);
-    if (table.isOpen()) table.close({ focus: false });
     controls.setManifest(levelManifest);
+    code.addHelp();
     await update(await code.nextChoices(from, levelManifest, loadData));
   }
   createLevelSwitch({

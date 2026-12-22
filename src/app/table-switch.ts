@@ -3,14 +3,10 @@
 // shows an error beside the button and keeps the map. The map stays alive while the table is
 // shown, so returning to it keeps its position.
 
-import type { AreaIndex } from '../core/area-index.ts';
-import type { DataManifest } from '../core/data-manifest.ts';
 import { t } from '../i18n/index.ts';
 import type { TableState, TableView } from '../table/view.ts';
 
 export interface TableSwitchOptions {
-  manifest: DataManifest;
-  index: AreaIndex;
   /** The map's container, hidden while the table is shown. */
   map: HTMLElement;
   /** Called after the map is shown again, so that it can measure its size. */
@@ -70,8 +66,6 @@ export function createTableSwitch(options: TableSwitchOptions): TableSwitch {
       .then(({ createTableView }) =>
         createTableView({
           root,
-          manifest: options.manifest,
-          index: options.index,
           onSelect: options.onSelect,
           onClose: () => {
             close();

@@ -113,6 +113,23 @@ main {
   color: var(--ink);
 }
 
+/* A statistic's help: a round "i" button and its popover, centred by the browser. */
+.help {
+  padding: 0 0.45em;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: none;
+  font: italic 0.75rem serif;
+}
+
+.help-pop {
+  max-width: 18rem;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid var(--border);
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+
 .sgroup-body:not([hidden]) {
   display: flex;
   flex-wrap: wrap;

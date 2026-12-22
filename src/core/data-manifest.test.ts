@@ -482,6 +482,7 @@ describe('Kunta level', () => {
   const KUNTA = {
     areas: 'data/kunta.0a1b2c3d.json',
     tiles: 'data/t-kunta-0a1b2c3d/{z}/{x}/{y}.pbf',
+    series: { '1': 'data/ks/1.0a1b2c3d.json', '9': 'data/ks/9.0a1b2c3d.json' },
     metrics: {
       price_m2: {
         unit: 'EUR/m2',
@@ -542,6 +543,10 @@ describe('Kunta level', () => {
     assert.deepEqual(Object.keys(kunta?.metrics ?? {}), ['price_m2', 'pop_change', 'crime_rate']);
     assert.deepEqual(kunta?.metrics.pop_change?.series['pop_change']?.periods, ['2024', '2025']);
     assert.deepEqual(kunta?.metrics.price_m2?.dwellingTypes, ['flats', 'row', 'all']);
+    assert.deepEqual(kunta?.series, {
+      '1': 'data/ks/1.0a1b2c3d.json',
+      '9': 'data/ks/9.0a1b2c3d.json',
+    });
   });
 
   test('Metric only by postal code area: no periods at the Kunta level', () => {
@@ -575,6 +580,11 @@ describe('Kunta level', () => {
     bad((k) => (k.areas = 'data/areas.0a1b2c3d.json'));
     bad((k) => (k.tiles = 't/0a1b2c3d/{z}/{x}/{y}.pbf'));
     bad((k) => delete (k as Partial<typeof k>).tiles);
+    bad((k) => delete (k as Partial<typeof k>).series);
+    bad((k) => (k.series = {} as never));
+    bad((k) => (k.series['1'] = 'data/s/1.0a1b2c3d.json'));
+    bad((k) => (k.series['1'] = 'data/ks/9.0a1b2c3d.json'));
+    bad((k) => ((k.series as Record<string, string>)['10'] = 'data/ks/10.0a1b2c3d.json'));
     // Postal code value files and room counts do not belong to the Kunta level.
     bad((k) => {
       k.metrics.pop_change.series.pop_change.files['2025'] = 'data/m/pop_change-2025.89abcdef.json';

@@ -7,6 +7,7 @@ import {
   type DefaultSelection,
   type ValueFile,
 } from '../core/data-manifest.ts';
+import type { AreaIndex } from '../core/area-index.ts';
 import { latest, type StatChoice } from '../core/filters.ts';
 import type { KuntaManifest } from '../core/kunta-manifest.ts';
 import { KUNTA_METRICS } from '../core/kunta-metrics.ts';
@@ -75,4 +76,36 @@ export function keepLimits(choice: StatChoice, values: ValueFile): StatChoice {
     x !== undefined && total > 0 && x >= lo && x <= hi;
   const { selection, min, max } = choice;
   return { selection, ...(inside(min) ? { min } : {}), ...(inside(max) ? { max } : {}) };
+}
+
+type Box = [number, number, number, number];
+
+/**
+ * The municipality of postal code `code`, and its bounding box: the union of the boxes of its
+ * postal code areas (`boxes` in postal index order), which make up the municipality. Null without
+ * boxes; the postal code itself when it has no municipality in `kunta`.
+ */
+export function municipalityOf(
+  code: string,
+  postal: AreaIndex,
+  kunta: AreaIndex,
+  boxes?: readonly Box[],
+): [string, Box | null] {
+  const name = postal.municipalities[postal.codes.indexOf(code)];
+  const j = name === undefined ? -1 : kunta.names.indexOf(name);
+  if (j < 0) return [code, null];
+  let box: Box | null = null;
+  postal.municipalities.forEach((m, i) => {
+    const b = boxes?.[i];
+    if (m !== name || !b) return;
+    box = box
+      ? [
+          Math.min(box[0], b[0]),
+          Math.min(box[1], b[1]),
+          Math.max(box[2], b[2]),
+          Math.max(box[3], b[3]),
+        ]
+      : [...b];
+  });
+  return [kunta.codes[j] ?? code, box];
 }

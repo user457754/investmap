@@ -16,6 +16,7 @@ import type { Bundle } from '../etl/normalise/bundle.ts';
 import type { SeriesData } from '../etl/normalise/select.ts';
 import { parseManifest, parseValueFile } from '../src/core/data-manifest.ts';
 import { parseKuntaIndex, parseKuntaManifest } from '../src/core/kunta-manifest.ts';
+import { parseKuntaSeriesFile } from '../src/core/kunta-series.ts';
 import { kuntaMetric, type KuntaMetric } from '../src/core/kunta-metrics.ts';
 import { writeKuntaFiles } from './kunta-files.ts';
 
@@ -130,6 +131,37 @@ test('periods without any value get no file; quarterly series keep their prelimi
   });
   assert.deepEqual(price?.dwellingTypes, ['flats', 'row', 'all']);
   assert.deepEqual(price?.sources, { year: '13mx', quarter: '15is' });
+});
+
+test('Panel series: one file per first digit, every year with a value and the latest quarter', () => {
+  const dir = dist();
+  const out = writeKuntaFiles(bundle(), dir, METRICS);
+  assert.ok(out);
+  const { series } = out.manifest;
+  assert.deepEqual(Object.keys(series), ['0', '1']);
+  assert.match(series['1'] ?? '', /^data\/ks\/1\.[0-9a-f]{8}\.json$/);
+  const read = (digit: string) =>
+    parseKuntaSeriesFile(
+      JSON.parse(readFileSync(join(dir, series[digit] ?? ''), 'utf8')) as unknown,
+      digit,
+    );
+  const jyvaskyla = read('1');
+  assert.deepEqual(jyvaskyla.areas, ['179']);
+  assert.deepEqual(jyvaskyla.years['pop_change'], {
+    periods: ['2024', '2025'],
+    v: [[-1.2, null]],
+    s: [[0, 3]],
+  });
+  // A series without any value has no years, as it has no value files.
+  assert.equal(jyvaskyla.years['price_m2-row'], undefined);
+  assert.deepEqual(jyvaskyla.quarterly['price_m2_q-flats'], {
+    period: '2026Q3',
+    preliminary: true,
+    v: [null],
+    s: [3],
+  });
+  assert.deepEqual(read('0').years['price_m2-flats']?.v, [[5100, 5400]]);
+  assert.ok(out.files.includes(series['0'] ?? ''));
 });
 
 const TILES = 'data/t-kunta-0a1b2c3d/{z}/{x}/{y}.pbf';

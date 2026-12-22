@@ -31,6 +31,7 @@
     "coverage",
     "src/app",
     "src/panel/panel.ts",
+    "src/kunta/panel.ts",
     "src/charts/chart.ts",
     "src/table/view.ts",
     "src/distance-layers/overlay.ts",

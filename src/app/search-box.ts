@@ -22,7 +22,7 @@ export interface SearchBoxOptions {
   /** Loads the search file; called on the first focus, and again after a failure. */
   load: () => Promise<SearchData>;
   /** A suggestion was chosen; `bbox` is null when the search file is not available. */
-  onChoose: (code: string, bbox: Bbox | null) => void;
+  onChoose: (code: string, bbox: Bbox | null, data?: SearchData) => void;
 }
 
 const ANNOUNCE_DELAY_MS = 300;
@@ -126,7 +126,7 @@ export function createSearchBox(options: SearchBoxOptions): void {
     list.replaceChildren();
     empty.hidden = true;
     setOpen(false);
-    options.onChoose(m.code, data?.bbox[m.i] ?? null);
+    options.onChoose(m.code, data?.bbox[m.i] ?? null, data ?? undefined);
   }
 
   function loadData(): void {

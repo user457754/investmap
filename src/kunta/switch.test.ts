@@ -15,7 +15,7 @@ import {
 } from '../core/map-metrics.ts';
 import { availableDwellingTypes, availableMetrics } from '../core/selection.ts';
 import { groupLabel, metricLabel } from '../map/format.ts';
-import { isKuntaCode, keepLimits, kuntaView, switchChoices } from './switch.ts';
+import { isKuntaCode, keepLimits, kuntaView, municipalityOf, switchChoices } from './switch.ts';
 import { fiKunta } from '../i18n/fi-kunta.ts';
 import { addMessages } from '../i18n/index.ts';
 
@@ -67,6 +67,7 @@ const ROOT: DataManifest = {
 const KUNTA: KuntaManifest = {
   areas: 'data/kunta.00000000.json',
   tiles: 'data/t-kunta-00000000/{z}/{x}/{y}.pbf',
+  series: { '1': 'data/ks/1.00000000.json' },
   metrics: metricsOf(KUNTA_METRICS, 'km'),
 };
 const VIEW = kuntaView(ROOT, KUNTA);
@@ -196,5 +197,41 @@ describe('switching level', () => {
     );
     // No values at all: no limit can lie within them.
     assert.deepEqual(keepLimits(c, { v: [null], s: [3] }), choice('price_m2', 'flats', '2025'));
+  });
+});
+
+describe('search at the Kunta level', () => {
+  const POSTAL = {
+    vintage: 2026,
+    codes: ['40100', '40250', '41160', '91100'],
+    names: ['Jyväskylä Keskus', 'Kypärämäki', 'Tikkakoski', 'Ii'],
+    municipalities: ['Jyväskylä', 'Jyväskylä', 'Jyväskylä', 'Ii'],
+  };
+  const MUNICIPALITIES = {
+    vintage: 2026,
+    codes: ['139', '179'],
+    names: ['Ii', 'Jyväskylä'],
+    municipalities: ['Ii', 'Jyväskylä'],
+  };
+  const BOXES: [number, number, number, number][] = [
+    [25.7, 62.2, 25.8, 62.3],
+    [25.6, 62.1, 25.75, 62.25],
+    [25.5, 62.3, 25.9, 62.5],
+    [25.3, 65.2, 25.5, 65.4],
+  ];
+
+  test('40100 selects Jyväskylä, fitted to all of its postal code areas', () => {
+    assert.deepEqual(municipalityOf('40100', POSTAL, MUNICIPALITIES, BOXES), [
+      '179',
+      [25.5, 62.1, 25.9, 62.5],
+    ]);
+  });
+
+  test('without the search file the municipality is still chosen, without a box', () => {
+    assert.deepEqual(municipalityOf('91100', POSTAL, MUNICIPALITIES), ['139', null]);
+  });
+
+  test('a postal code of no known municipality stays as it is', () => {
+    assert.deepEqual(municipalityOf('99999', POSTAL, MUNICIPALITIES, BOXES), ['99999', null]);
   });
 });

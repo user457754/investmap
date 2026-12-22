@@ -8,7 +8,14 @@ import { t } from '../i18n/index.ts';
 import { renderChart } from '../charts/chart.ts';
 import { loadDataFile } from '../app/data.ts';
 import type { PanelView } from '../app/details.ts';
-import { chartSeries, keyFigures, mapValueFlags, type FigureRow } from './figures.ts';
+import {
+  chartSeries,
+  keyFigures,
+  mapValueFlags,
+  type ChartSeries,
+  type FigureGroup,
+  type FigureRow,
+} from './figures.ts';
 
 const files = new Map<string, Promise<AreaSeriesFile>>();
 
@@ -68,6 +75,11 @@ export async function renderPanel(
   current: () => boolean,
 ): Promise<void> {
   const { code } = view.area;
+  // A municipality's panel has code of its own, loaded with its first selection.
+  if (code.length === 3) {
+    const kunta = await import('../kunta/panel.ts');
+    return kunta.renderPanel(target, view, manifest, current);
+  }
   const path = areaSeriesPath(manifest, code);
   if (!path) throw new Error(`no area series file for ${code}`);
   const file = await loadSeries(path, code.slice(0, 2));
@@ -75,16 +87,29 @@ export async function renderPanel(
   const i = file.areas.indexOf(code);
   if (i < 0) throw new Error(`${code} is not in its area series file`);
 
-  target.flags.replaceChildren(
-    ...mapValueFlags(file, i, view.selection).map((f) => el('span', 'flag', f)),
+  fillPanel(
+    target,
+    mapValueFlags(file, i, view.selection),
+    keyFigures(file, i),
+    chartSeries(file, i, view.selection),
   );
+}
+
+/** Puts the warnings, the figure groups and the charts of an area into the panel. */
+export function fillPanel(
+  target: PanelTarget,
+  flags: readonly string[],
+  groups: readonly FigureGroup[],
+  series: readonly ChartSeries[],
+): void {
+  target.flags.replaceChildren(...flags.map((f) => el('span', 'flag', f)));
 
   const figures = el('section', 'panel-figures');
   figures.setAttribute('aria-labelledby', 'panel-figures-heading');
   const heading = el('h3', undefined, t('panel.figures'));
   heading.id = 'panel-figures-heading';
   figures.append(heading);
-  for (const group of keyFigures(file, i)) {
+  for (const group of groups) {
     figures.append(el('h4', undefined, group.heading));
     const list = el('dl', 'figures');
     list.append(...group.rows.map(figureRow));
@@ -96,8 +121,8 @@ export async function renderPanel(
   const chartsHeading = el('h3', undefined, t('panel.charts'));
   chartsHeading.id = 'panel-charts-heading';
   charts.append(chartsHeading);
-  chartSeries(file, i, view.selection).forEach((series, k) => {
-    charts.append(renderChart(series, `panel-chart-${k}`));
+  series.forEach((s, k) => {
+    charts.append(renderChart(s, `panel-chart-${k}`));
   });
 
   target.body.replaceChildren(figures, charts);

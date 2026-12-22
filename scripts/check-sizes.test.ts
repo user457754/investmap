@@ -127,6 +127,7 @@ function fixture(options: FixtureOptions = {}): string {
             kunta: {
               areas: 'data/kunta.2468ace0.json',
               tiles: 'data/t-kunta-13579bdf/{z}/{x}/{y}.pbf',
+              series: { '1': 'data/ks/1.2468ace0.json' },
               metrics: {},
             },
           }),
@@ -148,6 +149,7 @@ function fixture(options: FixtureOptions = {}): string {
   if (kuntaTileBytes !== null) {
     files['data/t-kunta-13579bdf/6/36/18.pbf'] = incompressible(kuntaTileBytes, 23);
     files['data/t-kunta-13579bdf/10/580/282.pbf'] = incompressible(1_000, 24);
+    files['data/ks/1.2468ace0.json'] = incompressible(5_000, 25);
   }
   for (let i = 0; i < (options.extraFiles ?? 0); i++) files[`x/${i}`] = '';
   if (options.bigFile) files['big.bin'] = Buffer.alloc(options.bigFile);
@@ -332,7 +334,7 @@ describe('formatReport', () => {
     for (const name of Object.keys(BUDGETS)) assert.match(text, new RegExp(`^${name} `, 'm'));
     assert.match(text, /^tile +104\.\d\d KB +100\.00 KB +OVER/m);
     assert.match(text, /^mapEngine +200\.\d\d KB +300\.00 KB +ok/m);
-    assert.match(text, /^files +28 /m);
+    assert.match(text, /^files +29 /m);
     assert.match(text, /^largest file /m);
     assert.match(text, /^FAIL: tile /m);
   });
