@@ -1,26 +1,26 @@
 {
-  "tag": "shops-2026-12-19-37fb5cd9",
-  "osm": "2026-12-19T02:30:46Z",
-  "shops": 2824,
-  "contentSha256": "37fb5cd9a67b6b88ec585b28adfe6d81b58e4c159668223057bc8c7c296f3699",
+  "tag": "shops-2026-12-22-23047546",
+  "osm": "2026-12-21T21:22:51Z",
+  "shops": 2825,
+  "contentSha256": "23047546ffc9fdbde9897f484908327ffc3c915898e366ad4eff0325bafe5adc",
   "assets": [
     {
       "name": "shops.geojson.gz",
-      "url": "https://github.com/user457754/investmap/releases/download/shops-2026-12-19-37fb5cd9/shops.geojson.gz",
-      "sha256": "f0e6af5872883cbbcd2a826e1b19498752559615d11b237f8cb1d4c3c3133837",
-      "bytes": 53855
+      "url": "https://github.com/user457754/investmap/releases/download/shops-2026-12-22-23047546/shops.geojson.gz",
+      "sha256": "9123e398bbebb6a5a64a16b3513cfc6e986fcf68457436d05ffa839d0bf2ba7f",
+      "bytes": 53888
     },
     {
       "name": "zones.geojson.gz",
-      "url": "https://github.com/user457754/investmap/releases/download/shops-2026-12-19-37fb5cd9/zones.geojson.gz",
-      "sha256": "77429233f4f76f34db3e44e5dddf04bffceaaa2c39f3d2000cbbd46258b8ab3a",
-      "bytes": 32049248
+      "url": "https://github.com/user457754/investmap/releases/download/shops-2026-12-22-23047546/zones.geojson.gz",
+      "sha256": "76312772a0b5e3fa8c05a668ac77d364cd69f85c1274360b03dae8b2c57ad16b",
+      "bytes": 32413945
     },
     {
       "name": "summary.json",
-      "url": "https://github.com/user457754/investmap/releases/download/shops-2026-12-19-37fb5cd9/summary.json",
-      "sha256": "b006a04a1f1347eed8a1c854e48ae632fdfb09f7574eb56f17c1ace35cd4f6cd",
-      "bytes": 1978
+      "url": "https://github.com/user457754/investmap/releases/download/shops-2026-12-22-23047546/summary.json",
+      "sha256": "144db90809d6790c81ec1d5b8a9bd5ff09bf9d251948a2ca249041393eab537e",
+      "bytes": 1984
     }
   ]
 }
