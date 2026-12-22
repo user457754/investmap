@@ -18,7 +18,11 @@ test('the committed statistics lock file matches the catalogue', () => {
 
 test('a lock file without a catalogued series fails the check and names the series', () => {
   const lock = committed();
-  const copy = { ...lock, series: lock.series.filter((s) => s.id !== 'income_median') };
+  // Only the postal code series: a lock file with municipality series has a Kunta-level one too.
+  const copy = {
+    ...lock,
+    series: lock.series.filter((s) => s.id !== 'income_median' || s.level === 'kunta'),
+  };
   assert.deepEqual(lockCatalogueProblems(copy, CATALOGUE), [
     'income_median: missing from the lock file',
   ]);
