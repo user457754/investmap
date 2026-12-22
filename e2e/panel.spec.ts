@@ -293,6 +293,23 @@ test('wide screens: a side panel at the right edge with all figures', async ({ p
   expect(box && box.x).toBeGreaterThan(640);
 });
 
+test('wide screens: a long statistic label wraps and every value stays inside the panel', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openMap(page, link('40100', 's=rent_m2.flat2.q'));
+  const list = page.locator('#area-panel-list');
+  await expect(list).toContainText('Vuokra €/m² (vapaarahoitteinen), kerrostalokaksiot');
+  const box = await panel(page).boundingBox();
+  expect(box).toBeTruthy();
+  if (!box) return;
+  for (const value of await list.locator('dd').all()) {
+    const cell = await value.boundingBox();
+    expect(cell && cell.x + cell.width).toBeLessThanOrEqual(box.x + box.width);
+  }
+  expect(await list.evaluate((dl) => dl.scrollWidth <= dl.clientWidth)).toBe(true);
+});
+
 for (const colorScheme of ['light', 'dark'] as const) {
   test(`Axe check: the panel open and expanded, ${colorScheme} theme`, async ({ page }) => {
     await page.emulateMedia({ colorScheme });

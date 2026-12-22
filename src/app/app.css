@@ -320,11 +320,11 @@ main {
     pointer-events: auto;
   }
 
-  /* Always visible: it sticks to the panel's bottom edge while the panel scrolls (1px above it,
-     or the panel's clipping cuts a fraction of a pixel off it). */
+  /* Always visible: below the legend, outside the scrolling panel, so nothing runs under it. */
   #disclaimer {
-    position: sticky;
-    bottom: 1px;
+    position: fixed;
+    left: 0.5rem;
+    bottom: 0.25rem;
   }
 }
 
@@ -540,8 +540,8 @@ main {
   color: #9b1c1c;
 }
 
-/* The "About the data" button and the disclaimer: on wide screens the last part of the panel; on
-   narrow screens the button is in the fold and the disclaimer one line at the map's bottom edge,
+/* The "About the data" button and the disclaimer: on wide screens the button ends the panel and
+   the disclaimer is below the legend; on narrow screens the button is in the fold and the disclaimer one line at the map's bottom edge,
    above the map attribution. */
 #about-open,
 #table-open {
@@ -704,9 +704,11 @@ main {
   color: var(--muted);
 }
 
+/* A long label wraps within half the width rather than pushing the values out of the panel. */
 #area-panel-list {
   display: grid;
-  grid-template-columns: max-content 1fr;
+  grid-template-columns: fit-content(50%) 1fr;
+  overflow-wrap: anywhere;
   gap: 0.25rem 0.75rem;
   margin: 0 0 0.5rem;
 }
