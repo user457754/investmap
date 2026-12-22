@@ -66,7 +66,11 @@ export const KUNTA_METRICS: readonly KuntaMetric[] = [
   // Rates per 1,000 residents, derived by the data build from the counts and the population.
   kuntaLevel('net_migration_rate', 'per_1000', 'level', '142h', 'migration', true),
   kuntaLevel('employment_rate', '%', 'share', '142h', 'jobs'),
-  kuntaLevel('crime_rate', 'per_1000', 'level', '13ex', 'safety', true),
+  // Crimes are counted where they happened, which the legend says.
+  {
+    ...kuntaLevel('crime_rate', 'per_1000', 'level', '13ex', 'safety', true),
+    note: 'legend.crimeNote',
+  },
 ];
 
 export function isKuntaMetricId(id: unknown): id is KuntaMetricId {

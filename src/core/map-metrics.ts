@@ -3,6 +3,8 @@
 // price metrics, one series per dwelling type. Derived metrics (change % and shares) are calculated
 // by the data build from the published series; see scripts/derive.ts.
 
+import type { MessageId } from '../i18n/index.ts';
+
 /** Dwelling types of the price metrics: blocks of flats by room count, and row houses. */
 export const PRICE_TYPES = ['studio', 'flat2', 'flat3', 'row'] as const;
 /** Room types of the rent metrics: all, and blocks of flats by room count. */
@@ -94,6 +96,8 @@ export interface MapMetric {
   group: MetricGroup;
   /** True for metrics whose yearly figures are calculated by the data build. */
   derived?: true;
+  /** What the legend notes of the statistic, e.g. where crimes are counted. */
+  note?: MessageId;
 }
 
 export const byType = (prefix: string, types: readonly DwellingType[]): Record<string, string> =>

@@ -92,8 +92,13 @@ test.describe('level switch', () => {
       delete json['kunta'];
       await route.fulfill({ response, json });
     });
-    const session = await openMap(page);
+    // A link to the Kunta level opens at the postal code level.
+    const session = await openMap(page, '#v=2&lvl=kunta&s=price_m2.flat2&pno=40100');
     await expect(pno(page)).toBeChecked();
+    await expect(page.locator('#area-panel-list dd').first()).toHaveText('40100');
+    await expect
+      .poll(() => page.evaluate(() => location.hash))
+      .toMatch(/^#v=2&s=price_m2\.flat2&pno=40100&map=/);
     await expect(kunta(page)).toBeDisabled();
     await expect(kunta(page)).toHaveAccessibleDescription('Kuntatiedot tulossa');
     await expect(page.locator('#level-note')).toHaveText('Kuntatiedot tulossa');

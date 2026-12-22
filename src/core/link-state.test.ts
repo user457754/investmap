@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { describe, test } from 'node:test';
+import { afterEach, describe, test } from 'node:test';
 
 import type { DataManifest, SeriesFiles } from './data-manifest.ts';
 import {
@@ -11,6 +11,10 @@ import {
   type LinkState,
 } from './link-state.ts';
 import type { StatChoice } from './filters.ts';
+import type { KuntaManifest } from './kunta-manifest.ts';
+import { KUNTA_METRICS } from './kunta-metrics.ts';
+import { MAP_METRICS, useMetrics } from './map-metrics.ts';
+import { kuntaView } from '../kunta/switch.ts';
 
 function files(id: string, periods: (number | string)[]): SeriesFiles {
   const list = periods.map(String);
@@ -361,6 +365,100 @@ describe('link state', () => {
         { selection: { metric: 'transactions', dwellingType: 'flat2', period: '2025' } },
       ]);
       assert.deepEqual(resolve('#v=7&m=transactions').choices, []);
+    });
+  });
+
+  describe('the area level', () => {
+    const KUNTA: KuntaManifest = {
+      areas: 'data/kunta.00000000.json',
+      tiles: 'data/t-kunta-00000000/{z}/{x}/{y}.pbf',
+      series: { '1': 'data/ks/1.00000000.json' },
+      metrics: {
+        pop_change: {
+          unit: '%',
+          kind: 'change',
+          sources: { year: '142h' },
+          series: { pop_change: files('pop_change', [2024, 2025]) },
+        },
+      },
+    };
+    const MUNICIPALITIES = new Set(['091', '179']);
+    /** A link read at the Kunta level: its statistics and the municipality index. */
+    const atKunta = (hash: string) => {
+      useMetrics(KUNTA_METRICS);
+      return resolveLink(parseLink(hash), kuntaView(MANIFEST, KUNTA), (c) => MUNICIPALITIES.has(c));
+    };
+    const JYVASKYLA = '#v=2&lvl=kunta&s=pop_change:0-&kunta=179&map=8/62.24/25.75';
+    afterEach(() => useMetrics(MAP_METRICS));
+
+    test('Link to Jyväskylä at the Kunta level: the level, population change from 0 % and 179', () => {
+      assert.deepEqual(parseLink(JYVASKYLA), {
+        version: 2,
+        level: 'kunta',
+        stats: 'pop_change:0-',
+        kunta: '179',
+        view: { zoom: 8, lat: 62.24, lon: 25.75 },
+      });
+      assert.deepEqual(atKunta(JYVASKYLA), {
+        choices: [
+          { selection: { metric: 'pop_change', dwellingType: 'flat2', period: '2025' }, min: 0 },
+        ],
+        code: '179',
+        level: 'kunta',
+        view: { zoom: 8, lat: 62.24, lon: 25.75 },
+      });
+    });
+
+    test('written back: lvl after the version, and kunta instead of pno', () => {
+      const state = atKunta(JYVASKYLA);
+      assert.equal(
+        serialiseLink(state),
+        'v=2&lvl=kunta&s=pop_change:0-&kunta=179&map=8/62.2400/25.7500',
+      );
+      assert.equal(
+        serialiseLink({ ...state, code: null }),
+        'v=2&lvl=kunta&s=pop_change:0-&map=8/62.2400/25.7500',
+      );
+    });
+
+    test('Link without a level: version 1 and 2 links open at the postal code level as before', () => {
+      for (const hash of ['#v=2&s=price_m2.flat2&pno=40100', '#m=price_m2&dt=flat2&pno=40100']) {
+        const state = resolve(hash);
+        assert.equal(state.level, undefined);
+        assert.equal(state.code, '40100');
+        assert.equal(serialiseLink(state), 'v=2&s=price_m2.flat2&pno=40100');
+      }
+    });
+
+    test('Unknown municipality: the Kunta level with no municipality selected', () => {
+      const state = atKunta('#v=2&lvl=kunta&kunta=999');
+      assert.equal(state.level, 'kunta');
+      assert.equal(state.code, null);
+      for (const bad of ['91', '0091', 'abc', '']) {
+        assert.equal(atKunta(`#v=2&lvl=kunta&kunta=${bad}`).code, null);
+      }
+    });
+
+    test('an unknown lvl is ignored on its own: the postal code level, the rest kept', () => {
+      const state = resolve('#v=2&lvl=region&s=price_m2.flat2&pno=40100');
+      assert.equal(state.level, undefined);
+      assert.equal(state.code, '40100');
+      assert.deepEqual(state.choices, [PRICE]);
+      assert.equal(parseLink('#lvl=KUNTA').level, undefined);
+    });
+
+    test('both pno and kunta: the level decides which one is used', () => {
+      const hash = '#v=2&lvl=kunta&kunta=179&pno=40100';
+      assert.equal(atKunta(hash).code, '179');
+      useMetrics(MAP_METRICS);
+      assert.equal(resolve('#v=2&kunta=179&pno=40100').code, '40100');
+      // kunta alone does nothing at the postal code level.
+      assert.equal(resolve('#v=2&kunta=179').code, null);
+    });
+
+    test('lvl and kunta count as link values', () => {
+      assert.equal(hasLinkState(parseLink('#lvl=kunta')), true);
+      assert.equal(hasLinkState(parseLink('#kunta=179')), true);
     });
   });
 });

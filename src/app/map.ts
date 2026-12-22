@@ -137,7 +137,8 @@ export function createMap(options: {
   map.on('click', (e) => {
     if (clickFilter?.(e.point)) return;
     const feature = map.queryRenderedFeatures(e.point, { layers: [ids.fill] })[0];
-    const code: unknown = feature?.properties[level === 'pno' ? 'posti_alue' : 'kunta'];
+    // A postal code area's code is in `posti_alue`, a municipality's in `kunta`.
+    const code: unknown = feature?.properties[level === 'pno' ? 'posti_alue' : level];
     const id = typeof feature?.id === 'number' ? feature.id : null;
     options.onAreaClick(typeof code === 'string' ? code : null, id);
   });

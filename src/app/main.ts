@@ -24,7 +24,6 @@ import {
 } from '../core/filters.ts';
 import {
   parseLink,
-  resolveArea,
   resolveChoices,
   resolveLayers,
   resolveView,
@@ -142,7 +141,6 @@ async function start(): Promise<void> {
   // Quarterly data: the price or rent area of each postal code area.
   let zones: ZoneFile | null = loaded.zones;
   let lookup = createAreaLookup(index);
-  const areaExists = (code: string) => lookup(code) !== undefined;
   let position = new Map(index.codes.map((code, i) => [code, i]));
   // Feature ids are the codes as numbers.
   let ids = index.codes.map(Number);
@@ -236,7 +234,7 @@ async function start(): Promise<void> {
     const { lng, lat } = areaMap.map.getCenter();
     const view = { zoom: areaMap.map.getZoom(), lat, lon: lng };
     const code = shown?.code ?? null;
-    written = `#${serialiseLink({ choices, code, view, table: table.isOpen(), layers: layers.distances() })}`;
+    written = `#${serialiseLink({ choices, code, view, table: table.isOpen(), layers: layers.distances(), level })}`;
     if (location.hash !== written) history.replaceState(history.state, '', written);
   }
 
@@ -336,7 +334,7 @@ async function start(): Promise<void> {
       // Quarterly price change is published, not derived.
       derived: metric.derived === true && frequency === 'year',
       preliminary: isPreliminary(levelManifest, selection),
-      ...(selection.metric === 'crime_rate' ? { note: t('legend.crimeNote') } : {}),
+      ...(metric.note ? { note: t(metric.note) } : {}),
     });
   }
 
@@ -451,7 +449,7 @@ async function start(): Promise<void> {
     code.addHelp();
     await update(await code.nextChoices(from, levelManifest, loadData));
   }
-  createLevelSwitch({
+  const levelSwitch = createLevelSwitch({
     manifest,
     onChange: changeLevel,
     announce: (text) => (live.textContent = text),
@@ -492,12 +490,18 @@ async function start(): Promise<void> {
     writeLink();
   }
 
-  /** A hash changed outside this page (address bar, a link): applied like a new link. */
-  function followLink(): void {
-    if (location.hash === written) return;
+  /**
+   * A hash changed outside this page (address bar, a link), or a link opens at the Kunta level:
+   * applied like a new link, at its level first. At start-up (`first`) the map is drawn even when
+   * the statistics stay the same.
+   */
+  async function followLink(first = false): Promise<void> {
+    if (!first && location.hash === written) return;
     const next = parseLink(location.hash);
+    await levelSwitch.set(next.level ?? 'pno');
     const target = resolveChoices(next, levelManifest);
-    const code = resolveArea(next.code, areaExists);
+    // The level's own key; the lookup knows the level's codes.
+    const code = lookup(level === 'kunta' ? next.kunta : next.code)?.code ?? null;
     const view = resolveView(next.view);
     if (code !== (shown?.code ?? null)) selectArea(code);
     if (view) areaMap.map.jumpTo({ center: [view.lon, view.lat], zoom: view.zoom });
@@ -505,20 +509,21 @@ async function start(): Promise<void> {
     if (next.table !== true && table.isOpen()) table.close({ focus: false });
     layers.set(resolveLayers(next.layers ?? {}, manifest));
     const text = (list: readonly StatChoice[]) => list.map(choiceText).join();
-    if (text(target) !== text(chosen)) void update(target);
+    if (first || text(target) !== text(chosen)) void update(target);
     // Rewrites an invalid or partial hash in its canonical form.
     else writeLink();
   }
 
   controls.render(choices);
   // A linked area is selected the way a tap selects it; a linked map view is kept as it is.
-  const linkedArea = resolveArea(link.code, areaExists);
-  if (linkedArea !== null) selectArea(linkedArea);
+  const linkedArea = link.level ? undefined : lookup(link.code)?.code;
+  if (linkedArea) selectArea(linkedArea);
   if (link.table === true) void table.open({ focus: false });
   if (link.layers !== undefined) layers.set(resolveLayers(link.layers, manifest));
-  // The first draw changes the map's style, so it waits until the style has loaded.
-  void areaMap.ready.then(() => update(choices));
-  window.addEventListener('hashchange', followLink);
+  // The first draw changes the map's style, so it waits until the style has loaded. A link at the
+  // Kunta level is opened there.
+  void areaMap.ready.then(() => (link.level ? followLink(true) : update(choices)));
+  window.addEventListener('hashchange', () => void followLink());
   status.textContent = basemap ? t('map.hint') : `${t('map.basemapUnavailable')} ${t('map.hint')}`;
 
   // Browser tests need the map instance; it is exposed only when the page is opened with ?e2e.

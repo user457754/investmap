@@ -48,7 +48,7 @@ export function kuntaFigures(file: KuntaSeriesFile, i: number): FigureGroup[] {
           }),
           flags: [],
         };
-        if (metric.id === 'crime_rate') row.context = t('legend.crimeNote');
+        if (metric.note) row.context = t(metric.note);
         yearly.push(row);
       }
       for (const [d, id] of seriesOf(metric, 'quarter')) {

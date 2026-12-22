@@ -81,9 +81,9 @@ export function createLevelSwitch(options: LevelSwitchOptions): LevelSwitch {
     options.announce(t('level.now', { level: t(`level.${level}`) }));
   }
 
+  // The only inputs are the two radio buttons, whose values are the levels.
   fieldset.addEventListener('change', (e) => {
-    const value = (e.target as HTMLInputElement).value;
-    void set(value === 'kunta' ? 'kunta' : 'pno');
+    void set((e.target as HTMLInputElement).value as Level);
   });
 
   return { level: () => level, set };

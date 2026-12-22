@@ -411,4 +411,46 @@ test.describe('the Kunta level', () => {
     await expect(pop).toBeHidden();
     await expect(help).toBeFocused();
   });
+
+  test('Link to Jyväskylä at the Kunta level: the level, population change from 0 % and its panel', async ({
+    page,
+  }) => {
+    const errors = await openMap(page, `lvl=kunta&s=pop_change:0-&kunta=179&${MAP}`);
+    await expect(kunta(page)).toBeChecked(SWITCH);
+    // A limit makes it a condition.
+    await expect(heading(page)).toHaveText('1 ehto', SWITCH);
+    await expect(page.locator('#legend-note')).toHaveText(
+      /^Väkiluvun muutos, %, \d{4}: vähintään 0 %$/,
+    );
+    await expect(page.locator('#g-population-range-min')).toHaveValue('0');
+    await expect(page.locator('#area-panel-list dd').first()).toHaveText('Jyväskylä (179)');
+    await expect
+      .poll(() => hash(page), SWITCH)
+      .toBe(`#v=2&lvl=kunta&s=pop_change:0-&kunta=179&map=8/${JYVASKYLA[1]}/${JYVASKYLA[0]}`);
+    expect(errors).toEqual([]);
+  });
+
+  test('Unknown municipality: the Kunta level with nothing selected', async ({ page }) => {
+    await openMap(page, `lvl=kunta&s=price_m2.flats&kunta=999&${MAP}`);
+    await expect(kunta(page)).toBeChecked(SWITCH);
+    await expect(heading(page)).toHaveText(/^Neliöhinta, kerrostalot/, SWITCH);
+    await expect(panel(page)).toBeHidden();
+    await expect.poll(() => hash(page), SWITCH).toMatch(/^#v=2&lvl=kunta&s=price_m2\.flats&map=/);
+  });
+
+  test('The link follows the level: lvl=kunta and kunta=179, then pno again at the postal level', async ({
+    page,
+  }) => {
+    await openMap(page, VIEW);
+    await toKunta(page);
+    await expect.poll(() => hash(page)).toMatch(/^#v=2&lvl=kunta&s=price_m2\.flats&map=/);
+    await clickAt(page, JYVASKYLA);
+    await expect.poll(() => hash(page)).toMatch(/&kunta=179&/);
+    expect(await hash(page)).not.toMatch(/pno=/);
+    // An address bar change without lvl goes back to the postal code areas.
+    await page.evaluate(() => (location.hash = '#v=2&s=price_m2.flat2&pno=40100'));
+    await expect(pno(page)).toBeChecked(SWITCH);
+    await expect(page.locator('#area-panel-list dd').first()).toHaveText('40100', SWITCH);
+    await expect.poll(() => hash(page), SWITCH).toMatch(/^#v=2&s=price_m2\.flat2&pno=40100&map=/);
+  });
 });
