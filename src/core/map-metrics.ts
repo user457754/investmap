@@ -52,7 +52,9 @@ export const METRIC_IDS = [
   'dwellings',
   'dwellings_blocks_share',
 ] as const;
-export type MetricId = (typeof METRIC_IDS)[number];
+/** Statistics published only for municipalities: see kunta-metrics.ts. */
+export type KuntaOnlyId = 'pop_change' | 'net_migration_rate' | 'employment_rate' | 'crime_rate';
+export type MetricId = (typeof METRIC_IDS)[number] | KuntaOnlyId;
 
 /** `level`: a published figure; `change`: change % (from the year before); `share`: a share in %. */
 export const METRIC_KINDS = ['level', 'change', 'share'] as const;
@@ -66,6 +68,9 @@ export const METRIC_GROUPS = [
   'income',
   'households',
   'dwellings',
+  'migration',
+  'jobs',
+  'safety',
 ] as const;
 export type MetricGroup = (typeof METRIC_GROUPS)[number];
 
@@ -191,8 +196,9 @@ export const DEFAULT_METRIC: { metric: MetricId; dwellingType: DwellingType } = 
   dwellingType: 'flat2',
 };
 
+/** A metric of the shown level. */
 export function isMetricId(id: unknown): id is MetricId {
-  return typeof id === 'string' && (METRIC_IDS as readonly string[]).includes(id);
+  return active.some((m) => m.id === id);
 }
 
 export function isDwellingType(x: unknown): x is DwellingType {
@@ -207,8 +213,17 @@ export function isUnit(x: unknown): x is Unit {
   return typeof x === 'string' && (UNITS as readonly string[]).includes(x);
 }
 
+/** The metrics of the shown level: the postal code areas' until the Kunta level is chosen. */
+let active: readonly MapMetric[] = MAP_METRICS;
+export const activeMetrics = (): readonly MapMetric[] => active;
+/** Shows the metrics of another level, e.g. KUNTA_METRICS. */
+export function useMetrics(metrics: readonly MapMetric[]): void {
+  active = metrics;
+}
+
+/** A metric of the shown level. */
 export function mapMetric(id: MetricId): MapMetric {
-  const metric = MAP_METRICS.find((m) => m.id === id);
+  const metric = active.find((m) => m.id === id);
   if (!metric) throw new Error(`unknown map metric ${id}`);
   return metric;
 }

@@ -7,6 +7,7 @@ import {
   byType,
   type MapMetric,
   type MetricId,
+  type MetricGroup,
   type MetricKind,
   type Unit,
 } from './map-metrics.ts';
@@ -14,33 +15,22 @@ import {
 /** Dwelling types of the price metrics at the Kunta level: no room counts. */
 export const KUNTA_PRICE_TYPES = ['flats', 'row', 'all'] as const;
 
-/** Statistics published only for municipalities. */
-export const KUNTA_ONLY_IDS = [
-  'pop_change',
-  'net_migration_rate',
-  'employment_rate',
-  'crime_rate',
-] as const;
-export type KuntaOnlyId = (typeof KUNTA_ONLY_IDS)[number];
-export type KuntaMetricId = MetricId | KuntaOnlyId;
-
-/**
- * A statistic at the Kunta level: its municipality series, which the data build writes from the
- * bundle's municipality series, and the rates it derives.
- */
-export interface KuntaMetric extends Omit<MapMetric, 'id' | 'group'> {
-  id: KuntaMetricId;
-}
+/** A statistic at the Kunta level, with its municipality series. */
+export type KuntaMetric = MapMetric;
+/** Kept for the build's naming; every Kunta statistic has a metric id. */
+export type KuntaMetricId = MetricId;
 
 const kuntaLevel = (
   id: KuntaMetricId,
   unit: Unit,
   kind: MetricKind,
   source: string,
+  group: MetricGroup,
   isDerived = false,
 ): KuntaMetric => ({
   id,
   unit,
+  group,
   sources: { year: source },
   series: id,
   dwellingTypes: [],
@@ -59,6 +49,7 @@ export const KUNTA_METRICS: readonly KuntaMetric[] = [
     dwellingTypes: KUNTA_PRICE_TYPES,
     defaultDwellingType: 'flats',
     kind: 'level',
+    group: 'prices',
   },
   {
     id: 'rent_m2',
@@ -68,13 +59,14 @@ export const KUNTA_METRICS: readonly KuntaMetric[] = [
     dwellingTypes: RENT_TYPES,
     defaultDwellingType: 'all',
     kind: 'level',
+    group: 'rents',
   },
-  kuntaLevel('income_median', 'EUR/year', 'level', '14ww'),
-  kuntaLevel('pop_change', '%', 'change', '142h'),
+  kuntaLevel('income_median', 'EUR/year', 'level', '14ww', 'income'),
+  kuntaLevel('pop_change', '%', 'change', '142h', 'population'),
   // Rates per 1,000 residents, derived by the data build from the counts and the population.
-  kuntaLevel('net_migration_rate', 'per_1000', 'level', '142h', true),
-  kuntaLevel('employment_rate', '%', 'share', '142h'),
-  kuntaLevel('crime_rate', 'per_1000', 'level', '13ex', true),
+  kuntaLevel('net_migration_rate', 'per_1000', 'level', '142h', 'migration', true),
+  kuntaLevel('employment_rate', '%', 'share', '142h', 'jobs'),
+  kuntaLevel('crime_rate', 'per_1000', 'level', '13ex', 'safety', true),
 ];
 
 export function isKuntaMetricId(id: unknown): id is KuntaMetricId {

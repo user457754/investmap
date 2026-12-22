@@ -8,7 +8,8 @@
 
 import type { FilterSpecification, Map as MapLibreMap } from 'maplibre-gl';
 
-import type { DataManifest } from '../core/data-manifest.ts';
+import { periodFrequency, type DataManifest } from '../core/data-manifest.ts';
+import type { Level } from '../core/level.ts';
 import type { CountMode, LayerDistances } from '../core/distance-layers.ts';
 import { groupOf, type StatChoice } from '../core/filters.ts';
 import { mapMetric, type MetricGroup } from '../core/map-metrics.ts';
@@ -17,14 +18,7 @@ import { COUNT_COLOUR, OUTLINE_COLOUR, OUTLINE_WIDTH } from '../distance-layers/
 import { fiFilters, tf, type FiltersMessageId } from '../i18n/fi-filters.ts';
 import { selectionTitle, type LegendModel } from '../map/legend.ts';
 import { formatNumber, formatValue } from '../map/format.ts';
-import {
-  FILL_LAYER,
-  FILL_OPACITY,
-  NO_DATA_LAYER,
-  SELECTED_LAYER,
-  SOURCE_ID,
-  SOURCE_LAYER,
-} from '../map/style.ts';
+import { FILL_OPACITY, levelLayers } from '../map/style.ts';
 import { valueAt, within, type StatData } from '../filters/values.ts';
 
 export interface StatCondition extends StatData {
@@ -102,12 +96,15 @@ export interface ConditionsOptions {
   manifest: DataManifest;
   /** The areas' feature ids in area index order. */
   ids: readonly number[];
+  /** The level whose areas are drawn; the postal code areas by default. */
+  level?: Level;
 }
 
 const condId = (k: number) => `cond-${k}`;
 const OUTLINE = 'cond-outline';
 
-export function createConditions({ map, manifest, ids }: ConditionsOptions) {
+export function createConditions({ map, manifest, ids, level = 'pno' }: ConditionsOptions) {
+  const layer = levelLayers(level);
   let shown = 0;
   let stats: readonly StatCondition[] = [];
   let distances: LayerDistances = {};
@@ -140,8 +137,8 @@ export function createConditions({ map, manifest, ids }: ConditionsOptions) {
       const { passing, missing, allMet } = evaluate(next, ids);
 
       // Transparent rather than hidden: clicks find the areas in this layer.
-      map.setPaintProperty(FILL_LAYER, 'fill-opacity', 0);
-      map.setFilter(NO_DATA_LAYER, idFilter(missing));
+      map.setPaintProperty(layer.fill, 'fill-opacity', 0);
+      map.setFilter(layer.noData, idFilter(missing));
       removeLayers(next.length);
       next.forEach((_, k) => {
         const id = condId(k);
@@ -150,11 +147,11 @@ export function createConditions({ map, manifest, ids }: ConditionsOptions) {
             {
               id,
               type: 'fill',
-              source: SOURCE_ID,
-              'source-layer': SOURCE_LAYER,
+              source: layer.source,
+              'source-layer': layer.source,
               paint: { 'fill-color': COUNT_COLOUR, 'fill-antialias': false },
             },
-            NO_DATA_LAYER,
+            layer.noData,
           );
         }
         map.setFilter(id, idFilter(passing[k] ?? []));
@@ -169,12 +166,12 @@ export function createConditions({ map, manifest, ids }: ConditionsOptions) {
           {
             id: OUTLINE,
             type: 'line',
-            source: SOURCE_ID,
-            'source-layer': SOURCE_LAYER,
+            source: layer.source,
+            'source-layer': layer.source,
             filter: idFilter(allMet),
             paint: { 'line-color': OUTLINE_COLOUR, 'line-width': OUTLINE_WIDTH },
           },
-          SELECTED_LAYER,
+          layer.selected,
         );
       }
 
@@ -189,8 +186,10 @@ export function createConditions({ map, manifest, ids }: ConditionsOptions) {
       const tables = [
         ...new Set(
           next.map(
-            ({ choice, zones }) =>
-              mapMetric(choice.selection.metric).sources[zones ? 'quarter' : 'year'] ?? '',
+            ({ choice }) =>
+              mapMetric(choice.selection.metric).sources[
+                periodFrequency(choice.selection.period) ?? 'year'
+              ] ?? '',
           ),
         ),
       ].filter(Boolean);
@@ -238,7 +237,7 @@ export function createConditions({ map, manifest, ids }: ConditionsOptions) {
     /** Back to value mode: the condition layers go and the value colours show again. */
     clear(): void {
       removeLayers(0);
-      map.setPaintProperty(FILL_LAYER, 'fill-opacity', FILL_OPACITY);
+      map.setPaintProperty(layer.fill, 'fill-opacity', FILL_OPACITY);
       stats = [];
       distances = {};
     },

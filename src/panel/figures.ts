@@ -218,6 +218,8 @@ export function keyFigures(file: AreaSeriesFile, i: number): FigureGroup[] {
         if (row) quarterly.push(row);
       }
     }
+    // Only groups with figures are named: the Kunta level's own groups have none here.
+    if (yearly.length === 0 && quarterly.length === 0) continue;
     const heading = groupLabel(group);
     if (yearly.length > 0) groups.push({ heading, rows: yearly });
     if (quarterly.length > 0) {

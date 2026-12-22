@@ -55,6 +55,8 @@ async function withKunta(
     };
     await route.fulfill({ response, json });
   });
+  // An empty tile is a valid tile without features.
+  await page.route('**/data/t-kunta-0a1b2c3d/**', (route) => route.fulfill({ body: '' }));
   await page.route(`**/${KUNTA_INDEX}`, async (route) => {
     await gate;
     if (fail) return route.fulfill({ status: 500, body: 'error' });
@@ -77,7 +79,20 @@ test.describe('level switch', () => {
   }) => {
     const session = await openMap(page);
     await expect(pno(page)).toBeChecked();
-    // The current build has no municipality series.
+    await expect(page.locator('#controls > *').first()).toHaveId('level');
+    expect(session.kuntaRequests).toEqual([]);
+    expect(session.errors).toEqual([]);
+  });
+
+  test('No municipality data yet: Kunta is disabled with a note', async ({ page }) => {
+    await page.route('**/data-manifest.json', async (route) => {
+      const response = await route.fetch();
+      const json = (await response.json()) as Record<string, unknown>;
+      delete json['kunta'];
+      await route.fulfill({ response, json });
+    });
+    const session = await openMap(page);
+    await expect(pno(page)).toBeChecked();
     await expect(kunta(page)).toBeDisabled();
     await expect(kunta(page)).toHaveAccessibleDescription('Kuntatiedot tulossa');
     await expect(page.locator('#level-note')).toHaveText('Kuntatiedot tulossa');
@@ -124,9 +139,7 @@ test.describe('level switch', () => {
     const session = await openMap(page);
     await kunta(page).check();
     const error = page.getByRole('alert').filter({ hasText: 'Kuntataso' });
-    await expect(error).toHaveText(
-      'Kuntataso ei ole nyt saatavilla. Kartta näyttää postinumeroalueet.',
-    );
+    await expect(error).toHaveText('Kuntataso ei ole nyt saatavilla.');
     await expect(pno(page)).toBeChecked();
     await expect(level(page)).not.toHaveAttribute('aria-busy', 'true');
     expect(session.errors).toEqual([]);

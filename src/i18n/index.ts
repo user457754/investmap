@@ -1,16 +1,26 @@
 // Typed message lookup. An unknown message id is a type error.
 
 import { fi } from './fi.ts';
+import type { fiKunta } from './fi-kunta.ts';
 
-export type MessageId = keyof typeof fi;
+export type MessageId = keyof typeof fi | keyof typeof fiKunta;
 export type Params = Readonly<Record<string, string | number>>;
 
 /** The page language. Finnish is the only language for now. */
 export const LANG = 'fi';
 
+type Messages = Partial<Record<MessageId, string>>;
+/** The texts of code loaded later, e.g. the Kunta level's. */
+const added: Messages = {};
+export function addMessages(messages: Messages): void {
+  Object.assign(added, messages);
+}
+
 /** Returns the message with `{name}` placeholders replaced. Unknown placeholders are left as is. */
 export function t(id: MessageId, params: Params = {}): string {
-  return format(fi[id], params);
+  const message = (fi as Messages)[id] ?? added[id];
+  if (message === undefined) throw new Error(`no message ${id}`);
+  return format(message, params);
 }
 
 /** Replaces the `{name}` placeholders of a message; unknown placeholders are left as is. */

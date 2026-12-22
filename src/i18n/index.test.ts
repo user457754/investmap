@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
 import { fi } from './fi.ts';
-import { LANG, t } from './index.ts';
+import { LANG, addMessages, t } from './index.ts';
 
 describe('i18n', () => {
   test('returns the Finnish message', () => {
@@ -26,6 +26,18 @@ describe('i18n', () => {
 
   test('every message is a non-empty string', () => {
     for (const [id, text] of Object.entries(fi)) assert.ok(text.trim().length > 0, id);
+  });
+});
+
+describe('Kunta level texts', () => {
+  test('known once the Kunta level adds them; none is also a start-up text', async () => {
+    const { fiKunta } = await import('./fi-kunta.ts');
+    for (const [id, text] of Object.entries(fiKunta)) {
+      assert.ok(text.trim().length > 0, id);
+      assert.ok(!Object.hasOwn(fi, id), id);
+    }
+    addMessages(fiKunta);
+    assert.equal(t('group.safety'), 'Turvallisuus');
   });
 });
 

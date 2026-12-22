@@ -10,8 +10,11 @@ import type { KuntaLevel } from '../kunta/level.ts';
 
 export interface LevelSwitchOptions {
   manifest: DataManifest;
-  /** Called when the shown level changes, with the Kunta level's code and data at that level. */
-  onChange: (level: Level, kunta: KuntaLevel | null) => void;
+  /**
+   * Called when the shown level changes, with the Kunta level's code and data at that level; the
+   * switch stays busy until it is done.
+   */
+  onChange: (level: Level, kunta: KuntaLevel | null) => Promise<void> | void;
   /** Tells screen readers of the new level. */
   announce: (text: string) => void;
 }
@@ -58,21 +61,23 @@ export function createLevelSwitch(options: LevelSwitchOptions): LevelSwitch {
     if (next === 'kunta' && kunta.disabled) next = 'pno';
     input(next).checked = true;
     let data: KuntaLevel | null = null;
+    if (next === level) return;
+    fieldset.setAttribute('aria-busy', 'true');
     if (next === 'kunta') {
-      fieldset.setAttribute('aria-busy', 'true');
       data = await load();
       if (mine !== seq) return;
-      fieldset.removeAttribute('aria-busy');
       if (!data) {
-        next = 'pno';
+        fieldset.removeAttribute('aria-busy');
         input('pno').checked = true;
         error.textContent = t('level.loadError');
         error.hidden = false;
+        return;
       }
     }
-    if (next === level) return;
     level = next;
-    options.onChange(level, data);
+    await options.onChange(level, data);
+    if (mine !== seq) return;
+    fieldset.removeAttribute('aria-busy');
     options.announce(t('level.now', { level: t(`level.${level}`) }));
   }
 

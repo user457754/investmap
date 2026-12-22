@@ -85,7 +85,7 @@ export const fi = {
   'level.pno': 'Postinumeroalue',
   'level.kunta': 'Kunta',
   'level.soon': 'Kuntatiedot tulossa',
-  'level.loadError': 'Kuntataso ei ole nyt saatavilla. Kartta näyttää postinumeroalueet.',
+  'level.loadError': 'Kuntataso ei ole nyt saatavilla.',
   'level.now': 'Taso: {level}',
   'controls.frequency': 'Tilastointiväli',
   'controls.frequency.year': 'Vuosittain',

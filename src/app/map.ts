@@ -6,15 +6,13 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 
 import { HATCH_COLOUR } from '../core/classify.ts';
 import { DEFAULT_VIEW, MAX_ZOOM, MIN_ZOOM, type MapView } from '../core/link-state.ts';
+import type { Level } from '../core/level.ts';
 import {
   BASEMAP_STYLE_URL,
-  FILL_LAYER,
   HATCH_IMAGE,
-  NO_DATA_LAYER,
-  SOURCE_ID,
-  SOURCE_LAYER,
   areaSource,
   fallbackStyle,
+  levelLayers,
   withAreas,
   type Colouring,
 } from '../map/style.ts';
@@ -45,6 +43,8 @@ export interface AreaMap {
   recolour(colours: Colouring): void;
   /** Moves the view so the box [west, south, east, north] is in sight. */
   fitArea(bbox: [number, number, number, number]): void;
+  /** Clicks, colours and the highlight go to the areas of `level`; clears the highlight. */
+  setLevel(level: Level): void;
   /** Resolves when the style has first loaded, so layers can be added. */
   ready: Promise<void>;
   /**
@@ -113,8 +113,10 @@ export function createMap(options: {
   // A linked area can be selected before the style has loaded; its highlight waits for the style.
   let styleLoaded = false;
   let selected: number | null = null;
+  let level: Level = 'pno';
+  let ids = levelLayers(level);
   const highlight = (id: number, on: boolean) =>
-    map.setFeatureState({ source: SOURCE_ID, sourceLayer: SOURCE_LAYER, id }, { selected: on });
+    map.setFeatureState({ source: ids.source, sourceLayer: ids.source, id }, { selected: on });
   const ready = new Promise<void>((resolve) => {
     map.once('style.load', () => {
       // Add the hatch before any area tile is laid out: a tile laid out without the image keeps
@@ -134,17 +136,25 @@ export function createMap(options: {
   let clickFilter: ((point: { x: number; y: number }) => boolean) | null = null;
   map.on('click', (e) => {
     if (clickFilter?.(e.point)) return;
-    const feature = map.queryRenderedFeatures(e.point, { layers: [FILL_LAYER] })[0];
-    const code: unknown = feature?.properties['posti_alue'];
+    const feature = map.queryRenderedFeatures(e.point, { layers: [ids.fill] })[0];
+    const code: unknown = feature?.properties[level === 'pno' ? 'posti_alue' : 'kunta'];
     const id = typeof feature?.id === 'number' ? feature.id : null;
     options.onAreaClick(typeof code === 'string' ? code : null, id);
   });
-  map.on('mouseenter', FILL_LAYER, () => (map.getCanvas().style.cursor = 'pointer'));
-  map.on('mouseleave', FILL_LAYER, () => (map.getCanvas().style.cursor = ''));
+  for (const fill of ['pno-fill', 'kunta-fill']) {
+    map.on('mouseenter', fill, () => (map.getCanvas().style.cursor = 'pointer'));
+    map.on('mouseleave', fill, () => (map.getCanvas().style.cursor = ''));
+  }
 
   function recolour(colours: Colouring): void {
-    map.setPaintProperty(FILL_LAYER, 'fill-color', colours.colour);
-    map.setFilter(NO_DATA_LAYER, colours.noData);
+    map.setPaintProperty(ids.fill, 'fill-color', colours.colour);
+    map.setFilter(ids.noData, colours.noData);
+  }
+
+  function setLevel(next: Level): void {
+    select(null);
+    level = next;
+    ids = levelLayers(level);
   }
 
   function fitArea([west, south, east, north]: [number, number, number, number]): void {
@@ -163,6 +173,7 @@ export function createMap(options: {
     select,
     recolour,
     fitArea,
+    setLevel,
     ready,
     setClickFilter(filter) {
       clickFilter = filter;
