@@ -186,6 +186,7 @@ test('Kunta-level series: prices, rents, income, the key figures and crimes', ()
       '142h net_migration',
       '142h employment_rate',
       '13ex crimes',
+      '14wx pop_projection_change',
     ],
   );
   assert.ok(KUNTA.every((s) => s.coverage[1] <= 308 && s.by === undefined));
@@ -234,6 +235,8 @@ test('Municipality tables: area variables and codes; Espoo-Kauniainen fills Kaun
     { '049': ['235'] },
   ]);
   assert.deepEqual(codes('15fa')[3], { '049': ['235'] });
+  assert.deepEqual(codes('14wx'), ['year', 'alue_23_20240101', '/^KU(\\d{3})$/', undefined]);
+  assert.deepEqual(kuntaTable('14wx').merged, { '588': '507' });
   // "Ulkomaat" (200) is a plain code in 13ex, whose municipalities are KU codes.
   assert.equal(kuntaTable('13ex').municipalityCode.test('200'), false);
 });
@@ -246,4 +249,22 @@ test('each table spec selects only the series of its level', () => {
     tableSeries(CATALOGUE, kuntaTable('15is')).map((s) => s.id),
     ['price_m2_q-flats', 'price_m2_q-row', 'price_m2_q-all'],
   );
+});
+
+test('Projected population change: both sexes and all ages, base year + 16, −60 to +60 %', () => {
+  const spec = KUNTA.find((s) => s.id === 'pop_projection_change');
+  assert.deepEqual(spec, {
+    id: 'pop_projection_change',
+    level: 'kunta',
+    unit: '%',
+    table: '14wx',
+    select: {
+      sukupuoli_9_20180101: 'SSS',
+      ikaryhma_10_20180101: 'SSS',
+      contentscode: 'vaesto_e24',
+    },
+    bounds: [-60, 60],
+    coverage: [300, 308],
+    change: { years: 16 },
+  });
 });

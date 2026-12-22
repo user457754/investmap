@@ -17,7 +17,7 @@ import {
 } from './discover.ts';
 import { TABLES, type TableEntry } from './tables.ts';
 
-// Recorded PxWeb API v1 listings (2026-12-13; rpk, tjt, 13mx and the key figures 2026-12-21), trimmed to the entries the tests need.
+// Recorded PxWeb API v1 listings (2026-12-13; rpk, tjt, 13mx and the key figures 2026-12-21; vaenn 2026-12-22), trimmed to the entries the tests need.
 const here = import.meta.dirname;
 function recorded(name: string): ListingEntry[] {
   return parseListing(JSON.parse(readFileSync(join(here, 'fixtures', name), 'utf8')), name);
@@ -27,6 +27,7 @@ const LISTINGS: Record<string, ListingEntry[]> = {
   'StatFin/asvu': recorded('StatFin-asvu.json'),
   'StatFin/rpk': recorded('StatFin-rpk.json'),
   'StatFin/tjt': recorded('StatFin-tjt.json'),
+  'StatFin/vaenn': recorded('StatFin-vaenn.json'),
   'StatFin_Passiivi/ashi': recorded('StatFin_Passiivi-ashi.json'),
   Postinumeroalueittainen_avoin_tieto: recorded('Paavo-root.json'),
   'Postinumeroalueittainen_avoin_tieto/2026': recorded('Paavo-2026.json'),
@@ -76,6 +77,7 @@ describe('listing matching', () => {
         'StatFin/ashi/13mx.px',
         'StatFin/tjt/14ww.px',
         'StatFin/rpk/13ex.px',
+        'StatFin/vaenn/14wx.px',
         'Kuntien_avainluvut/2026/142h_al2026_ka_as.px',
         'Postinumeroalueittainen_avoin_tieto/2026/12ey_ja2026.px',
         'Postinumeroalueittainen_avoin_tieto/2026/12f1_ja2026.px',
@@ -279,6 +281,7 @@ describe('listing fetcher', () => {
       listingUrl('StatFin', 'asvu'),
       listingUrl('StatFin', 'rpk'),
       listingUrl('StatFin', 'tjt'),
+      listingUrl('StatFin', 'vaenn'),
     ]);
   });
 

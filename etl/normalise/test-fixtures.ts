@@ -128,7 +128,8 @@ type Fixture =
   | 'paavo-sample.px'
   | 'zone-sample.px'
   | 'kunta-sample.px'
-  | 'key-figures-sample.px';
+  | 'key-figures-sample.px'
+  | 'projection-sample.px';
 
 export function fixtureText(name: Fixture): string {
   return readFileSync(join(here, 'fixtures', name), 'utf8');

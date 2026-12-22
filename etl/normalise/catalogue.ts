@@ -51,6 +51,12 @@ export interface MunicipalityTableSpec {
   municipalityCode: RegExp;
   /** A code whose figure is published for several municipalities -> the other municipalities. */
   alsoFor?: Readonly<Record<string, readonly string[]>>;
+  /**
+   * For a table in an older municipality division: a municipality merged away -> the municipality
+   * it merged into. Its counts are added to that municipality's. With a merger map, every code
+   * outside the municipality list and the map is a problem, with or without data.
+   */
+  merged?: Readonly<Record<string, string>>;
 }
 
 /** Municipality codes of a municipality classification (`kunta_…`), e.g. `091`. */
@@ -91,6 +97,11 @@ export interface SeriesSpec {
   coverage: readonly [number, number];
   /** `zone`: a region context series, indexed by region (the `-region` twin of a zone series). */
   by?: 'zone';
+  /**
+   * The change, in %, from the table's first period to the period `years` later: target ÷ base
+   * × 100 − 100, rounded to one decimal. The series has one period, the target.
+   */
+  change?: { years: number };
 }
 
 /** A source code outside the current areas whose current data is knowingly left out. */
@@ -360,6 +371,8 @@ const MUNICIPALITY_TABLES: readonly MunicipalityTableSpec[] = [
   { id: '14ww', kind: 'municipality', freq: 'year', areaVariable: 'alue_23_20260101', municipalityCode: KU_CODE },
   { id: '142h', kind: 'municipality', freq: 'year', areaVariable: 'alue_23_20260101', municipalityCode: KU_CODE },
   { id: '13ex', kind: 'municipality', freq: 'year', areaVariable: 'alue_23_20230101', municipalityCode: KU_CODE },
+  // The 2024 population projection, in the 2024 division: Pertunmaa merged into Mäntyharju in 2025.
+  { id: '14wx', kind: 'municipality', freq: 'year', areaVariable: 'alue_23_20240101', municipalityCode: KU_CODE, merged: { '588': '507' } },
   // The whole-city figures of the quarterly zone tables.
   { id: '15is', kind: 'municipality', freq: 'quarter', areaVariable: PRICE_AREAS, municipalityCode: KUNTA_CODE, alsoFor: ESPOO_KAUNIAINEN },
   { id: '15fa', kind: 'municipality', freq: 'quarter', areaVariable: RENT_AREAS, municipalityCode: KUNTA_CODE, alsoFor: ESPOO_KAUNIAINEN },
@@ -460,6 +473,18 @@ const MUNICIPALITY_SERIES: readonly SeriesSpec[] = [
     [0, 500_000],
     300,
   ),
+  // The projected population change from the projection's base year to 16 years later.
+  {
+    ...kunta(
+      'pop_projection_change',
+      '14wx',
+      { sukupuoli_9_20180101: 'SSS', ikaryhma_10_20180101: 'SSS', [CONTENTS]: 'vaesto_e24' },
+      '%',
+      [-60, 60],
+      300,
+    ),
+    change: { years: 16 },
+  },
 ];
 
 export const CATALOGUE: Catalogue = {

@@ -16,6 +16,7 @@ test('Registered tables: the price, rent, Paavo and municipality tables', () => 
       'StatFin/ashi/13mx',
       'StatFin/tjt/14ww',
       'StatFin/rpk/13ex',
+      'StatFin/vaenn/14wx',
       'Kuntien_avainluvut//142h (areaDivision)',
       'Postinumeroalueittainen_avoin_tieto//12ey (publication)',
       'Postinumeroalueittainen_avoin_tieto//12f1 (publication)',

@@ -41,6 +41,7 @@ export const TABLES: readonly TableEntry[] = [
   statfin('13mx', 'ashi'), // dwelling prices by municipality, yearly
   statfin('14ww', 'tjt'), // income by municipality, yearly
   statfin('13ex', 'rpk'), // reported crimes by municipality, yearly
+  statfin('14wx', 'vaenn'), // population projection by municipality
   // Municipal key figures, time series. The folder's 142h title belongs to another table
   // (Alueaikasarjat), so this one is matched by its file name.
   {

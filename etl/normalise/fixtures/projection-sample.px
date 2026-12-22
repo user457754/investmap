@@ -1,0 +1,43 @@
+CHARSET="ANSI";
+CODEPAGE="utf-8";
+LANGUAGE="fi";
+TABLEID="14wx";
+DESCRIPTION="14wx -- Väestöennuste 2024: Väestö iän ja sukupuolen mukaan alueittain, 2024-2045";
+STUB="Alue","Vuosi";
+HEADING="Sukupuoli","Ikä","Tiedot";
+VARIABLECODE("Alue")="alue_23_20240101";
+VARIABLECODE("Vuosi")="timeperiod_y";
+VARIABLECODE("Sukupuoli")="sukupuoli_9_20180101";
+VARIABLECODE("Ikä")="ikaryhma_10_20180101";
+VARIABLECODE("Tiedot")="contentscode";
+VALUES("Alue")="KOKO MAA","Helsinki","Jyväskylä","Maarianhamina - Mariehamn","Mäntyharju","Pertunmaa";
+VALUES("Vuosi")="2024","2025","2040";
+VALUES("Sukupuoli")="Yhteensä";
+VALUES("Ikä")="Yhteensä";
+VALUES("Tiedot")="Väestö 31.12. (ennuste 2024)";
+TIMEVAL("Vuosi")=TLIST(A1),"2024","2025","2040";
+CODES("Alue")="SSS","KU091","KU179","KU478","KU507","KU588";
+CODES("Vuosi")="2024","2025","2040";
+CODES("Sukupuoli")="SSS";
+CODES("Ikä")="SSS";
+CODES("Tiedot")="vaesto_e24";
+DATA=
+5640527
+5670224
+5999124
+686694
+697135
+810580
+149379
+150839
+164242
+11819
+11800
+11412
+5451
+5381
+4630
+1547
+1522
+1353
+;

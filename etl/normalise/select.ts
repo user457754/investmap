@@ -67,6 +67,8 @@ export interface Selection {
   series: SeriesData[];
   /** Postal and municipality tables: source codes outside the current areas or municipalities. */
   unmapped: UnmappedCode[];
+  /** Municipality tables with a merger map: the codes whose counts were added to another. */
+  merged: { code: string; into: string }[];
   /** Periods whose label carries the preliminary marker `*`. */
   preliminary: string[];
 }
@@ -177,7 +179,9 @@ export function selectSeries(
   else if (table.kind === 'municipality') {
     target = codes.map((c) => {
       const code = table.municipalityCode.exec(c)?.[1];
-      return code === undefined ? EXCLUDED : (areaIndex.get(code) ?? UNMAPPED);
+      if (code === undefined) return EXCLUDED;
+      const into = table.merged?.[code];
+      return areaIndex.get(into ?? code) ?? UNMAPPED;
     });
   } else {
     const exclude = new Set(table.exclude);
@@ -211,6 +215,9 @@ export function selectSeries(
     return out;
   });
   const latestOkOfCode = new Map<number, number>();
+  // With a merger map, two codes can fill one municipality: their cells are added up.
+  const adds = table.kind === 'municipality' && table.merged !== undefined;
+  const written = adds ? series.map(() => new Uint8Array(A * P)) : [];
 
   // One pass over the cells in data order (the last dimension changes fastest).
   const index = dims.map(() => 0);
@@ -229,6 +236,12 @@ export function selectSeries(
         const value = state === CellState.ok ? (px.values[c] ?? NaN) : NaN;
         for (const at of [t, ...(alsoTo[codeAt] ?? [])]) {
           const k = p * A + at;
+          const seen = written[s];
+          if (seen !== undefined && seen[k] === 1) {
+            addCell(out, k, state, value);
+            continue;
+          }
+          if (seen !== undefined) seen[k] = 1;
           out.states[k] = state;
           out.values[k] = value;
         }
@@ -255,13 +268,71 @@ export function selectSeries(
     unmapped.push(entry);
   });
 
+  const merged: Selection['merged'] = [];
+  if (table.kind === 'municipality' && table.merged !== undefined) {
+    for (const c of codes) {
+      const code = table.municipalityCode.exec(c)?.[1];
+      const into = code === undefined ? undefined : table.merged[code];
+      if (code !== undefined && into !== undefined) merged.push({ code, into });
+    }
+  }
+
   return {
     table: table.id,
     areaVariable: postal.variableCode ?? '',
     codes,
     labels: postal.labels.map((l) => l.trim()),
-    series,
+    series: series.map((out, s) => {
+      const change = specs[s]?.change;
+      return change === undefined ? out : changeSeries(out, change.years, A, fail);
+    }),
     unmapped,
+    merged,
     preliminary,
   };
+}
+
+/** Add a cell to one already written: ok only when both are ok, else the worse state. */
+function addCell(out: SeriesData, k: number, state: number, value: number): void {
+  const before = out.states[k] ?? CellState.missing;
+  if (before === CellState.ok && state === CellState.ok) {
+    out.values[k] = (out.values[k] ?? NaN) + value;
+    return;
+  }
+  out.states[k] = Math.max(before, state);
+  out.values[k] = NaN;
+}
+
+/**
+ * The change, in %, from the first period to the period `years` later, rounded to one decimal:
+ * one period, the target. Ok only when both cells are ok and the base is positive; otherwise the
+ * worse of the two states, and missing for a base of zero.
+ */
+function changeSeries(
+  s: SeriesData,
+  years: number,
+  width: number,
+  fail: (message: string) => never,
+): SeriesData {
+  const base = s.periods[0];
+  const target = base === undefined ? undefined : String(Number(base) + years);
+  const t = target === undefined ? -1 : s.periods.indexOf(target);
+  if (t < 0)
+    fail(`${s.id}: no period ${target ?? '(none)'}, ${years} years after the first period`);
+  const values = new Float64Array(width).fill(NaN);
+  const states = new Uint8Array(width).fill(CellState.missing);
+  for (let a = 0; a < width; a++) {
+    const bs = s.states[a] ?? CellState.missing;
+    const ts = s.states[t * width + a] ?? CellState.missing;
+    const b = s.values[a] ?? NaN;
+    if (bs === CellState.ok && ts === CellState.ok) {
+      if (b > 0) {
+        states[a] = CellState.ok;
+        values[a] = Math.round(((s.values[t * width + a] ?? NaN) * 1000) / b - 1000) / 10;
+      }
+    } else states[a] = Math.max(bs, ts);
+  }
+  const out: SeriesData = { ...s, periods: [target!], values, states };
+  delete out.preliminary;
+  return out;
 }

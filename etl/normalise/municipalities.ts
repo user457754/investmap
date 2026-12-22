@@ -9,6 +9,9 @@
 // the list (a municipality merged away) is a problem when it has a value in the table's latest
 // period; its earlier values are left out and reported. A municipality the table does not cover
 // stays `missing`, which counts against the series' coverage.
+//
+// A table in an older division declares a merger map: a merged municipality's counts are added to
+// the municipality it merged into, and any other code outside the list is a problem.
 
 import type { AreaRecord } from '../geometry/validate.ts';
 import type { MunicipalityTableSpec } from './catalogue.ts';
@@ -27,6 +30,8 @@ export interface MunicipalityJoinReport {
   unmapped: { code: string; name: string; latestOk?: string }[];
   /** Municipalities in the list that the table does not have. */
   uncovered: Municipality[];
+  /** Codes added to the municipality they merged into, with the table's name. */
+  merged?: { code: string; name: string; into: string }[];
 }
 
 /** The municipality list of the current geometry. */
@@ -62,7 +67,11 @@ export function joinMunicipalities(
       name: nameOf.get(u.code) ?? u.code,
     };
     if (u.latestOk !== undefined) entry.latestOk = u.latestOk;
-    if (u.okInLatest) {
+    if (table.merged !== undefined) {
+      problems.push(
+        `${id}: code ${u.code} (${entry.name}) is neither a municipality of the geometry nor in the merger map`,
+      );
+    } else if (u.okInLatest) {
       problems.push(
         `${id}: code ${u.code} (${entry.name}) is not a municipality of the geometry but has data in ${u.latestOk}`,
       );
@@ -77,7 +86,14 @@ export function joinMunicipalities(
     }),
   );
   const uncovered = municipalities.filter((m) => !covered.has(m.code));
-  return { problems, report: { table: id, unmapped, uncovered } };
+  const report: MunicipalityJoinReport = { table: id, unmapped, uncovered };
+  if (table.merged !== undefined) {
+    const label = new Map(
+      selection.codes.map((c, i) => [table.municipalityCode.exec(c)?.[1], selection.labels[i]]),
+    );
+    report.merged = selection.merged.map((m) => ({ ...m, name: label.get(m.code) ?? m.code }));
+  }
+  return { problems, report };
 }
 
 const LISTED = 20;
@@ -86,6 +102,11 @@ const LISTED = 20;
 export function municipalityJoinLines(reports: readonly MunicipalityJoinReport[]): string[] {
   const lines: string[] = [];
   for (const r of reports) {
+    for (const m of r.merged ?? []) {
+      lines.push(
+        `Merged into a current municipality: ${r.table} ${m.code} ${m.name} into ${m.into}`,
+      );
+    }
     for (const u of r.unmapped) {
       lines.push(
         `Not a current municipality: ${r.table} ${u.code} ${u.name}, latest data ${u.latestOk ?? 'none'}`,

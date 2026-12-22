@@ -7,7 +7,13 @@ import { parsePostalCode } from '../../src/core/postal-code.ts';
 import { parseAreasCsv } from '../geometry/areas-csv.ts';
 import type { AreaRecord } from '../geometry/validate.ts';
 import { CellState } from '../px/parse-px.ts';
-import { KU_CODE, KUNTA_CODE, type MunicipalityTableSpec, type SeriesSpec } from './catalogue.ts';
+import {
+  CATALOGUE,
+  KU_CODE,
+  KUNTA_CODE,
+  type MunicipalityTableSpec,
+  type SeriesSpec,
+} from './catalogue.ts';
 import {
   joinMunicipalities,
   municipalityJoinLines,
@@ -230,6 +236,64 @@ describe('municipality tables', () => {
     assert.match(
       line ?? '',
       /^Municipalities without data in t: 25: 000 K0, .* 019 K19 … \(5 more\)$/,
+    );
+  });
+});
+
+describe('projected population change (14wx)', () => {
+  const table = CATALOGUE.tables.find((t) => t.id === '14wx');
+  const spec = CATALOGUE.series.find((s) => s.id === 'pop_projection_change');
+  assert.ok(table?.kind === 'municipality' && spec);
+  const select = (edit?: (text: string) => string) =>
+    selectSeries(fixturePx('projection-sample.px', edit), table, [spec], CODES);
+  const value = (sel: ReturnType<typeof select>, code: string) => {
+    const s = sel.series[0]!;
+    const i = CODES.indexOf(code);
+    return [s.values[i], s.states[i]];
+  };
+
+  test('20 000 residents in 2024 and 21 500 in 2040: 7.5 %, with the one period 2040', () => {
+    // Jyväskylä's recorded 2024, 2025 and 2040 rows.
+    const sel = select((t) => t.replace('149379\n150839\n164242', '20000\n20500\n21500'));
+    assert.deepEqual(sel.series[0]?.periods, ['2040']);
+    assert.deepEqual(value(sel, '179'), [7.5, CellState.ok]);
+  });
+
+  test('recorded figures: Helsinki 686 694 -> 810 580 is +18.0 %, Maarianhamina -3.4 %', () => {
+    const sel = select();
+    assert.deepEqual(value(sel, '091'), [18, CellState.ok]);
+    assert.deepEqual(value(sel, '478'), [-3.4, CellState.ok]);
+  });
+
+  test('Pertunmaa (588) is added to Mäntyharju (507) before the change, and reported', () => {
+    const sel = select();
+    // (4 630 + 1 353) ÷ (5 451 + 1 547) × 100 − 100 = −14.5; Mäntyharju alone would be −15.1.
+    assert.deepEqual(value(sel, '507'), [-14.5, CellState.ok]);
+    const joined = joinMunicipalities(sel, table, LIST);
+    assert.deepEqual(joined.problems, []);
+    assert.deepEqual(joined.report.unmapped, []);
+    assert.deepEqual(joined.report.uncovered, []);
+    assert.deepEqual(municipalityJoinLines([joined.report]), [
+      'Merged into a current municipality: 14wx 588 Pertunmaa into 507',
+    ]);
+  });
+
+  test('a merged municipality without a value leaves the sum without a value', () => {
+    const sel = select((t) => t.replace('1547\n', '".."\n'));
+    assert.deepEqual(value(sel, '507'), [NaN, CellState.missing]);
+  });
+
+  test('a code neither in the list nor in the merger map fails the run and names the code', () => {
+    const sel = select((t) => t.replace('"KU588"', '"KU999"'));
+    const joined = joinMunicipalities(sel, table, LIST);
+    assert.equal(joined.problems.length, 1);
+    assert.match(joined.problems[0] ?? '', /^14wx: code KU999 .*merger map/);
+  });
+
+  test('a projection without the year 16 years after its first fails and names the year', () => {
+    assert.throws(
+      () => select((t) => t.replaceAll('"2040"', '"2039"')),
+      /14wx: pop_projection_change: no period 2040/,
     );
   });
 });

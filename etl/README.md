@@ -15,7 +15,7 @@ A monthly workflow keeps the statistics current (see *Monthly update workflow* b
 
 ## Statistics tables (`statfin/`, `fetch-tables.ts`)
 
-`statfin/tables.ts` lists the tables the ETL uses: 13mu and 15is (dwelling prices), 15fa (rents), the Paavo tables 12ey, 12f1, 12f2 and 12f4, and the municipality tables 13mx (yearly dwelling prices), 14ww (income), 13ex (reported crimes) and the municipal key figures time series (`Kuntien_avainluvut`, file `142h_al<year>_ka_as.px`). To fetch them all:
+`statfin/tables.ts` lists the tables the ETL uses: 13mu and 15is (dwelling prices), 15fa (rents), the Paavo tables 12ey, 12f1, 12f2 and 12f4, and the municipality tables 13mx (yearly dwelling prices), 14ww (income), 13ex (reported crimes), 14wx (the 2024 population projection) and the municipal key figures time series (`Kuntien_avainluvut`, file `142h_al<year>_ka_as.px`). To fetch them all:
 
 ```sh
 npm run etl:fetch
@@ -142,11 +142,13 @@ Rules for readers:
 
 ### Municipality tables
 
-The `kunta` level series come from tables published by municipality (13mx, 14ww, 13ex and the key figures) and from the whole-city rows of 15is and 15fa. Each catalogued municipality table names its area variable and the pattern of its municipality codes (`091`, or `KU091` in area classifications); the whole country, regions, other groupings, "Ulkomaat" and unknown are left out.
+The `kunta` level series come from tables published by municipality (13mx, 14ww, 13ex, 14wx and the key figures) and from the whole-city rows of 15is and 15fa. Each catalogued municipality table names its area variable and the pattern of its municipality codes (`091`, or `KU091` in area classifications); the whole country, regions, other groupings, "Ulkomaat" and unknown are left out.
 
 - A code that is not in the municipality list (a municipality merged away) fails the run when it has a value in the table's latest period. Its earlier values are left out and listed in the report: 13mx still lists 9 municipalities merged since 2015.
 - A municipality the table does not cover has no value and counts against the series' coverage: 13mx has no Åland municipalities, and 15is and 15fa publish only the cities with price or rent areas.
 - 15is and 15fa publish Espoo and Kauniainen as one figure, `049` Espoo-Kauniainen; it fills both municipalities.
+- A table in an older municipality division declares a merger map in the catalogue. 14wx uses the 2024 division with 309 municipalities: Pertunmaa (588) merged into Mäntyharju (507) on 2025-01-01, so its populations are added to Mäntyharju's, and the report lists the code as merged. With a merger map, every other code outside the municipality list fails the run, with or without data.
+- `pop_projection_change` is the change, in %, from the projection's first year to 16 years later (2024–2040 for the 2024 projection): target ÷ base × 100 − 100, rounded to one decimal, with one period, the target year. It is ok only when both years are ok. A newer projection comes under a new table id, so discovery fails and the catalogue entry (id, area variable, item, merger map) is updated by hand.
 
 ### Zone tables: area assignment
 
