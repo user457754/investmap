@@ -18,6 +18,7 @@ import type {
   VectorSourceSpecification,
 } from 'maplibre-gl';
 
+import type { Level } from '../core/level.ts';
 import type { DistanceLayer } from './types.ts';
 
 /** The tiles' zoom range, the same for every distance layer. */
@@ -68,20 +69,21 @@ export function countFilter(km: number): ExpressionSpecification {
 }
 
 /**
- * The zone's edge within `km`, inside the postal code areas (`pno` of each zone piece) that meet
- * every statistic condition.
+ * The zone's edge within `km`, inside the areas of `level` that meet every statistic condition. Each
+ * zone piece names its postal code area in `pno` and its municipality in `kunta`.
  */
 export function outlineLayer(
   layer: DistanceLayer,
   km: number,
   allMet: readonly number[],
+  level: Level = 'pno',
 ): LineLayerSpecification {
   return {
     id: outlineLayerId(layer),
     type: 'line',
     source: sourceId(layer),
     'source-layer': layer.zonesLayer,
-    filter: ['all', countFilter(km), ['in', ['get', 'pno'], ['literal', [...allMet]]]],
+    filter: ['all', countFilter(km), ['in', ['get', level], ['literal', [...allMet]]]],
     paint: { 'line-color': OUTLINE_COLOUR, 'line-width': OUTLINE_WIDTH },
   };
 }

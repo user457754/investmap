@@ -12,7 +12,7 @@ import type { Map as MapLibreMap } from 'maplibre-gl';
 
 import type { CountMode, DistanceLayerInfo } from '../core/distance-layers.ts';
 import { t, type MessageId } from '../i18n/index.ts';
-import { NO_DATA_LAYER } from '../map/style.ts';
+import { levelLayers } from '../map/style.ts';
 import { placeEntry, placeList, type PlaceEntry, type PlaceFields } from './list.ts';
 import {
   COUNT_COLOUR,
@@ -190,17 +190,15 @@ export function createDistanceOverlay(options: DistanceOverlayOptions): Distance
     map.setPaintProperty(fill, 'fill-color', counting ? COUNT_COLOUR : DIM_COLOUR);
     map.setPaintProperty(fill, 'fill-opacity', counting ? counting.opacity : DIM_OPACITY);
     legend.hidden = counting !== null;
-    // A condition layer goes with the others, under the hatching and the area outlines; the
+    // A condition layer goes with the others, under the level's hatching and area outlines; the
     // dimming goes over the areas.
-    const below =
-      counting && map.getLayer(NO_DATA_LAYER)
-        ? NO_DATA_LAYER
-        : beforeId(map.getStyle().layers, 'dim');
+    const noData = counting && levelLayers(counting.level).noData;
+    const below = noData && map.getLayer(noData) ? noData : beforeId(map.getStyle().layers, 'dim');
     map.moveLayer(fill, below);
     if (map.getLayer(outlineLayerId(layer))) map.removeLayer(outlineLayerId(layer));
     if (counting?.allMet) {
       map.addLayer(
-        outlineLayer(layer, km, counting.allMet),
+        outlineLayer(layer, km, counting.allMet, counting.level),
         beforeId(map.getStyle().layers, 'dim'),
       );
     }

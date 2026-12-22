@@ -20,12 +20,14 @@ interface KuntaMap {
   getLayer(id: string): unknown;
   getLayoutProperty(id: string, name: string): unknown;
   getPaintProperty(id: string, name: string): unknown;
+  getFilter(id: string): unknown;
   getStyle(): { layers: { id: string; source?: string }[] };
   project(lngLat: [number, number]): { x: number; y: number };
   queryRenderedFeatures(
     point: { x: number; y: number },
     options: { layers: string[] },
   ): { id?: number; properties: Record<string, unknown> }[];
+  queryRenderedFeatures(options: { layers: string[] }): unknown[];
 }
 
 type E2eWindow = { __investmap?: { map: KuntaMap } };
@@ -221,5 +223,39 @@ test.describe('the Kunta level', () => {
       /^Tietoon tulleet rikokset \/ 1\u00a0000 asukasta, \d{4}$/,
     );
     await expect(page.locator('#legend-note')).toHaveText('Rikokset tekokunnan mukaan');
+  });
+
+  test('Shops at the Kunta level: one condition under the hatching, outlined in the municipalities that meet everything', async ({
+    page,
+  }) => {
+    await openMap(page, `s=price_m2.flat2&shops=5&${MAP}`);
+    await toKunta(page);
+    await expect(heading(page)).toHaveText('2 ehtoa', SWITCH);
+    const ids =
+      (await page.evaluate(() =>
+        (window as unknown as E2eWindow).__investmap?.map.getStyle().layers.map((l) => l.id),
+      )) ?? [];
+    const at = (id: string) => ids.indexOf(id);
+    expect(at('kunta-fill')).toBeGreaterThan(-1);
+    expect(at('shops-dim')).toBeGreaterThan(at('kunta-fill'));
+    expect(at('kunta-nodata')).toBeGreaterThan(at('shops-dim'));
+    expect(at('shops-outline')).toBeGreaterThan(at('kunta-line'));
+    const filter = await page.evaluate(() =>
+      (window as unknown as E2eWindow).__investmap?.map.getFilter('shops-outline'),
+    );
+    expect(JSON.stringify(filter)).toContain('["get","kunta"]');
+    // Every municipality in view has a price, so the zone's edge is drawn.
+    await expect
+      .poll(
+        () =>
+          page.evaluate(
+            () =>
+              (window as unknown as E2eWindow).__investmap?.map.queryRenderedFeatures({
+                layers: ['shops-outline'],
+              }).length ?? 0,
+          ),
+        SWITCH,
+      )
+      .toBeGreaterThan(0);
   });
 });

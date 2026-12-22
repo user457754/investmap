@@ -194,7 +194,7 @@ export function createConditions({ map, manifest, ids, level = 'pno' }: Conditio
         ),
       ].filter(Boolean);
       return {
-        count: { opacity, allMet: outline && layerIds.length > 0 ? allMet : null },
+        count: { opacity, allMet: outline && layerIds.length > 0 ? allMet : null, level },
         legend: {
           title: n === 1 ? tf('conditions.summaryOne') : tf('conditions.summary', { count: n }),
           classes: [
