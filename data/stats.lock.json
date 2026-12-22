@@ -1,9 +1,9 @@
 {
-  "tag": "stats-2026-12-17-f0dbe04d",
-  "url": "https://github.com/user457754/investmap/releases/download/stats-2026-12-17-f0dbe04d/stats.f0dbe04d.json.gz",
-  "sha256": "23bab7c078402bd9219ff961d359ed3de417cec1faf8e90d553f71bfcb907bd9",
-  "bytes": 2375380,
-  "contentSha256": "f0dbe04d62a63b9238201ed721903bc64b2f3ecadc0eafd32d24b02b91aa5aae",
+  "tag": "stats-2026-12-22-71c72427",
+  "url": "https://github.com/user457754/investmap/releases/download/stats-2026-12-22-71c72427/stats.71c72427.json.gz",
+  "sha256": "80721e8f457f07a53a90ae00b9476433f0901542736ba201458cce5cdfa20c5c",
+  "bytes": 2594102,
+  "contentSha256": "71c72427daeef7ccec376edc0da8f1b56be40ba0ebfa7351b8b2031a182287c2",
   "vintage": 2026,
   "sources": [
     {
@@ -14,7 +14,7 @@
       "sha256": "c69760b241d9eef3c146c0e5819269331a60a7701d1f2d5187c0cad08c0db9a9",
       "fetchedAt": "2026-12-13T20:29:48.796Z",
       "file": "13mu.px",
-      "releaseUrl": "https://github.com/user457754/investmap/releases/download/stats-2026-12-17-f0dbe04d/13mu.px"
+      "releaseUrl": "https://github.com/user457754/investmap/releases/download/stats-2026-12-22-71c72427/13mu.px"
     },
     {
       "table": "15is",
@@ -24,7 +24,7 @@
       "sha256": "6c804b5225bcb36c0217633b330f6b8d353ff6dbe7467a524027621498e8ee1f",
       "fetchedAt": "2026-12-13T20:29:49.137Z",
       "file": "15is.px",
-      "releaseUrl": "https://github.com/user457754/investmap/releases/download/stats-2026-12-17-f0dbe04d/15is.px"
+      "releaseUrl": "https://github.com/user457754/investmap/releases/download/stats-2026-12-22-71c72427/15is.px"
     },
     {
       "table": "15fa",
@@ -34,7 +34,57 @@
       "sha256": "c9fc57584bfa46598650e10f7a78356361656773c37eecdec68cecb037cacae8",
       "fetchedAt": "2026-12-13T20:29:49.271Z",
       "file": "15fa.px",
-      "releaseUrl": "https://github.com/user457754/investmap/releases/download/stats-2026-12-17-f0dbe04d/15fa.px"
+      "releaseUrl": "https://github.com/user457754/investmap/releases/download/stats-2026-12-22-71c72427/15fa.px"
+    },
+    {
+      "table": "13mx",
+      "url": "https://pxdata.stat.fi/database/StatFin/ashi/13mx.px",
+      "updated": "2026-07-01T17:44:10",
+      "bytes": 286948,
+      "sha256": "2160a843cf1ed46cd09160d5ca803d4ad7eaea955c60343db7a96270c1bcbe6e",
+      "fetchedAt": "2026-12-22T17:59:25.836Z",
+      "file": "13mx.px",
+      "releaseUrl": "https://github.com/user457754/investmap/releases/download/stats-2026-12-22-71c72427/13mx.px"
+    },
+    {
+      "table": "14ww",
+      "url": "https://pxdata.stat.fi/database/StatFin/tjt/14ww.px",
+      "updated": "2026-12-14T09:59:55",
+      "bytes": 2078758,
+      "sha256": "9bf5682772c79ee5aa53a91d414c29f4f4ba2a9b987dc817234c9feb4a2151ee",
+      "fetchedAt": "2026-12-22T17:59:26.505Z",
+      "file": "14ww.px",
+      "releaseUrl": "https://github.com/user457754/investmap/releases/download/stats-2026-12-22-71c72427/14ww.px"
+    },
+    {
+      "table": "13ex",
+      "url": "https://pxdata.stat.fi/database/StatFin/rpk/13ex.px",
+      "updated": "2026-10-19T11:52:10",
+      "bytes": 101082193,
+      "sha256": "a3a40886ce4c77763a3ae99c8b616ecb4073017ec7ecc6b0be40107b5835ee42",
+      "fetchedAt": "2026-12-22T17:59:30.071Z",
+      "file": "13ex.px",
+      "releaseUrl": "https://github.com/user457754/investmap/releases/download/stats-2026-12-22-71c72427/13ex.px"
+    },
+    {
+      "table": "14wx",
+      "url": "https://pxdata.stat.fi/database/StatFin/vaenn/14wx.px",
+      "updated": "2026-07-01T18:34:14",
+      "bytes": 6406977,
+      "sha256": "ba502d6cb79b8b71f86195770183fdb737361792b78562657c86147c8f4a9b7c",
+      "fetchedAt": "2026-12-22T17:59:33.938Z",
+      "file": "14wx.px",
+      "releaseUrl": "https://github.com/user457754/investmap/releases/download/stats-2026-12-22-71c72427/14wx.px"
+    },
+    {
+      "table": "142h",
+      "url": "https://pxdata.stat.fi/database/Kuntien_avainluvut/2026/142h_al2026_ka_as.px",
+      "updated": "2026-12-18T12:15:30",
+      "bytes": 4455597,
+      "sha256": "a6aeded3a2cd910c3b3e580aba6afd9768f47477368e475660257fed6e3d0644",
+      "fetchedAt": "2026-12-22T17:59:36.077Z",
+      "file": "142h_al2026_ka_as.px",
+      "releaseUrl": "https://github.com/user457754/investmap/releases/download/stats-2026-12-22-71c72427/142h_al2026_ka_as.px"
     },
     {
       "table": "12ey",
@@ -44,7 +94,7 @@
       "sha256": "f538e04d19d4fb78f26b04648149b5b83977cca7406ad2366c16c9a40fce07c2",
       "fetchedAt": "2026-12-13T20:29:49.624Z",
       "file": "12ey_ja2026.px",
-      "releaseUrl": "https://github.com/user457754/investmap/releases/download/stats-2026-12-17-f0dbe04d/12ey_ja2026.px",
+      "releaseUrl": "https://github.com/user457754/investmap/releases/download/stats-2026-12-22-71c72427/12ey_ja2026.px",
       "publicationYear": 2026
     },
     {
@@ -55,7 +105,7 @@
       "sha256": "6d399b0e4ea5ea6da010b03677ba337d430e9c7434ae78373b0eba94f7012a29",
       "fetchedAt": "2026-12-13T20:29:50.334Z",
       "file": "12f1_ja2026.px",
-      "releaseUrl": "https://github.com/user457754/investmap/releases/download/stats-2026-12-17-f0dbe04d/12f1_ja2026.px",
+      "releaseUrl": "https://github.com/user457754/investmap/releases/download/stats-2026-12-22-71c72427/12f1_ja2026.px",
       "publicationYear": 2026
     },
     {
@@ -66,7 +116,7 @@
       "sha256": "fa9a305823e524e7450d162f89592a5b372a7a6dad777985d0b73c0775c1e684",
       "fetchedAt": "2026-12-13T20:29:50.801Z",
       "file": "12f2_ja2026.px",
-      "releaseUrl": "https://github.com/user457754/investmap/releases/download/stats-2026-12-17-f0dbe04d/12f2_ja2026.px",
+      "releaseUrl": "https://github.com/user457754/investmap/releases/download/stats-2026-12-22-71c72427/12f2_ja2026.px",
       "publicationYear": 2026
     },
     {
@@ -77,7 +127,7 @@
       "sha256": "23dff46e4569e1e606fe23c7d0f0dbb460ad6ddd8c4c81fd65e12d8d2de56bcb",
       "fetchedAt": "2026-12-13T20:29:51.303Z",
       "file": "12f4_ja2026.px",
-      "releaseUrl": "https://github.com/user457754/investmap/releases/download/stats-2026-12-17-f0dbe04d/12f4_ja2026.px",
+      "releaseUrl": "https://github.com/user457754/investmap/releases/download/stats-2026-12-22-71c72427/12f4_ja2026.px",
       "publicationYear": 2026
     },
     {
@@ -88,7 +138,7 @@
       "sha256": "39b067736bccabe26b0b49b80c642c73141c7f198b82b0b4b2309ec153df27c9",
       "fetchedAt": "2026-12-16T17:28:26.195Z",
       "file": "alue_43_20260625.json",
-      "releaseUrl": "https://github.com/user457754/investmap/releases/download/stats-2026-12-17-f0dbe04d/alue_43_20260625.json"
+      "releaseUrl": "https://github.com/user457754/investmap/releases/download/stats-2026-12-22-71c72427/alue_43_20260625.json"
     },
     {
       "table": "alue_44_20260101",
@@ -98,7 +148,7 @@
       "sha256": "fc428a8320f6a6db525e3ed2df0928369fe6c15dd941d9769570f7d38be38337",
       "fetchedAt": "2026-12-16T17:28:26.518Z",
       "file": "alue_44_20260101.json",
-      "releaseUrl": "https://github.com/user457754/investmap/releases/download/stats-2026-12-17-f0dbe04d/alue_44_20260101.json"
+      "releaseUrl": "https://github.com/user457754/investmap/releases/download/stats-2026-12-22-71c72427/alue_44_20260101.json"
     },
     {
       "table": "kunta_1_20260101#maakunta_1_20260101",
@@ -108,7 +158,7 @@
       "sha256": "d8b573bb709a5379c6c99c67b7fd12e42e9649b376cb949f73a808232385578d",
       "fetchedAt": "2026-12-17T05:10:38.945Z",
       "file": "kunta_1_20260101-maakunta_1_20260101.json",
-      "releaseUrl": "https://github.com/user457754/investmap/releases/download/stats-2026-12-17-f0dbe04d/kunta_1_20260101-maakunta_1_20260101.json"
+      "releaseUrl": "https://github.com/user457754/investmap/releases/download/stats-2026-12-22-71c72427/kunta_1_20260101-maakunta_1_20260101.json"
     }
   ],
   "series": [
@@ -858,6 +908,176 @@
       ],
       "latestOk": 18,
       "sha256": "9418a5a02eb6962e80ca7fecc5d9d765c6f4af9b73981a1816c76eab994fa9eb"
+    },
+    {
+      "id": "price_m2-flats",
+      "level": "kunta",
+      "periods": [
+        "2006",
+        "2025"
+      ],
+      "latestOk": 141,
+      "sha256": "bc42c538fcfd4614d875894191e48baf9cef3c1b353961336dd3e374bafd0cdf"
+    },
+    {
+      "id": "price_m2-row",
+      "level": "kunta",
+      "periods": [
+        "2006",
+        "2025"
+      ],
+      "latestOk": 156,
+      "sha256": "56c563510c5560627f3bf306fd6770c470f8ceb516439e462ad0baea2ba758bf"
+    },
+    {
+      "id": "price_m2-all",
+      "level": "kunta",
+      "periods": [
+        "2006",
+        "2025"
+      ],
+      "latestOk": 220,
+      "sha256": "945fb90f692d7ac3164d486c480ac53d027b3a3cf3c1ed878700feea1956ce5c"
+    },
+    {
+      "id": "price_m2_q-flats",
+      "level": "kunta",
+      "periods": [
+        "2025Q1",
+        "2026Q3"
+      ],
+      "latestOk": 28,
+      "sha256": "a6032fdb2fdcc6458a49ae33490314fda97592c1b5eec54f5bbafcd5818d7407"
+    },
+    {
+      "id": "price_m2_q-row",
+      "level": "kunta",
+      "periods": [
+        "2025Q1",
+        "2026Q3"
+      ],
+      "latestOk": 26,
+      "sha256": "339ab5675bf11e4e136771e63db0468e93b1549887e260f6f8206afea47852fb"
+    },
+    {
+      "id": "price_m2_q-all",
+      "level": "kunta",
+      "periods": [
+        "2025Q1",
+        "2026Q3"
+      ],
+      "latestOk": 28,
+      "sha256": "33ef34ddbc0d9790a6f40a871244dbf50208405d5dbf6b8b75332159cdd2038f"
+    },
+    {
+      "id": "rent_m2-all",
+      "level": "kunta",
+      "periods": [
+        "2025Q1",
+        "2026Q3"
+      ],
+      "latestOk": 28,
+      "sha256": "8d0af4e58f35ebdb1267fddc25fdacb7bd1d7acb2d25f41fac79993714221dba"
+    },
+    {
+      "id": "rent_m2-studio",
+      "level": "kunta",
+      "periods": [
+        "2025Q1",
+        "2026Q3"
+      ],
+      "latestOk": 28,
+      "sha256": "90271716a05002fd4b227e487c14671da4f454885f626cd419304be91ac4a404"
+    },
+    {
+      "id": "rent_m2-flat2",
+      "level": "kunta",
+      "periods": [
+        "2025Q1",
+        "2026Q3"
+      ],
+      "latestOk": 28,
+      "sha256": "d6848db28f2a527f68d31f6f3ba0a16e7d3cf66a4f63a490c8623b5c3d443a47"
+    },
+    {
+      "id": "rent_m2-flat3",
+      "level": "kunta",
+      "periods": [
+        "2025Q1",
+        "2026Q3"
+      ],
+      "latestOk": 28,
+      "sha256": "a337b98276f453e0b450b1d586eb7a11eca93ea263262aa9018bbbed21a2ca09"
+    },
+    {
+      "id": "income_median",
+      "level": "kunta",
+      "periods": [
+        "1995",
+        "2025"
+      ],
+      "latestOk": 308,
+      "sha256": "9b582a47bc38f6a0aa03178afbffb15a3b5772d99c30eb2325ccf255d56abfe6"
+    },
+    {
+      "id": "population",
+      "level": "kunta",
+      "periods": [
+        "1987",
+        "2025"
+      ],
+      "latestOk": 308,
+      "sha256": "6ca8af07be24283e03a5dbceb0ef33426ea6661cec1b705fba332d8fea059d54"
+    },
+    {
+      "id": "pop_change",
+      "level": "kunta",
+      "periods": [
+        "1987",
+        "2025"
+      ],
+      "latestOk": 308,
+      "sha256": "f521a62703f139737023f85aa9e464abcb49421c6fce525cfb5ca7855f8bccf2"
+    },
+    {
+      "id": "net_migration",
+      "level": "kunta",
+      "periods": [
+        "1987",
+        "2025"
+      ],
+      "latestOk": 308,
+      "sha256": "6b4d8e3bbf1ec6294f89a7070ac5a0b94fd0b2efb5e13faa5080417cc6989f80"
+    },
+    {
+      "id": "employment_rate",
+      "level": "kunta",
+      "periods": [
+        "1987",
+        "2025"
+      ],
+      "latestOk": 308,
+      "sha256": "b8080af8f2e14083ed1bfe6869f4328c9e932e92d92e010091ece6313a040bb4"
+    },
+    {
+      "id": "crimes",
+      "level": "kunta",
+      "periods": [
+        "1980",
+        "2025"
+      ],
+      "latestOk": 308,
+      "sha256": "26d9ba74c83727a5f8df79f7f0151530ed8b2bb1a3405eb43d797f663f59bf69"
+    },
+    {
+      "id": "pop_projection_change",
+      "level": "kunta",
+      "periods": [
+        "2040",
+        "2040"
+      ],
+      "latestOk": 308,
+      "sha256": "4748c4c61ce864707f9028cb81c67bf1a142cda2ce9422ee848ccb54da59fb4c"
     }
   ]
 }
