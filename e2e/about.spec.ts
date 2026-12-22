@@ -196,20 +196,23 @@ test.describe('about the data', () => {
 test.describe('wide screen', () => {
   test.use({ viewport: { width: 1280, height: 800 }, isMobile: false, hasTouch: false });
 
-  test('the button and the disclaimer are the last part of the panel, and the view opens', async ({
+  test('the button ends the panel, the disclaimer is below the legend, and the view opens', async ({
     page,
   }) => {
     await openMap(page);
     await expect(disclaimer(page)).toHaveText(DISCLAIMER);
     await expect(disclaimer(page)).toBeInViewport({ ratio: 1 });
-    // The panel scrolls as a whole and the disclaimer sticks to its bottom edge: at the end of the
-    // panel, the buttons come right above it.
+    // The panel scrolls as a whole and ends with the buttons; the disclaimer is outside it, below
+    // the legend, so the panel's content never runs under it.
     await page.locator('#panel').evaluate((panel) => panel.scrollTo(0, panel.scrollHeight));
     const controls = await page.locator('#controls').boundingBox();
     const button = await aboutButton(page).boundingBox();
+    const panel = await page.locator('#panel').boundingBox();
+    const legend = await page.locator('#legend').boundingBox();
     const line = await disclaimer(page).boundingBox();
     expect(button?.y ?? 0).toBeGreaterThan(controls?.y ?? 0);
-    expect(line?.y ?? 0).toBeGreaterThan(button?.y ?? 0);
+    expect(line?.y ?? 0).toBeGreaterThanOrEqual((panel?.y ?? 0) + (panel?.height ?? 0));
+    expect(line?.y ?? 0).toBeGreaterThanOrEqual((legend?.y ?? 0) + (legend?.height ?? 0));
     await aboutButton(page).click();
     await expect(dialog(page)).toBeVisible();
     await page.keyboard.press('Escape');
