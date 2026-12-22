@@ -479,4 +479,50 @@ test.describe('the Kunta level', () => {
     const results = await new AxeBuilder({ page }).include('#about').analyze();
     expect(results.violations).toEqual([]);
   });
+
+  test('Shops and a growing population: two conditions, and the zone outlined in growing municipalities', async ({
+    page,
+  }) => {
+    const errors = await openMap(page, `lvl=kunta&s=pop_change:0-&shops=5&${MAP}`);
+    await expect(kunta(page)).toBeChecked(SWITCH);
+    await expect(heading(page)).toHaveText('2 ehtoa', SWITCH);
+    await expect(page.locator('#legend-note')).toHaveText(
+      /Väkiluvun muutos, %, \d{4}: vähintään 0 %\s+Ruokakauppa alle 5 km tietä pitkin/,
+    );
+    await waitForIdle(page);
+    const ids = await page.evaluate(
+      () =>
+        (window as unknown as E2eWindow).__investmap?.map.getStyle().layers.map((l) => l.id) ?? [],
+    );
+    expect(ids).toContain('cond-0');
+    expect(ids).toContain('shops-dim');
+    // Land within 5 km of a shop in a growing municipality: the zone's edge is drawn there.
+    await expect
+      .poll(
+        () =>
+          page.evaluate(
+            () =>
+              (window as unknown as E2eWindow).__investmap?.map.queryRenderedFeatures({
+                layers: ['shops-outline'],
+              }).length ?? 0,
+          ),
+        SWITCH,
+      )
+      .toBeGreaterThan(0);
+    expect(errors).toEqual([]);
+  });
+
+  for (const colorScheme of ['light', 'dark'] as const) {
+    test(`No axe violations at the Kunta level with a panel open (${colorScheme})`, async ({
+      page,
+    }) => {
+      await page.emulateMedia({ colorScheme });
+      await openMap(page, VIEW);
+      await toKunta(page);
+      await clickAt(page, JYVASKYLA);
+      await expect(figures(page)).toBeVisible(SWITCH);
+      const results = await new AxeBuilder({ page }).analyze();
+      expect(results.violations).toEqual([]);
+    });
+  }
 });

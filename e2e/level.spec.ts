@@ -150,4 +150,21 @@ test.describe('level switch', () => {
     await expect(level(page)).not.toHaveAttribute('aria-busy', 'true');
     expect(session.errors).toEqual([]);
   });
+
+  test('Failed tile load: the postal code level stays with the same error note', async ({
+    page,
+  }) => {
+    await withKunta(page);
+    // Registered last, so it overrides the empty tiles of withKunta.
+    await page.route('**/data/t-kunta-0a1b2c3d/**', (route) =>
+      route.fulfill({ status: 500, body: 'error' }),
+    );
+    const session = await openMap(page);
+    await kunta(page).check();
+    const error = page.getByRole('alert').filter({ hasText: 'Kuntataso' });
+    await expect(error).toHaveText('Kuntataso ei ole nyt saatavilla.');
+    await expect(pno(page)).toBeChecked();
+    await expect(level(page)).not.toHaveAttribute('aria-busy', 'true');
+    expect(session.errors).toEqual([]);
+  });
 });

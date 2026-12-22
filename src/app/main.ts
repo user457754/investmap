@@ -24,6 +24,7 @@ import {
 } from '../core/filters.ts';
 import {
   parseLink,
+  type RawLinkState,
   resolveChoices,
   resolveLayers,
   resolveView,
@@ -492,12 +493,13 @@ async function start(): Promise<void> {
 
   /**
    * A hash changed outside this page (address bar, a link), or a link opens at the Kunta level:
-   * applied like a new link, at its level first. At start-up (`first`) the map is drawn even when
-   * the statistics stay the same.
+   * applied like a new link, at its level first. At start-up the page's link is passed as `first`,
+   * since the hash may have been rewritten meanwhile, and the map is drawn even when the statistics
+   * stay the same.
    */
-  async function followLink(first = false): Promise<void> {
+  async function followLink(first?: RawLinkState): Promise<void> {
     if (!first && location.hash === written) return;
-    const next = parseLink(location.hash);
+    const next = first ?? parseLink(location.hash);
     await levelSwitch.set(next.level ?? 'pno');
     const target = resolveChoices(next, levelManifest);
     // The level's own key; the lookup knows the level's codes.
@@ -522,7 +524,7 @@ async function start(): Promise<void> {
   if (link.layers !== undefined) layers.set(resolveLayers(link.layers, manifest));
   // The first draw changes the map's style, so it waits until the style has loaded. A link at the
   // Kunta level is opened there.
-  void areaMap.ready.then(() => (link.level ? followLink(true) : update(choices)));
+  void areaMap.ready.then(() => (link.level ? followLink(link) : update(choices)));
   window.addEventListener('hashchange', () => void followLink());
   status.textContent = basemap ? t('map.hint') : `${t('map.basemapUnavailable')} ${t('map.hint')}`;
 
