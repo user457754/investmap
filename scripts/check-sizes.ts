@@ -9,6 +9,7 @@ import { join, relative, sep } from 'node:path';
 import { gzipSync } from 'node:zlib';
 
 import { parseManifest, valueFilePath } from '../src/core/data-manifest.ts';
+import { parseKuntaManifest } from '../src/core/kunta-manifest.ts';
 
 export const BUDGETS = {
   /** Application code loaded at start-up: the entry chunk and its static imports, without MapLibre. */
@@ -77,6 +78,8 @@ const MAP_ENGINE_CHUNK = 'maplibre';
 export const PANEL_ENTRY = 'src/panel/panel.ts';
 /** The source modules the shop layer's overlay code is loaded from on demand. */
 export const SHOPS_ENTRIES = ['src/distance-layers/overlay.ts', 'src/distance-layers/shops.ts'];
+/** The Kunta level's code, loaded when the level is first chosen. */
+export const KUNTA_ENTRY = 'src/kunta/level.ts';
 /** Budgets measured as their largest file rather than as a sum. */
 const LARGEST: readonly BudgetName[] = ['tile', 'areaSeries', 'shopTile', 'kuntaTile'];
 /** Budgets that are skipped, not failed, when the build has no such files. */
@@ -147,7 +150,7 @@ export function measure(dir: string): SizeReport {
   const defaultValues = valueFilePath(dataManifest, dataManifest.default);
   const shopTiles = dataManifest.shops?.tiles;
   const shopPrefix = shopTiles?.slice(0, shopTiles.indexOf('{'));
-  const kuntaTiles = dataManifest.kunta?.tiles;
+  const kuntaTiles = dataManifest.kunta && parseKuntaManifest(dataManifest.kunta).tiles;
   const kuntaPrefix = kuntaTiles?.slice(0, kuntaTiles.indexOf('{'));
   const named: Partial<Record<BudgetName, string | undefined>> = {
     shopTile: shopTiles,
@@ -179,6 +182,7 @@ export function measure(dir: string): SizeReport {
   for (const [name, entries] of [
     ['panel', [PANEL_ENTRY]],
     ['shops', SHOPS_ENTRIES],
+    ['kunta', [KUNTA_ENTRY]],
   ] as const) {
     for (const entry of entries) {
       const file = viteManifest[entry]?.file;

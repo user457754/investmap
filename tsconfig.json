@@ -35,6 +35,7 @@
     "src/table/view.ts",
     "src/distance-layers/overlay.ts",
     "src/filters/range.ts",
+    "src/kunta/level.ts",
     "e2e"
   ]
 }

@@ -21,7 +21,8 @@
     "src/search",
     "src/distance-layers",
     "src/filters",
-    "src/conditions"
+    "src/conditions",
+    "src/kunta"
   ],
   "exclude": ["node_modules", "dist", "**/*.test.ts"]
 }

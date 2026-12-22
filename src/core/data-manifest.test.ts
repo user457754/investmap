@@ -4,13 +4,13 @@ import { describe, test } from 'node:test';
 import {
   areaSeriesPath,
   parseAreaIndex,
-  parseKuntaIndex,
   parseManifest,
   parseSearchData,
   parseValueFile,
   parseZoneFile,
   valueFilePath,
 } from './data-manifest.ts';
+import { parseKuntaIndex, parseKuntaManifest } from './kunta-manifest.ts';
 
 const PRICE_FILE = 'data/m/price_m2-flat2-2025.0123abcd.json';
 const QUARTER_FILE = 'data/m/price_m2_q-flat2-2026Q3.0123abcd.json';
@@ -528,7 +528,11 @@ describe('Kunta level', () => {
       },
     },
   };
-  const withKunta = (kunta: unknown) => parseManifest({ ...MANIFEST, kunta });
+  // Start-up passes the section on; the Kunta level's code checks it when the level is chosen.
+  const withKunta = (kunta: unknown) => {
+    const manifest = parseManifest({ ...MANIFEST, kunta });
+    return { ...manifest, kunta: parseKuntaManifest(manifest.kunta) };
+  };
   const copy = () => JSON.parse(JSON.stringify(KUNTA)) as typeof KUNTA & Record<string, unknown>;
 
   test('the municipality index, tiles and the series of each statistic with a municipality source', () => {
@@ -546,6 +550,16 @@ describe('Kunta level', () => {
     assert.equal(kunta?.metrics.households_single_share, undefined);
     // Without a Kunta section the manifest has no municipality level at all.
     assert.equal(parseManifest(MANIFEST).kunta, undefined);
+  });
+
+  test('start-up does not check the Kunta section, so a bad one only breaks the Kunta level', () => {
+    const broken = { ...KUNTA, tiles: 't/0a1b2c3d/{z}/{x}/{y}.pbf' };
+    const manifest = parseManifest({ ...MANIFEST, kunta: broken });
+    assert.deepEqual(manifest.kunta, broken);
+    assert.ok(manifest.metrics.price_m2);
+    assert.throws(() => parseKuntaManifest(manifest.kunta), /data manifest is not valid/);
+    // A section that is not an object counts as none.
+    assert.equal(parseManifest({ ...MANIFEST, kunta: 'x' }).kunta, undefined);
   });
 
   test('an unknown statistic of a newer build is dropped; malformed entries are not valid', () => {

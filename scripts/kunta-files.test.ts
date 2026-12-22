@@ -14,8 +14,9 @@ import { after, test } from 'node:test';
 
 import type { Bundle } from '../etl/normalise/bundle.ts';
 import type { SeriesData } from '../etl/normalise/select.ts';
-import { parseKuntaIndex, parseManifest, parseValueFile } from '../src/core/data-manifest.ts';
-import { kuntaMetric, type KuntaMetric } from '../src/core/map-metrics.ts';
+import { parseManifest, parseValueFile } from '../src/core/data-manifest.ts';
+import { parseKuntaIndex, parseKuntaManifest } from '../src/core/kunta-manifest.ts';
+import { kuntaMetric, type KuntaMetric } from '../src/core/kunta-metrics.ts';
 import { writeKuntaFiles } from './kunta-files.ts';
 
 const base = mkdtempSync(join(tmpdir(), 'investmap-kunta-files-'));
@@ -158,7 +159,7 @@ test('the written Kunta entry is a valid manifest section', () => {
     default: { metric: 'population', dwellingType: 'all', period: '2025' },
     kunta: { ...out.manifest, tiles: TILES },
   });
-  assert.deepEqual(parsed.kunta, { ...out.manifest, tiles: TILES });
+  assert.deepEqual(parseKuntaManifest(parsed.kunta), { ...out.manifest, tiles: TILES });
 });
 
 test('Without municipality series: nothing is written and earlier Kunta files are removed', () => {

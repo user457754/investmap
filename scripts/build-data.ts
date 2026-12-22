@@ -55,6 +55,7 @@ import { municipalityList } from '../etl/normalise/municipalities.ts';
 import { parseLock, type StatsLock } from '../etl/normalise/lock.ts';
 import type { AreaIndex } from '../src/core/area-index.ts';
 import { MANIFEST_VERSION, type DataManifest } from '../src/core/data-manifest.ts';
+import type { KuntaManifest } from '../src/core/kunta-manifest.ts';
 import { MAP_METRICS, type MapMetric } from '../src/core/map-metrics.ts';
 import { releasePage, sourcesFile } from '../src/core/sources.ts';
 import { deriveForMap } from './derive.ts';
@@ -280,7 +281,12 @@ export async function checkStatistics(
   return { lock, bundle };
 }
 
-export async function buildData(options: BuildOptions): Promise<DataManifest> {
+/** The written manifest, with the Kunta section as the build made it. */
+export interface BuiltManifest extends DataManifest {
+  kunta?: KuntaManifest;
+}
+
+export async function buildData(options: BuildOptions): Promise<BuiltManifest> {
   const { root, distDir } = options;
   const run = options.run ?? runProcess;
   const now = options.now ?? (() => new Date());
@@ -390,7 +396,7 @@ export async function buildData(options: BuildOptions): Promise<DataManifest> {
       areasKey: lock.sha256,
     });
 
-    const manifest: DataManifest = {
+    const manifest: BuiltManifest = {
       version: MANIFEST_VERSION,
       generated: now().toISOString().slice(0, 10),
       areaVintage: lock.vintage,

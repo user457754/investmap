@@ -81,6 +81,12 @@ export const fi = {
   'search.noResult': 'Aluetta ei löytynyt.',
   'search.svUnavailable': 'Ruotsinkieliset nimet eivät ole nyt haettavissa.',
   // Quarterly data of price and rent areas, and rents.
+  'level.label': 'Taso',
+  'level.pno': 'Postinumeroalue',
+  'level.kunta': 'Kunta',
+  'level.soon': 'Kuntatiedot tulossa',
+  'level.loadError': 'Kuntataso ei ole nyt saatavilla. Kartta näyttää postinumeroalueet.',
+  'level.now': 'Taso: {level}',
   'controls.frequency': 'Tilastointiväli',
   'controls.frequency.year': 'Vuosittain',
   'controls.frequency.quarter': 'Neljännesvuosittain',

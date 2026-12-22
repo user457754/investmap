@@ -11,20 +11,14 @@ import { join } from 'node:path';
 
 import type { Bundle } from '../etl/normalise/bundle.ts';
 import type { SeriesData } from '../etl/normalise/select.ts';
-import type {
-  KuntaIndex,
-  KuntaManifest,
-  ManifestMetric,
-  SeriesFiles,
-} from '../src/core/data-manifest.ts';
+import type { ManifestMetric, SeriesFiles } from '../src/core/data-manifest.ts';
+import type { KuntaIndex, KuntaManifest } from '../src/core/kunta-manifest.ts';
+import { KUNTA_METRICS, type KuntaMetric, type KuntaMetricId } from '../src/core/kunta-metrics.ts';
 import {
   FREQUENCIES,
-  KUNTA_METRICS,
   allSeries,
   hasDwellingTypes,
   type Frequency,
-  type KuntaMetric,
-  type KuntaMetricId,
 } from '../src/core/map-metrics.ts';
 import { valueFile } from './value-files.ts';
 

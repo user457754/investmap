@@ -5,23 +5,20 @@
 // series its reference values (medians) and percentile files, and per two-digit postal code prefix
 // the area series file of the area panel.
 // At the Kunta level it names the municipality index, the municipality tiles and the value files of
-// the municipality series, when the statistics release has them.
+// the municipality series, when the statistics release has them (see kunta-manifest.ts).
 // The app validates it, since it arrives over the network.
 
 import type { AreaIndex } from './area-index.ts';
 import {
   allSeries,
   isDwellingType,
-  isKuntaMetricId,
   isMetricId,
-  kuntaMetric,
   isMetricKind,
   isUnit,
   mapMetric,
   seriesId,
   type DwellingType,
   type Frequency,
-  type KuntaMetricId,
   type MetricId,
   type MetricKind,
   type Unit,
@@ -97,29 +94,12 @@ export interface DataManifest {
   series?: Record<string, string>;
   /** The grocery shop layer, when the build has a shop release. */
   shops?: ShopsManifest;
-  /** The Kunta level, when the statistics release has municipality series. */
-  kunta?: KuntaManifest;
-}
-
-/**
- * The Kunta level: the municipality index, the municipality tiles, and per statistic with a
- * municipality source its series and their periods with values. A statistic without one is not
- * listed, so it has no periods at this level.
- */
-export interface KuntaManifest {
-  /** Path of the municipality index, e.g. `data/kunta.0123abcd.json`. */
-  areas: string;
-  /** Tile URL template, e.g. `data/t-kunta-0123abcd/{z}/{x}/{y}.pbf`. */
-  tiles: string;
-  /** Series files at `data/km/<series>-<period>.<hash8>.json`; no zones, references or percentiles. */
-  metrics: Partial<Record<KuntaMetricId, ManifestMetric>>;
-}
-
-/** The municipality index: codes and Finnish names in code order. */
-export interface KuntaIndex {
-  vintage: number;
-  codes: string[];
-  names: string[];
+  /**
+   * The Kunta level, when the statistics release has municipality series: only checked to be an
+   * object here, so that start-up does not carry its parser. The Kunta level's code checks it with
+   * `parseKuntaManifest` (kunta-manifest.ts) when the level is first chosen.
+   */
+  kunta?: object;
 }
 
 /**
@@ -153,17 +133,13 @@ export const VALUE_PATH =
 export const REFERENCE_PATH = /^data\/r\/[a-z0-9_]+(-[a-z0-9]+)?\.[0-9a-f]{8}\.json$/;
 export const PERCENTILE_PATH = /^data\/p\/[a-z0-9_]+(-[a-z0-9]+)?-\d{4}\.[0-9a-f]{8}\.json$/;
 export const ZONES_PATH = /^data\/z\/[0-9a-z]{2,8}\.[0-9a-f]{8}\.json$/;
-export const KUNTA_AREAS_PATH = /^data\/kunta\.[0-9a-f]{8}\.json$/;
-export const KUNTA_TILES_PATH = /^data\/t-kunta-[0-9a-f]{8}\/\{z\}\/\{x\}\/\{y\}\.pbf$/;
-export const KUNTA_VALUE_PATH =
-  /^data\/km\/[a-z0-9_]+(-[a-z0-9]+)?-(\d{4}|\d{4}Q[1-4])\.[0-9a-f]{8}\.json$/;
 const SOURCE = /^[0-9a-z]{2,8}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
-const isObject = (x: unknown): x is Record<string, unknown> =>
+export const isObject = (x: unknown): x is Record<string, unknown> =>
   typeof x === 'object' && x !== null && !Array.isArray(x);
 
-function invalid(): never {
+export function invalid(): never {
   throw new Error('data manifest is not valid');
 }
 
@@ -309,102 +285,8 @@ export function parseManifest(json: unknown): DataManifest {
     ...sourcesField(json['sources']),
     ...areaSeriesField(json['series']),
     ...shopsField(json['shops']),
-    ...kuntaField(json['kunta']),
+    ...(isObject(json['kunta']) ? { kunta: json['kunta'] } : {}),
   };
-}
-
-// --- The Kunta level -----------------------------------------------------------------------------
-
-function parseKuntaSeries(id: string, frequency: Frequency, json: unknown): SeriesFiles {
-  if (!isObject(json) || !Array.isArray(json['periods']) || !isObject(json['files'])) invalid();
-  for (const key of Object.keys(json)) {
-    if (key !== 'periods' && key !== 'files' && key !== 'preliminary') invalid();
-  }
-  const periods: unknown[] = json['periods'];
-  const files = json['files'];
-  if (periods.length === 0 || Object.keys(files).length !== periods.length) invalid();
-  let previous = '';
-  for (const period of periods) {
-    if (typeof period !== 'string' || periodFrequency(period) !== frequency) invalid();
-    if (period <= previous) invalid();
-    previous = period;
-    const path = files[period];
-    if (typeof path !== 'string' || !KUNTA_VALUE_PATH.test(path)) invalid();
-    if (!path.startsWith(`data/km/${id}-${period}.`)) invalid();
-  }
-  const out: SeriesFiles = { periods: periods as string[], files: files as Record<string, string> };
-  const preliminary = json['preliminary'];
-  if (preliminary !== undefined) {
-    if (!Array.isArray(preliminary)) invalid();
-    for (const p of preliminary) if (typeof p !== 'string' || !periods.includes(p)) invalid();
-    out.preliminary = preliminary as string[];
-  }
-  return out;
-}
-
-function parseKuntaMetric(id: KuntaMetricId, json: unknown): ManifestMetric {
-  const metric = kuntaMetric(id);
-  if (!isObject(json) || json['unit'] !== metric.unit || json['kind'] !== metric.kind) invalid();
-  if (json['derived'] !== (metric.derived ? true : undefined)) invalid();
-  if (!isObject(json['sources']) || !isObject(json['series'])) invalid();
-  const dwellingTypes: unknown = json['dwellingTypes'];
-  if (
-    dwellingTypes !== undefined &&
-    !(
-      Array.isArray(dwellingTypes) &&
-      dwellingTypes.every((d) => metric.dwellingTypes.includes(d as DwellingType))
-    )
-  ) {
-    invalid();
-  }
-  const series: Record<string, SeriesFiles> = {};
-  const yearly = allSeries(metric, 'year');
-  const quarterly = allSeries(metric, 'quarter');
-  for (const [sid, files] of Object.entries(json['series'])) {
-    const frequency = yearly.includes(sid) ? 'year' : quarterly.includes(sid) ? 'quarter' : null;
-    if (!frequency) invalid();
-    series[sid] = parseKuntaSeries(sid, frequency, files);
-  }
-  if (Object.keys(series).length === 0) invalid();
-  return {
-    unit: metric.unit,
-    kind: metric.kind,
-    ...(metric.derived ? { derived: true as const } : {}),
-    sources: { ...metric.sources },
-    ...(dwellingTypes ? { dwellingTypes: dwellingTypes as DwellingType[] } : {}),
-    series,
-  };
-}
-
-function kuntaField(kunta: unknown): { kunta?: KuntaManifest } {
-  if (kunta === undefined) return {};
-  if (!isObject(kunta) || typeof kunta['areas'] !== 'string') invalid();
-  if (!KUNTA_AREAS_PATH.test(kunta['areas']) || !isObject(kunta['metrics'])) invalid();
-  const tiles = kunta['tiles'];
-  if (typeof tiles !== 'string' || !KUNTA_TILES_PATH.test(tiles)) invalid();
-  const metrics: Partial<Record<KuntaMetricId, ManifestMetric>> = {};
-  // Statistics of a newer build that this app does not know are dropped, as at the postal level.
-  for (const [id, metric] of Object.entries(kunta['metrics'])) {
-    if (isKuntaMetricId(id)) metrics[id] = parseKuntaMetric(id, metric);
-  }
-  return {
-    kunta: { areas: kunta['areas'], tiles, metrics },
-  };
-}
-
-/** Validates the municipality index. */
-export function parseKuntaIndex(json: unknown): KuntaIndex {
-  const fail = () => new Error('municipality index is not valid');
-  if (!isObject(json) || !Number.isInteger(json['vintage'])) throw fail();
-  const { codes, names } = json;
-  if (!Array.isArray(codes) || !Array.isArray(names) || codes.length !== names.length) throw fail();
-  let previous = '';
-  for (const [i, code] of (codes as unknown[]).entries()) {
-    if (typeof code !== 'string' || !/^\d{3}$/.test(code) || code <= previous) throw fail();
-    if (typeof names[i] !== 'string' || names[i] === '') throw fail();
-    previous = code;
-  }
-  return { vintage: json['vintage'] as number, codes: codes as string[], names: names as string[] };
 }
 
 export function parseAreaIndex(json: unknown): AreaIndex {

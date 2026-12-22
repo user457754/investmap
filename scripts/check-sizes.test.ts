@@ -31,6 +31,8 @@ interface FixtureOptions {
   kuntaTileBytes?: number | null;
   /** The shop overlay imported statically by the entry, as if it were start-up code. */
   overlayAtStartup?: boolean;
+  /** The Kunta level's code imported statically by the entry. */
+  kuntaAtStartup?: boolean;
 }
 
 const DEFAULT_VALUES = 'data/m/price_m2-flat2-2025.0a0b0c0d.json';
@@ -53,6 +55,7 @@ function fixture(options: FixtureOptions = {}): string {
           '_shared.js',
           '_maplibre.js',
           ...(options.overlayAtStartup ? ['src/distance-layers/overlay.ts'] : []),
+          ...(options.kuntaAtStartup ? ['src/kunta/level.ts'] : []),
         ],
       },
       '_shared.js': { file: 'assets/shared-b.js', imports: ['_maplibre.js'] },
@@ -70,6 +73,7 @@ function fixture(options: FixtureOptions = {}): string {
         imports: ['_shared.js'],
         css: ['assets/overlay-g.css'],
       },
+      'src/kunta/level.ts': { file: 'assets/level-i.js', isDynamicEntry: true },
       'src/distance-layers/shops.ts': {
         file: 'assets/shops-h.js',
         isDynamicEntry: true,
@@ -85,6 +89,7 @@ function fixture(options: FixtureOptions = {}): string {
     'assets/overlay-g.js': incompressible(6_000, 18),
     'assets/overlay-g.css': incompressible(500, 21),
     'assets/shops-h.js': incompressible(1_000, 22),
+    'assets/level-i.js': incompressible(1_000, 25),
     'assets/index-a.css': incompressible(2_000, 5),
     'assets/maplibre-c.css': incompressible(3_000, 6),
     'maplibre/maplibre-gl-worker.6.22.0.mjs': incompressible(120_000, 7),
@@ -265,6 +270,11 @@ describe('budgets', () => {
     assert.ok(report.problems.includes('shops: assets/overlay-g.js is loaded at start-up'));
   });
 
+  it('fails when the Kunta level code is loaded at start-up', () => {
+    const report = measure(fixture({ kuntaAtStartup: true }));
+    assert.ok(report.problems.includes('kunta: assets/level-i.js is loaded at start-up'));
+  });
+
   it('a build without shop tiles skips the shop tile budget', () => {
     const report = measure(fixture({ shopTileBytes: null }));
     assert.deepEqual(report.problems, []);
@@ -305,7 +315,7 @@ describe('budgets', () => {
   });
 
   it('fails at 20,000 files', () => {
-    const report = measure(fixture({ extraFiles: 20_000 - 25 }));
+    const report = measure(fixture({ extraFiles: 20_000 - 26 }));
     assert.equal(report.fileCount, 20_000);
     assert.ok(report.problems.some((p) => /20000 files/.test(p)));
   });
@@ -322,7 +332,7 @@ describe('formatReport', () => {
     for (const name of Object.keys(BUDGETS)) assert.match(text, new RegExp(`^${name} `, 'm'));
     assert.match(text, /^tile +104\.\d\d KB +100\.00 KB +OVER/m);
     assert.match(text, /^mapEngine +200\.\d\d KB +300\.00 KB +ok/m);
-    assert.match(text, /^files +27 /m);
+    assert.match(text, /^files +28 /m);
     assert.match(text, /^largest file /m);
     assert.match(text, /^FAIL: tile /m);
   });

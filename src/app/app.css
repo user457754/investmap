@@ -82,7 +82,8 @@ main {
   gap: 0 0.6rem;
 }
 
-.sgroup:has(> .sgroup-body:not([hidden])) {
+.sgroup:has(> .sgroup-body:not([hidden])),
+#level {
   flex-basis: 100%;
 }
 

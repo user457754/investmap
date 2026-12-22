@@ -50,6 +50,7 @@ import { createFold } from './fold.ts';
 import { createMap, loadBasemapStyle } from './map.ts';
 import { createSearchBox, loadSearchData } from './search-box.ts';
 import { createDistanceSwitches } from './distance-switch.ts';
+import { createLevelSwitch } from './level-switch.ts';
 import { createTableSwitch } from './table-switch.ts';
 
 function byId(id: string): HTMLElement {
@@ -395,6 +396,14 @@ async function start(): Promise<void> {
         chosen.map((c) => (groupOf(c) === group ? (changeChoice(manifest, c, change) ?? c) : c)),
       );
     },
+  });
+
+  // The area level, postal code areas or municipalities. The Kunta level's code and data load
+  // when it is first chosen.
+  createLevelSwitch({
+    manifest,
+    onChange: () => writeLink(),
+    announce: (text) => (live.textContent = text),
   });
 
   /**
