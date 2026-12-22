@@ -453,4 +453,30 @@ test.describe('the Kunta level', () => {
     await expect(page.locator('#area-panel-list dd').first()).toHaveText('40100', SWITCH);
     await expect.poll(() => hash(page), SWITCH).toMatch(/^#v=2&s=price_m2\.flat2&pno=40100&map=/);
   });
+
+  test('Tietoa aineistosta: the municipality tables by name, and the six explanations', async ({
+    page,
+  }) => {
+    await openMap(page, VIEW);
+    await page.getByRole('button', { name: 'Tietoa aineistosta' }).click();
+    const about = page.getByRole('dialog', { name: 'Tietoa aineistosta' });
+    for (const [id, name] of [
+      ['13mx', 'Osakeasuntojen hinnat kunnittain, vuosittain'],
+      ['13ex', 'Tietoon tulleet rikokset tekokunnan mukaan'],
+      ['142h', 'Kuntien avainluvut'],
+    ]) {
+      await expect(about.getByRole('listitem').filter({ hasText: id })).toHaveText(
+        new RegExp(`${name}\\s*taulukko ${id}, päivitetty \\d{1,2}\\.\\d{1,2}\\.\\d{4}`),
+      );
+    }
+    const section = about.locator('section', {
+      has: page.getByRole('heading', { name: 'Kunnat' }),
+    });
+    await expect(section.locator('p')).toHaveCount(6);
+    await expect(section).toContainText('koottu postinumeroalueista');
+    await expect(section).toContainText('vain rikoslain rikokset, ei rikkomuksia');
+    await expect(section).toContainText('Espoon ja Kauniaisten');
+    const results = await new AxeBuilder({ page }).include('#about').analyze();
+    expect(results.violations).toEqual([]);
+  });
 });

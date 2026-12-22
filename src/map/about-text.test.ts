@@ -6,6 +6,7 @@ import { describe, test } from 'node:test';
 import { parseSources } from '../core/sources.ts';
 import { t } from '../i18n/index.ts';
 import {
+  KUNTA_ABOUT,
   LIMITATIONS,
   dateLines,
   finnishDate,
@@ -117,5 +118,27 @@ describe('shop data in the about view', () => {
     ].entries()) {
       assert.match(about.limitations[i] ?? '', new RegExp(word));
     }
+  });
+});
+
+describe('municipality data in the about view', () => {
+  test('Municipality tables listed: the price, income, crime and key figure tables by name', () => {
+    assert.deepEqual(['13mx', '14ww', '13ex', '142h'].map(sourceName), [
+      'Osakeasuntojen hinnat kunnittain, vuosittain',
+      'Tulotaso ja tuloerot alueittain',
+      'Tietoon tulleet rikokset tekokunnan mukaan',
+      'Kuntien avainluvut',
+    ]);
+  });
+
+  test('Origin and counting explained: shapes, figures, crimes, rates and Espoo-Kauniainen', () => {
+    const texts = KUNTA_ABOUT.map((id) => t(id));
+    assert.equal(texts.length, 6);
+    assert.match(texts[0] ?? '', /koottu postinumeroalueista/);
+    assert.match(texts[1] ?? '', /ei ole laskettu postinumeroalueiden luvuista/);
+    assert.match(texts[2] ?? '', /kunnassa, jossa rikos tapahtui/);
+    assert.match(texts[3] ?? '', /vain rikoslain rikokset, ei rikkomuksia/);
+    assert.match(texts[4] ?? '', /1\u00a0000 asukasta kohden.*saman vuoden/);
+    assert.match(texts[5] ?? '', /Espoon ja Kauniaisten.*yhtenä lukuna/);
   });
 });

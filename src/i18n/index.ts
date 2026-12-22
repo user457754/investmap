@@ -2,8 +2,9 @@
 
 import { fi } from './fi.ts';
 import type { fiKunta } from './fi-kunta.ts';
+import type { fiKuntaAbout } from './fi-kunta-about.ts';
 
-export type MessageId = keyof typeof fi | keyof typeof fiKunta;
+export type MessageId = keyof typeof fi | keyof typeof fiKunta | keyof typeof fiKuntaAbout;
 export type Params = Readonly<Record<string, string | number>>;
 
 /** The page language. Finnish is the only language for now. */

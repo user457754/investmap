@@ -1,11 +1,12 @@
 // The "About the data" view: a modal dialog with the sources and their update dates, the licence,
-// the basemap's sources, the grocery shop data when the site has it, the limitations of the data, the privacy note and the full disclaimer.
+// the basemap's sources, the grocery shop data and the municipality data when the site has them,
+// the limitations of the data, the privacy note and the full disclaimer.
 // Loaded on demand when the view is first opened; the sources file is loaded then too. Data is
 // inserted as text only.
 
 import { parseSources } from '../core/sources.ts';
 import { t, type MessageId } from '../i18n/index.ts';
-import { LIMITATIONS, dateLines, shopAbout, sourceRows } from '../map/about-text.ts';
+import { KUNTA_ABOUT, LIMITATIONS, dateLines, shopAbout, sourceRows } from '../map/about-text.ts';
 import { loadDataFile, loadManifest } from './data.ts';
 
 function el<K extends keyof HTMLElementTagNameMap>(
@@ -32,6 +33,8 @@ interface View {
   areas: HTMLElement;
   /** The shop data's section, hidden when the site has no shop data. */
   shops: HTMLElement;
+  /** The municipality data's section, hidden when the site has no Kunta level. */
+  kunta: HTMLElement;
   /** True once the sources are shown; a failed load is tried again on the next open. */
   loaded: boolean;
 }
@@ -54,6 +57,11 @@ function createView(): View {
   const areas = el('p');
   const shops = el('section', undefined, 'about-shops');
   shops.hidden = true;
+  const kunta = build(
+    'about.kunta.heading',
+    KUNTA_ABOUT.map((id) => el('p', t(id))),
+  );
+  kunta.hidden = true;
   const limits = LIMITATIONS.flatMap(([h, text]) => [el('h4', t(h)), el('p', t(text))]);
 
   dialog.append(
@@ -68,6 +76,7 @@ function createView(): View {
       el('p', t('about.basemap')),
     ]),
     shops,
+    kunta,
     build('about.limitsHeading', limits),
     build('about.privacyHeading', [el('p', t('about.privacy'))]),
   );
@@ -77,7 +86,7 @@ function createView(): View {
   });
   dialog.addEventListener('close', () => opener?.focus());
   document.body.append(dialog);
-  return { dialog, dates, sources, areas, shops, loaded: false };
+  return { dialog, dates, sources, areas, shops, kunta, loaded: false };
 }
 
 async function fill(v: View): Promise<void> {
@@ -115,6 +124,7 @@ async function fill(v: View): Promise<void> {
       );
     }
     v.shops.hidden = !file.shops;
+    v.kunta.hidden = !manifest.kunta;
     v.loaded = true;
   } catch {
     v.dates.replaceChildren();
