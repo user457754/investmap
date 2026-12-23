@@ -38,7 +38,7 @@ import { BANDS, OUTSIDE_BAND } from './raster.ts';
 import { fetchSchoolRegister } from './schools.ts';
 import type { DaycareLayerSummary, OtherSources, SchoolLayerSummary } from './summary.ts';
 
-export const GEOFABRIK_URL = 'https://download.geofabrik.de/europe/finland-latest.osm.pbf';
+export const GEOFABRIK_URL = 'https://download.geofabrik.de/europe/finland/finland-latest.osm.pbf';
 
 export type LayersResultFile =
   | { status: 'unchanged'; tag: string | undefined; report: string }
