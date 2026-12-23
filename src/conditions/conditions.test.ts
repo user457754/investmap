@@ -149,6 +149,12 @@ describe('conditions', () => {
     assert.equal(plain(rangeText(PRICE)), 'enintään 2 500 €/m²');
     assert.equal(plain(rangeText(INCOME)), 'vähintään 26 606 €/v');
     assert.equal(plain(rangeText({ ...PRICE, min: 1000 })), '1 000–2 500 €/m²');
+    const built: StatChoice = {
+      selection: { metric: 'building_year_median', dwellingType: 'flat2', period: '2026' },
+      min: 1990,
+    };
+    assert.equal(rangeText(built), 'vähintään 1990');
+    assert.equal(rangeText({ ...built, max: 2005 }), '1990–2005');
     assert.equal(layerText('shops', 5), 'Ruokakauppa alle 5 km tietä pitkin');
     assert.equal(layerText('schools', 2), 'Alle 2 km tietä pitkin');
   });

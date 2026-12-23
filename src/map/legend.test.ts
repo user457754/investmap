@@ -66,6 +66,40 @@ describe('legend', () => {
     assert.equal(model.source, 'Lähde: Tilastokeskus, taulukko 13mu, 2025, CC BY 4.0');
   });
 
+  test('Median building year: classes read as years, without a separator or unit', () => {
+    const selection: Selection = {
+      metric: 'building_year_median',
+      dwellingType: 'flat2',
+      period: '2026',
+    };
+    const legendOf = (values: number[]) =>
+      legendModel(
+        selection,
+        'year',
+        'ryhti',
+        classify(
+          values,
+          values.map(() => 0),
+        ),
+      );
+    // The boundaries need all four figures to stay apart.
+    const close = legendOf([1970, 1975, 1989, 1991, 1994]);
+    assert.deepEqual(
+      close.classes.map((c) => c.label),
+      ['alle 1975', '1975–1989', '1989–1991', '1991–1994', 'vähintään 1994'],
+    );
+    assert.equal(close.range, '1970–1994');
+    // Further apart, they are rounded like every other statistic: to decades.
+    const wide = legendOf(Array.from({ length: 100 }, (_, i) => 1921 + i));
+    assert.deepEqual(
+      wide.classes.map((c) => c.label),
+      ['alle 1940', '1940–1960', '1960–1980', '1980–2000', 'vähintään 2000'],
+    );
+    assert.deepEqual(valueRows(selection, 'year', 1975, 0), [
+      ['Asuntojen mediaanirakennusvuosi, 2026', '1975'],
+    ]);
+  });
+
   test('Touching ranges: alle, the ranges between and vähintään', () => {
     const values = [
       ...Array.from({ length: 10 }, (_, i) => 1000 + i * 10),

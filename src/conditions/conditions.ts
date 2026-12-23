@@ -51,7 +51,7 @@ export function rangeText(choice: StatChoice): string {
   const unit = mapMetric(choice.selection.metric).unit;
   const { min, max } = choice;
   if (min !== undefined && max !== undefined) {
-    return tf('conditions.between', { min: formatNumber(min), max: formatValue(max, unit) });
+    return tf('conditions.between', { min: formatNumber(min, unit), max: formatValue(max, unit) });
   }
   if (min !== undefined) return tf('conditions.atLeast', { value: formatValue(min, unit) });
   if (max !== undefined) return tf('conditions.atMost', { value: formatValue(max, unit) });

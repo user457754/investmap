@@ -13,7 +13,7 @@ import {
   formatPeriod,
   formatValue,
   metricLabel,
-  unitText,
+  withUnit,
 } from './format.ts';
 
 export interface LegendModel {
@@ -89,11 +89,11 @@ export function legendModel(
  */
 function rangeLabel(low: number, high: number, unit: Unit, format = formatNumber): string {
   const dash = low < 0 || high < 0 ? ' – ' : '–';
-  return `${format(low)}${dash}${format(high)} ${unitText(unit)}`;
+  return withUnit(`${format(low, unit)}${dash}${format(high, unit)}`, unit);
 }
 
 /** A rounded boundary with its unit. */
-const boundValue = (value: number, unit: Unit): string => `${formatBound(value)} ${unitText(unit)}`;
+const boundValue = (value: number, unit: Unit): string => withUnit(formatBound(value, unit), unit);
 
 /**
  * A class's text from its rounded boundaries: "alle 1 300 €/m²" for the lowest, "vähintään

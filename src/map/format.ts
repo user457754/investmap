@@ -5,25 +5,31 @@ import { t } from '../i18n/index.ts';
 
 const NUMBER = new Intl.NumberFormat('fi-FI', { maximumFractionDigits: 1 });
 
-export function formatNumber(value: number): string {
-  return NUMBER.format(value);
+/** A number; a value of the unit `year` is a whole year without a thousands separator. */
+export function formatNumber(value: number, unit?: Unit): string {
+  return unit === 'year' ? String(Math.round(value)) : NUMBER.format(value);
 }
 
 /** Rounded class boundaries are shown exactly, e.g. `0,47`; they have few figures. */
 const BOUND = new Intl.NumberFormat('fi-FI', { maximumFractionDigits: 6 });
 
 /** A rounded class boundary, with every figure it has. */
-export function formatBound(value: number): string {
-  return BOUND.format(value);
+export function formatBound(value: number, unit?: Unit): string {
+  return unit === 'year' ? formatNumber(value, unit) : BOUND.format(value);
 }
 
 export function unitText(unit: Unit): string {
   return t(`unit.${unit}`);
 }
 
-/** A value with its unit, e.g. `2 140 €/m²`. */
+/** A formatted number or range with its unit; a year reads as one without it. */
+export function withUnit(text: string, unit: Unit): string {
+  return unit === 'year' ? text : `${text} ${unitText(unit)}`;
+}
+
+/** A value with its unit, e.g. `2 140 €/m²`, or a year, `1975`. */
 export function formatValue(value: number, unit: Unit): string {
-  return `${formatNumber(value)} ${unitText(unit)}`;
+  return withUnit(formatNumber(value, unit), unit);
 }
 
 export function metricLabel(metric: MetricId): string {

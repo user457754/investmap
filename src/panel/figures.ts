@@ -351,7 +351,7 @@ export function chartSummary(series: ChartSeries): string | null {
   const text =
     range.low === range.high
       ? formatValue(range.high, series.unit)
-      : `${formatNumber(range.low)}–${formatValue(range.high, series.unit)}`;
+      : `${formatNumber(range.low, series.unit)}–${formatValue(range.high, series.unit)}`;
   return range.from === range.to
     ? t('panel.chart.summaryOne', { title: series.title, from: range.from, range: text })
     : t('panel.chart.summary', {
