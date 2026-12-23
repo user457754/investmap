@@ -201,8 +201,30 @@ export interface LayersSummary {
   };
   /** The zone raster shared by every layer. */
   grid: { cellMetres: number; bufferMetres: number };
+  /** The sources other than OpenStreetMap, when the release has their layers. */
+  sources?: OtherSources;
   /** One entry per layer id, in the release's layer order. */
   layers: { shops: ShopLayerSummary } & Record<string, LayerSummary>;
+}
+
+/** The school register and PTV: what was read, when, and under which licence. */
+export interface OtherSources {
+  schools: {
+    name: string;
+    url: string;
+    /** The register's statistics year. */
+    year: number;
+    /** Institutions read, operating or not. */
+    read: number;
+    licence: 'CC-BY-4.0';
+  };
+  ptv: {
+    name: string;
+    api: string;
+    /** The UTC date the service locations were read. */
+    readDate: string;
+    licence: 'CC0-1.0';
+  };
 }
 
 export interface ShopLayerInput {
@@ -220,6 +242,9 @@ export interface SummaryInput {
   network: NetworkCounts;
   grid: { cellMetres: number; bufferMetres: number };
   shops: ShopLayerInput;
+  sources?: OtherSources;
+  /** The other layers' entries, in the release's layer order after the shops. */
+  others?: Readonly<Record<string, LayerSummary>>;
 }
 
 const km = (v: number): number => Math.round(v * 10) / 10;
@@ -265,6 +290,7 @@ export function buildSummary(input: SummaryInput): LayersSummary {
       missingRefs: n.missingRefs,
     },
     grid: input.grid,
-    layers: { shops: shopLayerSummary(input.shops) },
+    ...(input.sources === undefined ? {} : { sources: input.sources }),
+    layers: { shops: shopLayerSummary(input.shops), ...input.others },
   };
 }

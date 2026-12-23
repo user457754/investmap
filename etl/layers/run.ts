@@ -3,12 +3,14 @@
 // Usage: npm run etl:shops -- --pbf <finland-latest.osm.pbf> --repo <owner/name>
 //          [--source-url <url>] [--work <dir>] [--result <file>]
 //
-// Runs the whole pipeline and its checks. When the assets differ from those in
+// Reads the school register and the PTV daycares, then runs the whole pipeline over every layer
+// and its checks. When the assets differ from those in
 // data/layers.lock.json, writes them to .cache/shops/<tag>/, rewrites that lock file and prints
 // how to publish the release; otherwise writes nothing. Until a layer release is locked, the
 // shop count of data/shops.lock.json is the previous count the checks compare with. With --result, the outcome is also written
 // to <file> as JSON for the scheduled update workflow, in the same form as the statistics update.
-// Needs osmium-tool and GDAL.
+// Needs osmium-tool and GDAL, and network access to the school register, PTV and the locked
+// postal code geometry.
 
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
@@ -16,6 +18,7 @@ import { parseArgs } from 'node:util';
 
 import { releaseAssetUrl } from '../normalise/release.ts';
 import type { ReferencePoint } from './check.ts';
+import { readPtvDaycares } from './daycare-layer.ts';
 import {
   formatLayersLock,
   LAYERS_LOCK,
@@ -26,8 +29,12 @@ import {
   SHOPS_LOCK,
   type LayersLock,
 } from './lock.ts';
-import { runPipeline, type PipelineResult } from './pipeline.ts';
+import { loadMunicipalityLookup } from './municipality-lookup.ts';
+import { runPipeline, type LayerSources, type PipelineResult } from './pipeline.ts';
+import { municipalityCodes } from './ptv.ts';
 import { BANDS, OUTSIDE_BAND } from './raster.ts';
+import { fetchSchoolRegister } from './schools.ts';
+import type { DaycareLayerSummary, OtherSources, SchoolLayerSummary } from './summary.ts';
 
 export const GEOFABRIK_URL = 'https://download.geofabrik.de/europe/finland-latest.osm.pbf';
 
@@ -70,11 +77,23 @@ export function readPrevious(root: string): Previous | undefined {
   return undefined;
 }
 
-export function releaseNotes(osm: string, files: readonly string[]): string {
+export function releaseNotes(
+  osm: string,
+  files: readonly string[],
+  sources?: OtherSources,
+): string {
+  const others =
+    sources === undefined
+      ? ''
+      : `Comprehensive and upper secondary schools from Tilastokeskus' register of educational ` +
+        `institutions (statistics year ${sources.schools.year}), licensed under CC BY 4.0: ` +
+        `https://creativecommons.org/licenses/by/4.0/. Daycares from Suomi.fi-palvelutietovaranto ` +
+        `(read on ${sources.ptv.readDate}), released there under CC0 1.0, filled with ` +
+        `OpenStreetMap kindergartens. `;
   return (
     `Distance layers: grocery shops, car roads and car ferries from OpenStreetMap (Geofabrik's ` +
     `Finland extract, OpenStreetMap data of ${osm}), with the zones within 500 m and 1 to 20 km by ` +
-    `road of a shop derived from them. © OpenStreetMap contributors. This release is a derived database under the ` +
+    `road of each layer's places derived from them. ${others}© OpenStreetMap contributors. This release is a derived database under the ` +
     `Open Database License 1.0: https://opendatacommons.org/licenses/odbl/1-0/. ` +
     `Files: ${files.join(', ')}.`
   );
@@ -84,6 +103,66 @@ export function readReferences(path: string): ReferencePoint[] {
   const json = JSON.parse(readFileSync(path, 'utf8')) as { points?: unknown };
   if (!Array.isArray(json.points)) throw new Error(`${path}: no "points" list`);
   return json.points as ReferencePoint[];
+}
+
+const changeOf = (total: number, id: string, previous: Previous | undefined): string => {
+  const before = previous?.layers[id];
+  return previous === undefined || before === undefined
+    ? 'first release'
+    : `${total - before >= 0 ? '+' : ''}${total - before} since ${previous.tag}`;
+};
+
+/** The school and daycare layers' lines of the report, when the release has them. */
+function otherLayerLines(result: PipelineResult, previous: Previous | undefined): string[] {
+  const { layers, sources } = result.summary;
+  const lines: string[] = [];
+  const unsnapped = (entry: {
+    unsnapped: { type: string; id: number | string; name: string | null }[];
+  }) => [
+    `- without a road within 500 m (shown, no zone): ${entry.unsnapped.length}`,
+    ...entry.unsnapped.map((u) => `  - ${u.type}/${u.id} ${u.name ?? '(no name)'}`),
+  ];
+  for (const [id, noun] of [
+    ['school', 'Comprehensive schools'],
+    ['upper', 'Upper secondary schools'],
+  ] as const) {
+    const entry = layers[id] as SchoolLayerSummary | undefined;
+    if (entry === undefined) continue;
+    lines.push(
+      '',
+      `${noun}: ${entry.total} (${changeOf(entry.total, id, previous)}), register year ${entry.year}.`,
+      `- by kind: ${Object.entries(entry.byKind)
+        .map(([kind, n]) => `${kind} ${n}`)
+        .join(', ')}`,
+      ...unsnapped(entry),
+    );
+  }
+  const left = Object.entries(
+    (layers.school as SchoolLayerSummary | undefined)?.leftOutByStatus ?? {},
+  );
+  if (left.length > 0) {
+    lines.push(
+      `- register institutions left out by status code: ${left.map(([code, n]) => `${code}: ${n}`).join(', ')}`,
+    );
+  }
+  const daycare = layers.daycare as DaycareLayerSummary | undefined;
+  if (daycare !== undefined) {
+    lines.push(
+      '',
+      `Daycares: ${daycare.total} (${changeOf(daycare.total, 'daycare', previous)}): ` +
+        `${daycare.bySource.ptv} from PTV${sources === undefined ? '' : ` (read on ${sources.ptv.readDate})`}, ` +
+        `${daycare.bySource.osm} OpenStreetMap kindergartens added.`,
+      `- PTV: ${daycare.ptv.listed} listed, ${daycare.ptv.serviceLocations} service locations read, ` +
+        `${daycare.ptv.missing} unreadable; left out: not a daycare ${daycare.ptv.notDaycares}, ` +
+        `pre-school only ${daycare.ptv.preschoolOnly}, office ${daycare.ptv.offices.length}, ` +
+        `no usable address ${daycare.ptv.noAddress.length}`,
+      `- OpenStreetMap kindergartens: ${daycare.osm.seen}, closed ${daycare.osm.closed}, ` +
+        `within 75 m of a PTV daycare ${daycare.osm.duplicates}, without a municipality ${daycare.osmUnplaced}`,
+      `- municipalities with no PTV daycare: ${daycare.noPtv.length}${daycare.noPtv.length === 0 ? '' : ` (${daycare.noPtv.join(', ')})`}`,
+      ...unsnapped(daycare),
+    );
+  }
+  return lines;
 }
 
 /** The report shown in the update pull request and printed by the command. */
@@ -107,6 +186,7 @@ export function reportLines(result: PipelineResult, previous: Previous | undefin
     `- duplicates removed (a node and its building): ${s.duplicatesRemoved}`,
     `- without a road within 500 m (shown, no zone): ${s.unsnapped.length}`,
     ...s.unsnapped.map((u) => `  - ${u.type}/${u.id} ${u.name ?? '(no name)'}`),
+    ...otherLayerLines(result, previous),
     '',
     `Network: ${summary.network.roads} car road ways, ${summary.network.roadKm} km; ` +
       `${summary.network.ferries} car ferries, ${summary.network.ferryKm} km; ` +
@@ -118,7 +198,9 @@ export function reportLines(result: PipelineResult, previous: Previous | undefin
     'Reference points (road distance found / recorded):',
     ...result.references.map((r) => {
       const show = (v: number | null) => (v === null ? 'none' : `${v.toFixed(1)} km`);
-      return `- ${r.point.name}: ${show(r.km)} / ${show(r.point.km)}, nearest shop ${r.shop ?? 'none'}`;
+      const layer = r.point.layer ?? 'shops';
+      const nearest = layer === 'shops' ? 'nearest shop' : `${layer}, nearest`;
+      return `- ${r.point.name}: ${show(r.km)} / ${show(r.point.km)}, ${nearest} ${r.shop ?? 'none'}`;
     }),
   ];
   return lines;
@@ -131,8 +213,29 @@ interface RunOptions {
   sourceUrl: string;
   work: string;
   resultFile?: string;
+  sources: LayerSources;
   now: () => Date;
   log: (line: string) => void;
+}
+
+/** The live sources: the school register, PTV and the locked postal code geometry. */
+export async function liveSources(
+  root: string,
+  doFetch: typeof fetch,
+  log: (line: string) => void,
+): Promise<LayerSources> {
+  return {
+    schoolRegister: () => fetchSchoolRegister({ fetch: doFetch }),
+    ptvDaycares: () =>
+      readPtvDaycares({
+        fetch: doFetch,
+        onBatch: (done, total) => {
+          if (done % 25 === 0 || done === total) log(`PTV: ${done} of ${total} channel batches`);
+        },
+      }),
+    municipalities: municipalityCodes(readFileSync(join(root, 'data', 'areas.csv'), 'utf8')),
+    municipalityOf: await loadMunicipalityLookup(root, doFetch),
+  };
 }
 
 export async function run(options: RunOptions): Promise<LayersResultFile> {
@@ -145,7 +248,8 @@ export async function run(options: RunOptions): Promise<LayersResultFile> {
     work: options.work,
     out: staging,
     references: readReferences(join(import.meta.dirname, 'reference.json')),
-    previousCount: previous?.layers.shops,
+    previous: previous?.layers,
+    sources: options.sources,
     log: options.log,
   });
   const report = reportLines(result, previous);
@@ -188,7 +292,7 @@ export async function run(options: RunOptions): Promise<LayersResultFile> {
     mkdirSync(dirname(lockPath), { recursive: true });
     writeFileSync(`${lockPath}.part`, formatLayersLock(lock));
     renameSync(`${lockPath}.part`, lockPath);
-    const notes = releaseNotes(lock.osm, files);
+    const notes = releaseNotes(lock.osm, files, result.summary.sources);
     const shown = relative(options.root, releaseDir);
     const command = [
       'gh release create',
@@ -240,6 +344,7 @@ async function main(): Promise<void> {
     );
   }
   const root = join(import.meta.dirname, '..', '..');
+  const log = (line: string): void => console.error(line);
   const file = await run({
     root,
     pbf: values.pbf,
@@ -247,8 +352,9 @@ async function main(): Promise<void> {
     sourceUrl: values['source-url'],
     work: values.work ?? join(root, '.cache', 'shops', 'work'),
     resultFile: values.result,
+    sources: await liveSources(root, fetch, log),
     now: () => new Date(),
-    log: (line) => console.error(line),
+    log,
   });
   console.log(file.report);
   console.error(

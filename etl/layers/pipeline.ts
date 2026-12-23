@@ -2,8 +2,11 @@
 // osmium filters the extract to roads, ferries and the layers' places and writes it as OPL, and
 // Node loads it into the road graph. Then, one layer at a time so peak memory stays around one
 // layer's: the layer's places are joined to the roads, the road distances and the zone raster
-// are computed, and GDAL turns the raster into polygons. The release assets, the summary and the
-// checks follow. The grocery shops are the only layer so far.
+// are computed, and GDAL turns the raster into polygons. The layers are the grocery shops, the
+// comprehensive and upper secondary schools from the school register, and the daycares from PTV
+// filled with OpenStreetMap kindergartens. The register and PTV are read first, through the
+// sources the caller gives, so a failing source fails the run before the long extract work. The
+// release assets, the summary and the checks follow.
 
 import { createHash } from 'node:crypto';
 import {
@@ -22,9 +25,12 @@ import {
   checkNetwork,
   checkReferences,
   checkZones,
+  referenceLayer,
   type ReferencePoint,
   type ReferenceResult,
 } from './check.ts';
+import type { Daycare } from './daycare-fill.ts';
+import { daycareLayer, type PtvDaycares } from './daycare-layer.ts';
 import { distanceAt, SegmentIndex, shopDistances } from './distance.ts';
 import type { Graph } from './graph.ts';
 import type { Layer, LayerContext, LayerPoint } from './layer.ts';
@@ -50,8 +56,23 @@ import {
   parsePoly,
 } from './raster.ts';
 import type { Shop } from './select.ts';
+import {
+  leftOutByStatus,
+  SCHOOL_REGISTER_URL,
+  schoolLayers,
+  type School,
+  type SchoolRegister,
+} from './schools.ts';
 import { shopLayer } from './shops.ts';
-import { buildSummary, type LayersSummary } from './summary.ts';
+import { PTV_API } from './ptv.ts';
+import {
+  buildSummary,
+  daycareLayerSummary,
+  schoolLayerSummary,
+  type LayersSummary,
+  type LayerSummary,
+  type UnsnappedPlace,
+} from './summary.ts';
 import { toTm35 } from './tm35fin.ts';
 
 /** Finland's boundary polygon in osmium's poly format, from Geofabrik's extract definitions. */
@@ -81,11 +102,28 @@ export interface PipelineOptions {
   work: string;
   /** Where the release assets are written. */
   out: string;
+  /** Every layer's reference points; each is checked on its own layer. */
   references: readonly ReferencePoint[];
-  /** The shop count of the locked release, for the drop check. */
-  previousCount: number | undefined;
+  /** Places per layer id in the locked release, for the drop checks. */
+  previous: Readonly<Record<string, number>> | undefined;
+  sources: LayerSources;
   /** Progress lines. */
   log?: (line: string) => void;
+}
+
+/**
+ * Where the layers other than the shops come from. Injected, so that the tests and the smoke test
+ * read recorded answers and never the network.
+ */
+export interface LayerSources {
+  schoolRegister: () => Promise<SchoolRegister>;
+  ptvDaycares: () => Promise<PtvDaycares>;
+  /** The municipality codes of data/areas.csv, in code order. */
+  municipalities: readonly string[];
+  /** The municipality of a point, for the OpenStreetMap kindergartens. */
+  municipalityOf: (lon: number, lat: number) => string | null;
+  /** When PTV was read; defaults to now. */
+  now?: () => Date;
 }
 
 export interface PipelineResult {
@@ -93,8 +131,11 @@ export interface PipelineResult {
   contentSha256: string;
   summary: LayersSummary;
   shops: Shop[];
+  /** Places per layer id, in the release's layer order. */
+  layers: { shops: Shop[]; school: School[]; upper: School[]; daycare: Daycare[] };
   /** Kindergartens in the filtered extract, for the daycare layer. */
   kindergartens: Kindergarten[];
+  /** Every layer's reference results, in the order of the reference points. */
   references: ReferenceResult[];
   problems: string[];
 }
@@ -192,6 +233,7 @@ interface Shared {
 }
 
 interface LayerOptions {
+  /** The layer's own reference points. */
   references: readonly ReferencePoint[];
   previousCount: number | undefined;
   work: string;
@@ -253,11 +295,12 @@ async function runLayer<P extends LayerPoint>(
   step(`${zones.features} zone polygons, ${zones.bytes} bytes gzipped`);
 
   const pointsAsset = layer.write(options.out, pointsAssetName(layer.id), points);
+  // Each problem names its layer, since every layer has the same zone and reference checks.
   const problems = [
     ...layer.check(points, options.previousCount),
     ...checkZones({ zoneBounds: zones.bounds, bands }),
     ...checkReferences(references),
-  ];
+  ].map((problem) => `${layer.id}: ${problem}`);
   return {
     points,
     unsnapped: distances.unsnapped.map((i) => points[i]!),
@@ -283,6 +326,16 @@ export async function runPipeline(options: PipelineOptions): Promise<PipelineRes
   const hashes = fileHashes(options.pbf);
   const osm = osmTimestamp(options.pbf);
   step(`extract ${options.pbf}: ${hashes.bytes} bytes, OpenStreetMap data of ${osm}`);
+
+  // The sources other than the extract are read first, so that one that fails ends the run
+  // before the long extract work.
+  const register = await options.sources.schoolRegister();
+  step(`school register ${register.year}: ${register.schools.length} institutions`);
+  const ptv = await options.sources.ptvDaycares();
+  const ptvDate = (options.sources.now ?? (() => new Date()))().toISOString().slice(0, 10);
+  step(
+    `PTV: ${ptv.read.channels.length} service locations, ${ptv.selection.points.length} daycares`,
+  );
 
   const filtered = join(options.work, 'filtered.osm.pbf');
   const clipped = join(options.work, 'clipped.osm.pbf');
@@ -332,14 +385,56 @@ export async function runPipeline(options: PipelineOptions): Promise<PipelineRes
   );
   const shared: Shared = { graph, index, grid, inside: insideMask(grid, boundary) };
 
-  const shop = await runLayer(shopLayer, { loaded }, shared, {
-    references: options.references,
-    previousCount: options.previousCount,
-    work: options.work,
-    out: options.out,
-    step,
-  });
+  const runOne = <P extends LayerPoint>(layer: Layer<P>): Promise<LayerRun<P>> =>
+    runLayer(layer, { loaded }, shared, {
+      references: options.references.filter((r) => referenceLayer(r) === layer.id),
+      previousCount: options.previous?.[layer.id],
+      work: options.work,
+      out: options.out,
+      step,
+    });
+  const shop = await runOne(shopLayer);
+  const schools = schoolLayers(register);
+  const school = await runOne(schools.school);
+  const upper = await runOne(schools.upper);
+  const daycares = daycareLayer(ptv);
+  const daycare = await runOne(daycares.layer);
+  const fill = daycares.fill();
+  if (fill === undefined) throw new Error('the daycare layer was not filled');
   const { points: shops, zones } = shop;
+
+  const zonesOf = (run: LayerRun<LayerPoint>) => ({
+    bands: run.bands,
+    features: run.zones.features,
+  });
+  const schoolPlace = (s: School): UnsnappedPlace => ({ type: 'school', id: s.code, name: s.name });
+  const others: Record<string, LayerSummary> = {};
+  for (const [layer, run] of [
+    [schools.school, school],
+    [schools.upper, upper],
+  ] as const) {
+    others[layer.id] = schoolLayerSummary({
+      label: layer.label,
+      year: register.year,
+      schools: run.points,
+      unsnapped: run.unsnapped.map(schoolPlace),
+      zones: zonesOf(run),
+      leftOutByStatus: leftOutByStatus(register),
+    });
+  }
+  others[daycares.layer.id] = daycareLayerSummary({
+    label: daycares.layer.label,
+    fill,
+    ptv,
+    municipalities: options.sources.municipalities,
+    municipalityOf: options.sources.municipalityOf,
+    unsnapped: daycare.unsnapped.map((d) => ({
+      type: d.source,
+      id: d.sourceId,
+      name: d.name === '' ? null : d.name,
+    })),
+    zones: zonesOf(daycare),
+  });
 
   const summary = buildSummary({
     source: {
@@ -360,19 +455,40 @@ export async function runPipeline(options: PipelineOptions): Promise<PipelineRes
       unsnapped: shop.unsnapped,
       zones: { bands: shop.bands, features: zones.features },
     },
+    sources: {
+      schools: {
+        name: 'Tilastokeskus, oppilaitosrekisteri',
+        url: SCHOOL_REGISTER_URL,
+        year: register.year,
+        read: register.schools.length,
+        licence: 'CC-BY-4.0',
+      },
+      ptv: {
+        name: 'Suomi.fi-palvelutietovaranto',
+        api: PTV_API,
+        readDate: ptvDate,
+        licence: 'CC0-1.0',
+      },
+    },
+    others,
   });
   const summaryAsset = writeSummary(options.out, summary);
-  const assets: Asset[] = [shop.pointsAsset, zones, summaryAsset];
+  const runs = [shop, school, upper, daycare] as const;
+  const assets: Asset[] = [...runs.flatMap((r) => [r.pointsAsset, r.zones]), summaryAsset];
 
-  const problems = [...shop.problems, ...checkNetwork({ ferries: loaded.network.ferries })];
+  const problems = [
+    ...runs.flatMap((r) => r.problems),
+    ...checkNetwork({ ferries: loaded.network.ferries }),
+  ];
   step(`checked: ${problems.length === 0 ? 'all passed' : `${problems.length} problems`}`);
   return {
     assets,
     contentSha256: contentSha256(assets),
     summary,
     shops,
+    layers: { shops, school: school.points, upper: upper.points, daycare: daycare.points },
     kindergartens: loaded.kindergartens,
-    references: shop.references,
+    references: runs.flatMap((r) => r.references),
     problems,
   };
 }

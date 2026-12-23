@@ -9,14 +9,16 @@ export const SHOP_RANGE: readonly [number, number] = [2300, 5000];
 export const MAX_DROP = 0.1;
 export const MIN_FERRIES = 20;
 
-/** A point whose road distance to the nearest shop was measured once with a road router. */
+/** A point whose road distance to a layer's nearest place was measured once with a road router. */
 export interface ReferencePoint {
+  /** The layer id it was measured for; without one, the shop layer. */
+  layer?: string;
   name: string;
   lon: number;
   lat: number;
-  /** Expected road distance in km, or null where no shop is reachable by car within 20 km. */
+  /** Expected road distance in km, or null where no place is reachable by car within 20 km. */
   km: number | null;
-  /** The nearest shop found when the value was measured. */
+  /** The nearest place found when the value was measured. */
   shop?: string;
   note?: string;
 }
@@ -113,6 +115,9 @@ export function checkNetwork(input: Pick<CheckInput, 'ferries'>): string[] {
     : [];
 }
 
+/** The layer a reference point belongs to: its `layer`, else the shop layer. */
+export const referenceLayer = (point: ReferencePoint): string => point.layer ?? 'shops';
+
 /** A layer's reference points: each road distance near the recorded one. */
 export function checkReferences(references: readonly ReferenceResult[]): string[] {
   const problems: string[] = [];
@@ -123,9 +128,10 @@ export function checkReferences(references: readonly ReferenceResult[]): string[
       expected === null ? found === null : found !== null && withinTolerance(expected, found);
     if (ok) continue;
     const show = (v: number | null) => (v === null ? 'none' : `${v.toFixed(1)} km`);
+    const noun = referenceLayer(r.point) === 'shops' ? 'shop' : 'place';
     problems.push(
       `reference point ${r.point.name}: road distance ${show(found)}, recorded ${show(expected)}` +
-        ` (nearest shop now ${r.shop ?? 'none'}, when recorded ${r.point.shop ?? 'none'})`,
+        ` (nearest ${noun} now ${r.shop ?? 'none'}, when recorded ${r.point.shop ?? 'none'})`,
     );
   }
   return problems;

@@ -1,10 +1,12 @@
-// Smoke test of the whole layer pipeline with its shop layer, including osmium and GDAL, on a
+// Smoke test of the whole layer pipeline with all four layers, including osmium and GDAL, on a
 // hand-made network of a few square kilometres (fixtures/smoke.opl): a main road, a side road, a
-// private road, an island reached by a car ferry and one reached only by a foot ferry, and shops
-// that count, are left out, are mapped twice or are far from any road. Runs the pipeline twice
-// and checks that both runs give byte-identical assets, that the bands do not overlap, that the
-// rest of the fixture inside the Finland boundary is in the band beyond 20 km, and the expected
-// distances.
+// private road, an island reached by a car ferry and one reached only by a foot ferry, shops
+// that count, are left out, are mapped twice or are far from any road, and a kindergarten. The
+// school register and PTV are their recorded fixtures, never the network; one hand-made school
+// on the main road gives the school layers a zone. Runs the pipeline twice and checks that both
+// runs give byte-identical assets, that the bands do not overlap, that the rest of the fixture
+// inside the Finland boundary is in the band beyond 20 km, the expected distances, and that the
+// kindergarten is counted under the municipality of its postal code area.
 //
 // Usage: npm run etl:shops:smoke   (needs osmium-tool and GDAL; not part of npm run check)
 
@@ -15,10 +17,15 @@ import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 
 import type { ReferencePoint } from './check.ts';
+import type { PtvDaycares } from './daycare-layer.ts';
+import type { DaycarePoint } from './daycares.ts';
+import { recordedPtvDaycares, recordedSchoolRegister } from './fixture-sources.ts';
 import { layersReleaseTag, pointsAssetName, SUMMARY_ASSET, zonesAssetName } from './lock.ts';
-import { runPipeline, type PipelineResult } from './pipeline.ts';
+import { municipalityLookup } from './municipality-lookup.ts';
+import { runPipeline, type LayerSources, type PipelineResult } from './pipeline.ts';
 import { runTool } from './polygons.ts';
 import { HALF_BAND, OUTSIDE_BAND } from './raster.ts';
+import type { DaycareLayerSummary, SchoolLayerSummary } from './summary.ts';
 import { fromTm35 } from './tm35fin.ts';
 
 // The fixture is laid out in metres from this ETRS-TM35FIN point.
@@ -39,6 +46,72 @@ const REFERENCES: ReferencePoint[] = [
   // At the end of the private road: no public road within 500 m.
   point('private road end', 7000, 0, null),
 ];
+
+/** A comprehensive and upper secondary school on the main road, in the register's form. */
+const SMOKE_SCHOOL = {
+  type: 'Feature',
+  geometry: { type: 'Point', coordinates: [X0 + 3000, Y0 + 30] },
+  properties: {
+    tunn: '99999',
+    onimi: 'Savun yhtenäiskoulu',
+    oltyp: '19',
+    olo: '0',
+    til_vuosi: 2025,
+  },
+};
+
+/** One postal code area around the whole fixture, in municipality 592 (Petäjävesi). */
+const SMOKE_AREA = (() => {
+  const corner = (dx: number, dy: number) => fromTm35(X0 + dx, Y0 + dy);
+  const ring = [
+    corner(-3000, -4000),
+    corner(9000, -4000),
+    corner(9000, 4000),
+    corner(-3000, 4000),
+    corner(-3000, -4000),
+  ];
+  return {
+    properties: { posti_alue: '41900' },
+    geometry: { type: 'Polygon', coordinates: [ring] },
+  };
+})();
+
+/**
+ * A PTV daycare on the main road, added to the recorded PTV read, whose own sample selects none
+ * (its one daycare-like location serves only the pre-school year). It lies far from the
+ * kindergarten, so the kindergarten is added.
+ */
+const SMOKE_DAYCARE: DaycarePoint = (() => {
+  const [lon, lat] = fromTm35(X0 + 1500, Y0 + 30);
+  return {
+    id: 'smoke-ptv-1',
+    name: 'Savun päiväkoti',
+    lon,
+    lat,
+    municipality: '592',
+    source: 'ptv',
+  };
+})();
+
+async function ptvWithSmokeDaycare(): Promise<PtvDaycares> {
+  const ptv = await recordedPtvDaycares();
+  return {
+    ...ptv,
+    selection: { ...ptv.selection, points: [...ptv.selection.points, SMOKE_DAYCARE] },
+  };
+}
+
+const LAYER_IDS = ['shops', 'school', 'upper', 'daycare'];
+
+function sources(): LayerSources {
+  return {
+    schoolRegister: () => Promise.resolve(recordedSchoolRegister([SMOKE_SCHOOL])),
+    ptvDaycares: ptvWithSmokeDaycare,
+    municipalities: ['179', '592', '892'],
+    municipalityOf: municipalityLookup([SMOKE_AREA], new Map([['41900', '592']])),
+    now: () => new Date('2026-12-23T06:00:00Z'),
+  };
+}
 
 type Ring = [number, number][];
 
@@ -77,7 +150,8 @@ async function once(pbf: string, dir: string): Promise<PipelineResult> {
     work: join(dir, 'work'),
     out: join(dir, 'out'),
     references: REFERENCES,
-    previousCount: undefined,
+    previous: undefined,
+    sources: sources(),
     log: (line) => console.log(line),
   });
 }
@@ -107,8 +181,9 @@ async function main(): Promise<void> {
     );
     assert.deepEqual(
       first.assets.map((a) => a.name),
-      [pointsAssetName('shops'), zonesAssetName('shops'), SUMMARY_ASSET],
+      [...LAYER_IDS.flatMap((id) => [pointsAssetName(id), zonesAssetName(id)]), SUMMARY_ASSET],
     );
+    assert.deepEqual(Object.keys(first.summary.layers), LAYER_IDS);
 
     // Shops: S-market, the village shop, K-Market (node and building counted once), Lidl (a
     // relation) and the island shop with no road; not the kiosk or the fuel station's shop.
@@ -132,10 +207,56 @@ async function main(): Promise<void> {
     assert.equal(first.summary.network.footFerries, 1);
     assert.equal(first.summary.network.excludedRoads, 1);
 
-    // The only failed checks are the ones a tiny network must fail: count, bands and ferries.
+    // The schools: the register sample's operating ones of their types, and the smoke school.
+    const school = first.summary.layers.school as SchoolLayerSummary;
+    const upper = first.summary.layers.upper as SchoolLayerSummary;
+    assert.deepEqual(
+      first.layers.school.map((p) => p.code),
+      ['03391', '08871', '08888', '99999'],
+    );
+    assert.deepEqual(
+      first.layers.upper.map((p) => p.code),
+      ['00827', '03391', '99999'],
+    );
+    assert.equal(school.year, 2025);
+    assert.deepEqual(school.leftOutByStatus, { '1': 1, '2': 2 });
+    // Only the smoke school is on the fixture's roads; the register sample lies elsewhere.
+    assert.equal(school.unsnapped.length, 3);
+    assert.equal(upper.unsnapped.length, 2);
+
+    // The daycares: the recorded PTV daycares, and the kindergarten that no PTV daycare is near,
+    // counted under the municipality of its postal code area.
+    const daycare = first.summary.layers.daycare as DaycareLayerSummary;
+    assert.deepEqual(first.layers.daycare.map((p) => p.sourceId).slice(-1), ['node/106']);
+    assert.equal(daycare.bySource.osm, 1);
+    assert.deepEqual(daycare.bySource, { ptv: 1, osm: 1 });
+    assert.equal(daycare.ptv.preschoolOnly, 1);
+    assert.equal(daycare.osmUnplaced, 0);
+    assert.deepEqual(daycare.byMunicipality, [
+      { code: '179', ptv: 0, osm: 0 },
+      { code: '592', ptv: 1, osm: 1 },
+      { code: '892', ptv: 0, osm: 0 },
+    ]);
+    assert.deepEqual(daycare.noPtv, ['179', '892']);
+    assert.equal(first.summary.sources?.ptv.readDate, '2026-12-23');
+    assert.equal(first.summary.sources?.schools.year, 2025);
+
+    // Every layer has points and zones; the smoke school and the kindergarten have a 500 m band.
+    for (const id of LAYER_IDS) {
+      const entry = first.summary.layers[id];
+      assert.ok(entry !== undefined && entry.total > 0, `${id}: no places`);
+      assert.ok(entry.zones.features > 0, `${id}: no zones`);
+      const points = readGeoJson(join(dir, 'a', 'out', pointsAssetName(id))).features;
+      assert.equal(points.length, entry.total, id);
+      if (id !== 'shops') assert.ok(entry.zones.bands.includes(HALF_BAND), `${id}: no 500 m band`);
+    }
+
+    // The only failed checks are the ones a tiny network must fail: counts, bands and ferries.
     assert.ok(
       first.problems.every((p) =>
-        /grocery shops; expected|no zone for|car ferries; expected/.test(p),
+        /(grocery shops|comprehensive schools|upper secondary schools|daycares|daycares from PTV); expected|no zone for|car ferries; expected/.test(
+          p,
+        ),
       ),
       first.problems.join('\n'),
     );

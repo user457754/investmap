@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { checkShopData, withinTolerance, type CheckInput } from './check.ts';
+import {
+  checkReferences,
+  checkShopData,
+  referenceLayer,
+  withinTolerance,
+  type CheckInput,
+} from './check.ts';
 import { parseShopsLock, type ShopsLock } from './lock.ts';
 
 // Bands 0.5 and 1–20 km, and 21, the band beyond them.
@@ -138,5 +144,17 @@ test('the shop lock file is read and rejects bad content, naming it', () => {
   assert.throws(
     () => parseShopsLock({ ...lock, assets: [{ ...lock.assets[0], sha256: 'zz' }] }, 'x'),
     /asset 0: bad sha256/,
+  );
+});
+
+test('a reference point belongs to its layer, the shop layer when it names none', () => {
+  const point = { name: 'Kuokkala', lon: 25.7, lat: 62.2, km: 1.1, shop: 'Kuokkalan koulu' };
+  assert.equal(referenceLayer(point), 'shops');
+  assert.equal(referenceLayer({ ...point, layer: 'school' }), 'school');
+  assert.deepEqual(
+    checkReferences([{ point: { ...point, layer: 'school' }, km: 4, shop: 'Muu koulu' }]),
+    [
+      'reference point Kuokkala: road distance 4.0 km, recorded 1.1 km (nearest place now Muu koulu, when recorded Kuokkalan koulu)',
+    ],
   );
 });
