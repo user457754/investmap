@@ -230,6 +230,24 @@ test.describe('school and daycare layers', () => {
     expect(session.errors).toEqual([]);
   });
 
+  test('Link: school and daycare open at their distances, and a bad value is dropped', async ({
+    page,
+  }) => {
+    test.skip(!('school' in (await builtLayers(page))), 'the release has no schools');
+    test.setTimeout(60_000);
+    const session = await openMap(
+      page,
+      `${KUOKKALA.replace('&map', '&shops=5&school=2&upper=0&map')}`,
+    );
+    await expect(page.locator('#school-km-out')).toHaveText('2 km', { timeout: 30_000 });
+    await expect(page.getByRole('switch', { name: 'Ruokakaupat' })).toBeChecked();
+    await expect(page.getByRole('switch', { name: 'Lukiot' })).not.toBeChecked();
+    await expect
+      .poll(() => page.evaluate(() => location.hash))
+      .toMatch(/^#v=2&shops=5&school=2&map=/);
+    expect(session.errors).toEqual([]);
+  });
+
   test('Build without a layer: its switch is not shown and the others work', async ({ page }) => {
     await page.route('**/data-manifest.json', async (route) => {
       const response = await route.fetch();
