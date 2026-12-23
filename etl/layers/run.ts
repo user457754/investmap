@@ -16,6 +16,8 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync 
 import { dirname, join, relative } from 'node:path';
 import { parseArgs } from 'node:util';
 
+import { parseAreasCsv } from '../geometry/areas-csv.ts';
+import { municipalityList } from '../normalise/municipalities.ts';
 import { releaseAssetUrl } from '../normalise/release.ts';
 import type { ReferencePoint } from './check.ts';
 import { readPtvDaycares } from './daycare-layer.ts';
@@ -48,11 +50,26 @@ export type LayersResultFile =
       lockPath: string;
       title: string;
       notes: string;
+      counts: LayerCounts;
       report: string;
     };
 
-/** The result file's earlier name, still used by the update tooling. */
-export type ShopsResultFile = LayersResultFile;
+/** The daycares by source, and the municipalities where PTV has none. */
+export interface DaycareCounts {
+  ptv: number;
+  osm: number;
+  /** In code order, each with its OpenStreetMap daycares. */
+  noPtv: { code: string; name: string; osm: number }[];
+}
+
+/** The figures the update pull request shows. */
+export interface LayerCounts {
+  /** The release the changes are counted from; null when nothing was locked. */
+  since: string | null;
+  /** In the release's layer order; `change` is null for a layer `since` does not have. */
+  layers: { id: string; label: string; total: number; change: number | null; unsnapped: number }[];
+  daycares?: DaycareCounts;
+}
 
 /** The count and tag a run compares with: the locked layer release, else the shop release. */
 export interface Previous {
@@ -165,6 +182,36 @@ function otherLayerLines(result: PipelineResult, previous: Previous | undefined)
   return lines;
 }
 
+/** The counts of the result file; `names` gives each municipality code's name. */
+export function layerCounts(
+  { summary }: PipelineResult,
+  previous: Previous | undefined,
+  names: ReadonlyMap<string, string>,
+): LayerCounts {
+  const daycare = summary.layers.daycare as DaycareLayerSummary | undefined;
+  const osm = new Map(daycare?.byMunicipality.map((m) => [m.code, m.osm]));
+  return {
+    since: previous?.tag ?? null,
+    layers: Object.entries(summary.layers).map(([id, { label, total, unsnapped }]) => {
+      const before = previous?.layers[id];
+      const change = before === undefined ? null : total - before;
+      return { id, label, total, change, unsnapped: unsnapped.length };
+    }),
+    ...(daycare === undefined
+      ? {}
+      : {
+          daycares: {
+            ...daycare.bySource,
+            noPtv: daycare.noPtv.map((code) => ({
+              code,
+              name: names.get(code) ?? code,
+              osm: osm.get(code) ?? 0,
+            })),
+          },
+        }),
+  };
+}
+
 /** The report shown in the update pull request and printed by the command. */
 export function reportLines(result: PipelineResult, previous: Previous | undefined): string[] {
   const { summary } = result;
@@ -241,6 +288,8 @@ export async function liveSources(
 export async function run(options: RunOptions): Promise<LayersResultFile> {
   const lockPath = join(options.root, LAYERS_LOCK);
   const previous = readPrevious(options.root);
+  const areas = parseAreasCsv(readFileSync(join(options.root, 'data', 'areas.csv'), 'utf8'));
+  const names = new Map(municipalityList(areas).map((m) => [m.code, m.name]));
   const staging = join(options.root, '.cache', 'shops', 'staging');
   const result = await runPipeline({
     pbf: options.pbf,
@@ -310,13 +359,14 @@ export async function run(options: RunOptions): Promise<LayersResultFile> {
       lockPath: LAYERS_LOCK,
       title: layersReleaseTitle(tag),
       notes,
+      counts: layerCounts(result, previous, names),
       report: [
         ...report,
         '',
         `Release ${tag}: ${files.length} files in ${shown}. Wrote ${LAYERS_LOCK}. Publish the release, verify it, then commit the lock file:`,
         '',
         `  ${command}`,
-        '  npm run etl:verify-release -- --kind shops',
+        '  npm run etl:verify-release -- --kind layers',
       ].join('\n'),
     };
   }

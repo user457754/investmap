@@ -6,7 +6,7 @@ import { test } from 'node:test';
 
 import type { PipelineResult } from './pipeline.ts';
 import { referenceLayer } from './check.ts';
-import { readPrevious, readReferences, releaseNotes, reportLines } from './run.ts';
+import { layerCounts, readPrevious, readReferences, releaseNotes, reportLines } from './run.ts';
 
 test('the release notes name the licence, the attribution, the timestamp and the files', () => {
   const notes = releaseNotes('2026-12-18T21:21:19Z', [
@@ -175,6 +175,39 @@ test('the report gives the school and daycare layers with their changes and gaps
   assert.match(lines, /within 75 m of a PTV daycare 2296, without a municipality 2/);
   assert.match(lines, /municipalities with no PTV daycare: 2 \(035, 043\)/);
   assert.match(lines, /- Kuokkala: 1\.2 km \/ 1\.1 km, school, nearest Kuokkalan koulu/);
+});
+
+test('the result file counts each layer, its change and the municipalities PTV lacks, by name', () => {
+  const place = { type: 'node', id: 1, name: null };
+  const result = {
+    summary: {
+      layers: {
+        shops: { label: 'Ruokakaupat', total: 2850, unsnapped: [place] },
+        daycare: {
+          label: 'Päiväkodit',
+          total: 7,
+          unsnapped: [],
+          bySource: { ptv: 4, osm: 3 },
+          byMunicipality: [
+            { code: '009', ptv: 0, osm: 3 },
+            { code: '091', ptv: 4, osm: 0 },
+          ],
+          noPtv: ['009'],
+        },
+      },
+    },
+  } as unknown as PipelineResult;
+  const names = new Map([['009', 'Alavieska']]);
+  const previous = { tag: 'shops-2026-12-19-37fb5cd9', layers: { shops: 2860 } };
+  assert.deepEqual(layerCounts(result, previous, names), {
+    since: 'shops-2026-12-19-37fb5cd9',
+    layers: [
+      { id: 'shops', label: 'Ruokakaupat', total: 2850, change: -10, unsnapped: 1 },
+      { id: 'daycare', label: 'Päiväkodit', total: 7, change: null, unsnapped: 0 },
+    ],
+    daycares: { ptv: 4, osm: 3, noPtv: [{ code: '009', name: 'Alavieska', osm: 3 }] },
+  });
+  assert.equal(layerCounts(result, undefined, names).since, null);
 });
 
 test('the previous counts come from the layer lock, else from the shop lock', () => {

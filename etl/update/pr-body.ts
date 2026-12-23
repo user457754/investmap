@@ -1,8 +1,8 @@
 // Title and body of an update pull request, built from the result file that
 // `npm run etl:normalise -- --result <file>` (statistics) or `npm run etl:shops -- --result <file>`
-// (grocery shops) writes. Used by the scheduled update workflow.
+// (distance layers) writes. Used by the scheduled update workflow.
 //
-// Usage: node etl/update/pr-body.ts [--kind stats|shops] --result <file> --repo <owner/name>
+// Usage: node etl/update/pr-body.ts [--kind stats|layers] --result <file> --repo <owner/name>
 //          --run-url <url> --body <out>
 // Prints the title and writes the body to <out>.
 
@@ -10,18 +10,22 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 
 import type { ResultFile } from '../normalise-data.ts';
-import type { ShopsResultFile } from '../layers/run.ts';
+import type { DaycareCounts, LayersResultFile } from '../layers/run.ts';
 
 /** GitHub rejects pull request bodies longer than this many characters. */
 export const BODY_LIMIT = 65_536;
 /** Room left for the text around the report. */
 const MARGIN = 2_000;
 
-export type UpdateKind = 'stats' | 'shops';
+export type UpdateKind = 'stats' | 'layers';
+
+const KINDS: readonly string[] = ['stats', 'layers'];
+
+type AnyResultFile = ResultFile | LayersResultFile;
 
 export interface BodyInput {
-  result: Extract<ResultFile | ShopsResultFile, { status: 'released' }>;
-  /** Which update: the statistics (the default) or the grocery shops. */
+  result: Extract<AnyResultFile, { status: 'released' }>;
+  /** Which update: the statistics (the default) or the distance layers. */
   kind?: UpdateKind;
   /** `owner/name`. */
   repo: string;
@@ -30,7 +34,8 @@ export interface BodyInput {
 }
 
 export function prTitle(tag: string, kind: UpdateKind = 'stats'): string {
-  return kind === 'shops' ? `Update grocery shops to ${tag}` : `Update statistics to ${tag}`;
+  if (kind === 'layers') return `Update distance layers to ${tag}`;
+  return `Update statistics to ${tag}`;
 }
 
 /** A code fence longer than any backtick run in `text`, so the report cannot close it. */
@@ -57,36 +62,72 @@ function shortened(report: string, room: number, runUrl: string): string {
   );
 }
 
-function shopsHeadAndTail(
+/** A change in a count, signed; `new` for one the locked release does not have. */
+function signed(change: number | null): string {
+  if (change === null) return 'new';
+  return change > 0 ? `+${change}` : change < 0 ? `−${-change}` : '0';
+}
+
+function layersHeadAndTail(
   result: BodyInput['result'],
   releaseUrl: string,
   runUrl: string,
 ): { head: string; tail: string } {
+  if (!('counts' in result)) throw new Error(`${result.tag}: not a layer result file`);
+  const { since, layers, daycares } = result.counts;
+  // The first layer release also takes the place of the older shop-only lock file.
+  const replaces = since?.startsWith('shops-') === true;
   const head = [
-    'To review: click **Approve and run workflows** so the required checks run, check the shop counts, their change and the shops without a road in the report below, then approve and merge.',
+    'To review: click **Approve and run workflows** so the required checks run, check the count of each layer, its change and the places without a road below, then approve and merge.',
     '',
-    '- [ ] The shop count and its change since the last release are plausible, and no chain dropped sharply.',
-    '- [ ] The shops without a road within 500 m are genuinely off the road network.',
-    '- [ ] Every reference point is within its tolerance (the run fails otherwise).',
+    '- [ ] The count of each layer and its change since the last release are plausible, and no grocery chain dropped sharply.',
+    '- [ ] The places without a road within 500 m, named in the report, are genuinely off the road network.',
+    '- [ ] The municipalities with no PTV daycare have a plausible number of daycares from OpenStreetMap.',
     '- [ ] Every required check passed on this pull request.',
     '',
-    `The monthly grocery shop update processed a new OpenStreetMap extract and published the release [${result.tag}](${releaseUrl}).`,
+    `The monthly layer update processed a new OpenStreetMap extract, the school register and PTV, and published the release [${result.tag}](${releaseUrl}).`,
     `Every asset was downloaded again and matched \`${result.lockPath}\` before this pull request was opened.`,
-    `This pull request changes only \`${result.lockPath}\`; the site keeps the current shop data until it is merged.`,
-    'The data is © OpenStreetMap contributors, under the Open Database License 1.0.',
+    `This pull request ${replaces ? `adds \`${result.lockPath}\` and removes \`data/shops.lock.json\`, which it replaces` : `changes only \`${result.lockPath}\``}; the site keeps the current layers until it is merged.`,
+    "The release is under the Open Database License 1.0, © OpenStreetMap contributors. The schools are from Tilastokeskus' register of educational institutions (CC BY 4.0), and the daycares from Suomi.fi-palvelutietovaranto (CC0 1.0), filled from OpenStreetMap.",
     '',
     `Run: ${runUrl}`,
     '',
+    '## Layers',
+    '',
+    `| Layer | Places | Change${since === null ? '' : ` since ${since}`} | Without a road |`,
+    '| --- | ---: | ---: | ---: |',
+    ...layers.map(
+      (l) => `| ${l.label} (\`${l.id}\`) | ${l.total} | ${signed(l.change)} | ${l.unsnapped} |`,
+    ),
+    '',
+    ...(daycares === undefined ? [] : daycareLines(daycares)),
     '## Report',
     '',
   ].join('\n');
   return { head, tail: '' };
 }
 
+/** The daycares by source, and every municipality where PTV has none, by name. */
+function daycareLines({ ptv, osm, noPtv }: DaycareCounts): string[] {
+  const names = noPtv.map((m) => `${m.name} ${m.osm}`).join(', ');
+  return [
+    '## Daycares',
+    '',
+    `By source: ${ptv} from PTV, ${osm} added from OpenStreetMap.`,
+    '',
+    noPtv.length === 0
+      ? 'Every municipality has a PTV daycare.'
+      : `Municipalities with no PTV daycare: ${noPtv.length}, ` +
+        `${noPtv.filter((m) => m.osm === 0).length} of them with none from OpenStreetMap either. ` +
+        `Each with its number of OpenStreetMap daycares: ${names}.`,
+    '',
+  ];
+}
+
 export function prBody({ result, repo, runUrl, kind = 'stats' }: BodyInput): string {
   const releaseUrl = `https://github.com/${repo}/releases/tag/${result.tag}`;
-  if (kind === 'shops') {
-    const { head, tail } = shopsHeadAndTail(result, releaseUrl, runUrl);
+  if (kind === 'layers') {
+    const { head, tail } = layersHeadAndTail(result, releaseUrl, runUrl);
     const report = shortened(
       result.report,
       BODY_LIMIT - MARGIN - head.length - tail.length,
@@ -134,17 +175,17 @@ function main(): void {
     },
   });
   const { kind, result: resultPath, repo, 'run-url': runUrl, body } = values;
-  if (!resultPath || !repo || !runUrl || !body || (kind !== 'stats' && kind !== 'shops')) {
+  if (!resultPath || !repo || !runUrl || !body || !KINDS.includes(kind)) {
     throw new Error(
-      'usage: pr-body.ts [--kind stats|shops] --result <file> --repo <owner/name> --run-url <url> --body <out>',
+      'usage: pr-body.ts [--kind stats|layers] --result <file> --repo <owner/name> --run-url <url> --body <out>',
     );
   }
-  const result = JSON.parse(readFileSync(resultPath, 'utf8')) as ResultFile | ShopsResultFile;
+  const result = JSON.parse(readFileSync(resultPath, 'utf8')) as AnyResultFile;
   if (result.status !== 'released') {
     throw new Error(`${resultPath}: status ${result.status}, no pull request to describe`);
   }
-  writeFileSync(body, prBody({ result, repo, runUrl, kind }));
-  console.log(prTitle(result.tag, kind));
+  writeFileSync(body, prBody({ result, repo, runUrl, kind: kind as UpdateKind }));
+  console.log(prTitle(result.tag, kind as UpdateKind));
 }
 
 if (import.meta.main) {

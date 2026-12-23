@@ -1,7 +1,7 @@
 // The lock files of the distance layer releases. data/layers.lock.json names the current layer
 // release, with every layer's places and zones, and pins its assets by size and SHA-256, so the
 // site build can download and verify them. data/shops.lock.json is the older shop-only form,
-// which the site build and the release check still read until the first layer release is locked.
+// which the site build still reads until the first layer release is locked.
 
 import type { LockedAsset } from '../locked-asset.ts';
 
