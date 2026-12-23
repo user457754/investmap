@@ -116,6 +116,29 @@ function featureCollection(lines: readonly string[]): string {
 const round = (v: number): number => Number(v.toFixed(DECIMALS));
 
 /** Writes the shops as `<dir>/<name>`, one feature per line, in the order given. */
+/**
+ * Writes places gzipped as GeoJSON points, each with the properties `props` gives, in the given
+ * order. Coordinates are rounded like the shops'.
+ */
+export function writePoints<P extends { lon: number; lat: number }>(
+  dir: string,
+  name: string,
+  points: readonly P[],
+  props: (point: P) => Record<string, unknown>,
+): Asset {
+  const lines = points.map((p) =>
+    JSON.stringify({
+      type: 'Feature',
+      properties: props(p),
+      geometry: { type: 'Point', coordinates: [round(p.lon), round(p.lat)] },
+    }),
+  );
+  const text = featureCollection(lines);
+  const path = `${dir}/${name}`;
+  writeGzip(path, text);
+  return fileAsset(name, path, sha256(text));
+}
+
 export function writeShops(dir: string, name: string, shops: readonly Shop[]): Asset {
   const lines = shops.map((s) =>
     JSON.stringify({
