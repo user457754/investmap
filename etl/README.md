@@ -6,6 +6,7 @@ The data pipeline. TypeScript scripts, run by Node directly, that:
 2. **normalise** the postal code level tables into series joined to the current postal code areas, check them with data tests (area counts, coverage, value ranges, no suppression markers as values, leading zeros kept) and package them as a GitHub Release asset;
 3. compute **derived figures** (change percentages, percentiles, reference values, rent areas);
 4. build the **grocery shops** and their road distance zones from OpenStreetMap (`shops/`).
+5. build the **building figures** per postal code area from Ryhti, the built environment information system (`buildings/`).
 
 A monthly workflow keeps the statistics current (see *Monthly update workflow* below). Derived figures arrive in a later change.
 
@@ -204,6 +205,37 @@ The map can show Finland's grocery shops and, for 500 m and any whole distance f
 **Smoke test** (`npm run etl:shops:smoke`, needs the tools; not part of `npm run check`): runs the whole pipeline twice on the hand-made network in `shops/fixtures/smoke.opl` and checks byte-identical assets, non-overlapping bands 0.5 and 1…N, band 21 for the rest of the fixture, the shop rules and the expected road distances, including across a car ferry.
 
 **Reference points:** `shops/reference.json` holds about 20 places with the road distance to their nearest shop, measured once with a public road router when the list was made. When a point fails, the run names both distances and both shops: a closed or new shop is fixed by a reviewed edit of the file, anything else is a bug.
+
+## Buildings (`buildings/`)
+
+Eight series per postal code area describe the dwelling stock and new housing: the median building year of the dwellings (`building_year_median`), the shares of dwellings built in 2000 or later and before 1970, the share heated by district heating, the dwellings completed each year from 2010, the dwellings under construction, the permitted dwellings not yet started, and the coming supply as a share of the stock (`supply_share`). The data comes from Ryhti (Rakennetun ympäristön tietojärjestelmä), kept by the Finnish Environment Institute (Syke):
+
+- the daily package of completed buildings, `https://paikkatiedot.ymparisto.fi/geoserver/www/open_building.csv.gz` (about 290 MB gzipped, 3.8 M rows, points in ETRS-TM35FIN). It has no checksum, so the download is checked against its `Content-Length`;
+- the permit service, an OGC API Features collection (`ryhti_permit/open_permit_building`), asked with a CQL2 filter for new buildings (construction action 01) with main purpose 05 or 06 that are planned (1) or started (2). The service filters; about 15,000 features come back in pages of 1,000, and the run fails unless it reads exactly the number the service reports.
+
+**Pipeline** (`npm run etl:buildings -- --repo <owner/name>`, about 3–10 minutes and 400 MB of memory, no other tools needed):
+
+1. `download.ts` fetches the package into `.cache/buildings/work/` (`--work <dir>` to change it), retrying once. Its `Last-Modified` date is the date of the figures.
+2. `csv.ts` streams the gzipped CSV and reads only the needed columns; `codes.ts` checks every code value against its `uri.suomi.fi` code list.
+3. `place.ts` places each building and permit point in the postal code area that contains it, in the locked geometry of `data/geometry.lock.json` (downloaded and checked like the site build does), not by the address's postal code.
+4. `figures.ts` counts the dwellings (`apartment_count`) of residential buildings (main purpose 05 or 06) that are not demolished and in use (life cycle state not 04–07). Completion years before 1800 or after the package date are unknown. An area with fewer than 10 counted dwellings has no stock values and no supply share, and a share or the median needs its value known for at least half of the area's dwellings. The median is over dwellings, each counting once. Heating source 01 is district heating; an empty source is unknown.
+5. Permits: an expired permit never counts. A planned permit counts when decided within 24 months of the package date; a started one when construction started (or, without a start date, the permit was decided) within 5 years, because many finished buildings never have their permit marked completed. `supply_share` is the dwellings under construction and permitted, as a share of the area's stock.
+6. `series.ts` builds the bundle in the statistics bundle's format, with the areas in `data/areas.csv` order, and `check.ts` fails the run, writing nothing, unless at least 95 % of the counted dwellings are inside a postal code area, the national total is 2.8–3.6 M dwellings, every value is within its series' bounds and each series has a value in enough areas. The coverage floors are about 3 % below the counts of the first real run (2,920 areas for the dwelling counts, 2,900 for the year-based series, 2,880 for district heating).
+
+**Release:** `buildings-<YYYY-MM-DD>-<sha8>`, where the date is the run's UTC date and `sha8` comes from the bundle's uncompressed content, with `buildings.<sha8>.json.gz` (the bundle), `permits.geojson.gz` (the permit features read, trimmed to the fields used, with the area each was placed in) and `summary.json` (the package's URL, date, size and SHA-256, the permit query and count, the geometry vintage, and per municipality the buildings outside every area, the dwellings with an unknown year or heating source and the stale started permits). When every series has the same SHA-256 as in `data/buildings.lock.json`, the run writes nothing, even if the package is newer. Otherwise it writes the release to `.cache/buildings/<tag>/`, rewrites `data/buildings.lock.json` (the tag, the package, the permit query and its count, the vintage, every asset's URL, size and SHA-256, and per series its periods, areas with a value and SHA-256) and prints the report and the `gh release create` command. `--result <file>` also writes the outcome as JSON for the update workflow.
+
+**Licence:** Ryhti's open data is licensed under CC BY 4.0. The site and the release credit it as *Rakennetun ympäristön tietojärjestelmä Ryhti / Lähde: Syke*.
+
+**Updating by hand:**
+
+```sh
+npm run etl:buildings -- --repo <owner/name>
+# publish the release with the printed gh release create command, then:
+npm run etl:verify-release -- --kind buildings
+# and commit data/buildings.lock.json in a pull request
+```
+
+The report shows the counts left out and, per series, the areas with a value and their change since the locked release. Review a drop in coverage before publishing.
 
 ## Postal code area geometry (`geometry/`)
 
