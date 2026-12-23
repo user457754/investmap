@@ -19,17 +19,18 @@ function hasKeyPrefix(tags: Readonly<Record<string, string>>, prefix: string): b
   return false;
 }
 
+/** Whether a place is closed: `disused:*` or `was:*` tags, or `opening_hours=closed`. */
+export function isClosed(tags: Readonly<Record<string, string>>): boolean {
+  return (
+    hasKeyPrefix(tags, 'disused:') || hasKeyPrefix(tags, 'was:') || tags.opening_hours === 'closed'
+  );
+}
+
 /** Whether an object with these tags counts as a grocery shop, and why not when it does not. */
 export function classifyShop(tags: Readonly<Record<string, string>>): Verdict {
   const kind = tags.shop;
   if (kind === undefined || !KINDS.has(kind)) return { counts: false, reason: 'not a shop' };
-  if (
-    hasKeyPrefix(tags, 'disused:') ||
-    hasKeyPrefix(tags, 'was:') ||
-    tags.opening_hours === 'closed'
-  ) {
-    return { counts: false, reason: 'closed' };
-  }
+  if (isClosed(tags)) return { counts: false, reason: 'closed' };
   if (tags.amenity === 'fuel' || hasKeyPrefix(tags, 'fuel:'))
     return { counts: false, reason: 'fuel' };
   const listed = chainOf(tags);
