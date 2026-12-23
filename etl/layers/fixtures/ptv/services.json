@@ -1,0 +1,217 @@
+[
+  {
+    "id": "09ac732c-5cea-4814-8dca-da46ecaeb7fe",
+    "serviceNames": [
+      {
+        "language": "fi",
+        "value": "Perusopetuksen iltapäivätoiminta",
+        "type": "Name"
+      },
+      {
+        "language": "fi",
+        "value": "Jälkkäri",
+        "type": "AlternativeName"
+      }
+    ],
+    "ontologyTerms": [
+      {
+        "uri": "http://www.yso.fi/onto/koko/p8523",
+        "name": [
+          {
+            "value": "erityisoppilaat",
+            "language": "fi"
+          }
+        ],
+        "code": null
+      },
+      {
+        "uri": "http://www.yso.fi/onto/koko/p14592",
+        "name": [
+          {
+            "value": "peruskoulu",
+            "language": "fi"
+          }
+        ],
+        "code": null
+      },
+      {
+        "uri": "http://www.yso.fi/onto/koko/p18951",
+        "name": [
+          {
+            "value": "aamupäivätoiminta",
+            "language": "fi"
+          }
+        ],
+        "code": null
+      },
+      {
+        "uri": "http://www.yso.fi/onto/koko/p1275",
+        "name": [
+          {
+            "value": "perusopetus",
+            "language": "fi"
+          }
+        ],
+        "code": null
+      },
+      {
+        "uri": "http://www.yso.fi/onto/koko/p16586",
+        "name": [
+          {
+            "value": "iltapäivätoiminta",
+            "language": "fi"
+          }
+        ],
+        "code": null
+      }
+    ],
+    "serviceClasses": [
+      {
+        "code": "P6.3",
+        "uri": "http://urn.fi/URN:NBN:fi:au:ptvl:v1063",
+        "name": [
+          {
+            "value": "Aamu- ja iltapäiväkerhotoiminta",
+            "language": "fi"
+          }
+        ]
+      }
+    ],
+    "publishingStatus": "Published"
+  },
+  {
+    "id": "69cd72de-f9cc-4cf7-9b4e-e51c4b2d9f5f",
+    "serviceNames": [
+      {
+        "language": "fi",
+        "value": "Varhaiskasvatus esiopetusikäisille päiväkodissa",
+        "type": "Name"
+      }
+    ],
+    "ontologyTerms": [
+      {
+        "uri": "http://www.yso.fi/onto/koko/p11630",
+        "name": [
+          {
+            "value": "esikoulu",
+            "language": "fi"
+          }
+        ],
+        "code": null
+      },
+      {
+        "uri": "http://www.yso.fi/onto/koko/p69116",
+        "name": [
+          {
+            "value": "päiväkotihoito",
+            "language": "fi"
+          }
+        ],
+        "code": null
+      },
+      {
+        "uri": "http://www.yso.fi/onto/koko/p9399",
+        "name": [
+          {
+            "value": "varhaiskasvatus",
+            "language": "fi"
+          }
+        ],
+        "code": null
+      },
+      {
+        "uri": "http://www.yso.fi/onto/koko/p5766",
+        "name": [
+          {
+            "value": "esiopetus",
+            "language": "fi"
+          }
+        ],
+        "code": null
+      }
+    ],
+    "serviceClasses": [
+      {
+        "code": "P6.1",
+        "uri": "http://urn.fi/URN:NBN:fi:au:ptvl:v1061",
+        "name": [
+          {
+            "value": "Esiopetus",
+            "language": "fi"
+          }
+        ]
+      },
+      {
+        "code": "P3.4",
+        "uri": "http://urn.fi/URN:NBN:fi:au:ptvl:v1017",
+        "name": [
+          {
+            "value": "Varhaiskasvatus",
+            "language": "fi"
+          }
+        ]
+      }
+    ],
+    "publishingStatus": "Published"
+  },
+  {
+    "id": "c395191f-8f20-4cbb-be9b-143c48a7caee",
+    "serviceNames": [
+      {
+        "language": "fi",
+        "value": "Ruokailu päiväkodeissa, esikoulussa ja kouluissa",
+        "type": "Name"
+      },
+      {
+        "language": "fi",
+        "value": "kouluruoka",
+        "type": "AlternativeName"
+      }
+    ],
+    "ontologyTerms": [
+      {
+        "uri": "http://www.yso.fi/onto/koko/p10102",
+        "name": [
+          {
+            "value": "kouluruokailu",
+            "language": "fi"
+          }
+        ],
+        "code": null
+      }
+    ],
+    "serviceClasses": [
+      {
+        "code": "P6.1",
+        "uri": "http://urn.fi/URN:NBN:fi:au:ptvl:v1061",
+        "name": [
+          {
+            "value": "Esiopetus",
+            "language": "fi"
+          }
+        ]
+      },
+      {
+        "code": "P3.4",
+        "uri": "http://urn.fi/URN:NBN:fi:au:ptvl:v1017",
+        "name": [
+          {
+            "value": "Varhaiskasvatus",
+            "language": "fi"
+          }
+        ]
+      },
+      {
+        "code": "P6.2",
+        "uri": "http://urn.fi/URN:NBN:fi:au:ptvl:v1062",
+        "name": [
+          {
+            "value": "Perusopetus",
+            "language": "fi"
+          }
+        ]
+      }
+    ],
+    "publishingStatus": "Published"
+  }
+]
