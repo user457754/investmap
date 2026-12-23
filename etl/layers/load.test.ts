@@ -54,17 +54,26 @@ test('the summary counts the deduplicated shops by kind and chain', async () => 
   const summary = buildSummary({
     source: { url: 'u', bytes: 1, sha256: 's', md5: 'm', osm: 't' },
     tools: { osmium: '1.18.0', gdal: '3.10.3' },
-    shops,
-    excluded: loaded.excluded,
-    duplicatesRemoved: removed,
-    unsnapped: [shops[2]!],
     network: loaded.network,
-    zones: { cellMetres: 100, bufferMetres: 300, bands: [1, 2], features: 3 },
+    grid: { cellMetres: 100, bufferMetres: 300 },
+    shops: {
+      label: 'Ruokakaupat',
+      shops,
+      excluded: loaded.excluded,
+      duplicatesRemoved: removed,
+      unsnapped: [shops[2]!],
+      zones: { bands: [1, 2], features: 3 },
+    },
   });
-  assert.equal(summary.shops.total, 5);
-  assert.deepEqual(summary.shops.byKind, { supermarket: 3, grocery: 0, convenience: 2 });
-  assert.deepEqual(Object.keys(summary.shops.byChain), ['(none)', 'K-Market', 'Lidl', 'S-market']);
-  assert.deepEqual(summary.shops.unsnapped, [{ type: 'node', id: 104, name: 'Saaren kauppa' }]);
+  const s = summary.layers.shops;
+  assert.deepEqual(Object.keys(summary.layers), ['shops']);
+  assert.equal(s.label, 'Ruokakaupat');
+  assert.equal(s.total, 5);
+  assert.deepEqual(s.byKind, { supermarket: 3, grocery: 0, convenience: 2 });
+  assert.deepEqual(Object.keys(s.byChain), ['(none)', 'K-Market', 'Lidl', 'S-market']);
+  assert.deepEqual(s.unsnapped, [{ type: 'node', id: 104, name: 'Saaren kauppa' }]);
+  assert.deepEqual(s.zones, { bands: [1, 2], features: 3 });
+  assert.deepEqual(summary.grid, { cellMetres: 100, bufferMetres: 300 });
   assert.equal(summary.licence, 'ODbL-1.0');
   assert.equal(summary.network.ferryKm, 1.5);
 });

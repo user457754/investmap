@@ -29,6 +29,7 @@ import { distanceAt, SegmentIndex, shopDistances } from './distance.ts';
 import type { Graph } from './graph.ts';
 import type { Layer, LayerContext, LayerPoint } from './layer.ts';
 import { loadOpl, type Kindergarten } from './load.ts';
+import { pointsAssetName, zonesAssetName } from './lock.ts';
 import {
   contentSha256,
   polygonize,
@@ -50,7 +51,7 @@ import {
 } from './raster.ts';
 import type { Shop } from './select.ts';
 import { shopLayer } from './shops.ts';
-import { buildSummary, type ShopSummary } from './summary.ts';
+import { buildSummary, type LayersSummary } from './summary.ts';
 import { toTm35 } from './tm35fin.ts';
 
 /** Finland's boundary polygon in osmium's poly format, from Geofabrik's extract definitions. */
@@ -90,7 +91,7 @@ export interface PipelineOptions {
 export interface PipelineResult {
   assets: Asset[];
   contentSha256: string;
-  summary: ShopSummary;
+  summary: LayersSummary;
   shops: Shop[];
   /** Kindergartens in the filtered extract, for the daycare layer. */
   kindergartens: Kindergarten[];
@@ -247,11 +248,11 @@ async function runLayer<P extends LayerPoint>(
 
   const geojsonl = polygonize(vrtPath, options.work);
   rmSync(join(options.work, 'bands.bin'), { force: true });
-  const zones = await writeZones(options.out, geojsonl);
+  const zones = await writeZones(options.out, zonesAssetName(layer.id), geojsonl);
   rmSync(geojsonl, { force: true });
   step(`${zones.features} zone polygons, ${zones.bytes} bytes gzipped`);
 
-  const pointsAsset = layer.write(options.out, points);
+  const pointsAsset = layer.write(options.out, pointsAssetName(layer.id), points);
   const problems = [
     ...layer.check(points, options.previousCount),
     ...checkZones({ zoneBounds: zones.bounds, bands }),
@@ -349,16 +350,15 @@ export async function runPipeline(options: PipelineOptions): Promise<PipelineRes
       osm,
     },
     tools,
-    shops,
-    excluded: loaded.excluded,
-    duplicatesRemoved: loaded.shops.length - shops.length,
-    unsnapped: shop.unsnapped,
     network: loaded.network,
-    zones: {
-      cellMetres: grid.cell,
-      bufferMetres: BUFFER_METRES,
-      bands: shop.bands,
-      features: zones.features,
+    grid: { cellMetres: grid.cell, bufferMetres: BUFFER_METRES },
+    shops: {
+      label: shopLayer.label,
+      shops,
+      excluded: loaded.excluded,
+      duplicatesRemoved: loaded.shops.length - shops.length,
+      unsnapped: shop.unsnapped,
+      zones: { bands: shop.bands, features: zones.features },
     },
   });
   const summaryAsset = writeSummary(options.out, summary);

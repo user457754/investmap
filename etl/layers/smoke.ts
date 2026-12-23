@@ -15,6 +15,7 @@ import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 
 import type { ReferencePoint } from './check.ts';
+import { layersReleaseTag, pointsAssetName, SUMMARY_ASSET, zonesAssetName } from './lock.ts';
 import { runPipeline, type PipelineResult } from './pipeline.ts';
 import { runTool } from './polygons.ts';
 import { HALF_BAND, OUTSIDE_BAND } from './raster.ts';
@@ -99,10 +100,19 @@ async function main(): Promise<void> {
       first.assets.map((a) => [a.name, a.sha256, a.bytes]),
     );
     assert.equal(second.contentSha256, first.contentSha256);
+    const day = new Date('2026-12-23T00:00:00Z');
+    assert.equal(
+      layersReleaseTag(day, second.contentSha256),
+      layersReleaseTag(day, first.contentSha256),
+    );
+    assert.deepEqual(
+      first.assets.map((a) => a.name),
+      [pointsAssetName('shops'), zonesAssetName('shops'), SUMMARY_ASSET],
+    );
 
     // Shops: S-market, the village shop, K-Market (node and building counted once), Lidl (a
     // relation) and the island shop with no road; not the kiosk or the fuel station's shop.
-    const s = first.summary.shops;
+    const s = first.summary.layers.shops;
     assert.equal(s.total, 5, JSON.stringify(first.shops));
     assert.deepEqual(s.byChain, { '(none)': 2, 'K-Market': 1, Lidl: 1, 'S-market': 1 });
     assert.equal(s.excluded.kiosk, 1);
@@ -137,17 +147,19 @@ async function main(): Promise<void> {
 
     // Bands 0.5, then 1..N without gaps, the band beyond 20 km for the rest of the fixture
     // inside the Finland boundary, and no place in two bands.
-    const bands = first.summary.zones.bands.filter((b) => b !== OUTSIDE_BAND);
+    const bands = s.zones.bands.filter((b) => b !== OUTSIDE_BAND);
     assert.ok(bands.length >= 3, `bands ${bands.join(',')}`);
     assert.deepEqual(
       bands,
       bands.map((_, i) => (i === 0 ? HALF_BAND : i)),
     );
-    assert.ok(first.summary.zones.bands.includes(OUTSIDE_BAND), 'no band beyond 20 km');
-    const zones = readGeoJson(join(dir, 'a', 'out', 'zones.geojson.gz')).features.map((f) => ({
-      km: f.properties.km as number,
-      polygons: polygonsOf(f.geometry),
-    }));
+    assert.ok(s.zones.bands.includes(OUTSIDE_BAND), 'no band beyond 20 km');
+    const zones = readGeoJson(join(dir, 'a', 'out', 'shops.zones.geojson.gz')).features.map(
+      (f) => ({
+        km: f.properties.km as number,
+        polygons: polygonsOf(f.geometry),
+      }),
+    );
     let covered = 0;
     for (let dy = -2500; dy <= 2500; dy += 50) {
       for (let dx = -2000; dx <= 7500; dx += 50) {
@@ -160,7 +172,7 @@ async function main(): Promise<void> {
       }
     }
     assert.ok(covered > 0);
-    const shops = readGeoJson(join(dir, 'a', 'out', 'shops.geojson.gz')).features;
+    const shops = readGeoJson(join(dir, 'a', 'out', 'shops.points.geojson.gz')).features;
     assert.equal(shops.length, 5);
     console.log(
       `smoke test passed: ${first.assets.map((a) => `${a.name} ${a.bytes} bytes`).join(', ')}; bands ${bands.join(', ')}`,

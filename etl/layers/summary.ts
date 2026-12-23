@@ -1,6 +1,7 @@
-// summary.json of a shop release: where the data came from, what was counted and left out, and
-// the network and zones it produced. Everything in it follows from the extract and the tool
-// versions, so the same extract gives the same summary.
+// summary.json of a layer release: where the data came from, the road network every layer's
+// zones were searched on, and per layer what was counted and left out and the zones it produced.
+// Everything in it follows from the extract and the tool versions, so the same extract gives the
+// same summary.
 
 import type { NetworkCounts } from './graph.ts';
 import type { Exclusion, Shop, ShopKind } from './select.ts';
@@ -14,21 +15,37 @@ export interface SourceInfo {
   osm: string;
 }
 
-export interface ShopSummary {
+/** A place with no road within 500 m: shown, but with no zone. */
+export interface UnsnappedPlace {
+  type: string;
+  id: number | string;
+  name: string | null;
+}
+
+/** What every layer's entry holds. */
+export interface LayerSummary {
+  /** The layer's Finnish name. */
+  label: string;
+  /** Places in the release. */
+  total: number;
+  unsnapped: UnsnappedPlace[];
+  zones: { bands: number[]; features: number };
+}
+
+/** The shop layer's entry: the common fields and how the shops were selected. */
+export interface ShopLayerSummary extends LayerSummary {
+  byKind: Record<ShopKind, number>;
+  /** Shops per chain, and `(none)` for those without one; sorted by name. */
+  byChain: Record<string, number>;
+  excluded: Record<Exclusion, number>;
+  duplicatesRemoved: number;
+}
+
+export interface LayersSummary {
   source: SourceInfo;
   licence: 'ODbL-1.0';
   attribution: string;
   tools: { osmium: string; gdal: string };
-  shops: {
-    total: number;
-    byKind: Record<ShopKind, number>;
-    /** Shops per chain, and `(none)` for those without one; sorted by name. */
-    byChain: Record<string, number>;
-    excluded: Record<Exclusion, number>;
-    duplicatesRemoved: number;
-    /** Shops with no road within 500 m: shown as shops, without a zone. */
-    unsnapped: { type: string; id: number; name: string | null }[];
-  };
   network: {
     roads: number;
     excludedRoads: number;
@@ -38,23 +55,32 @@ export interface ShopSummary {
     ferryKm: number;
     missingRefs: number;
   };
-  zones: { cellMetres: number; bufferMetres: number; bands: number[]; features: number };
+  /** The zone raster shared by every layer. */
+  grid: { cellMetres: number; bufferMetres: number };
+  /** One entry per layer id, in the release's layer order. */
+  layers: { shops: ShopLayerSummary } & Record<string, LayerSummary>;
+}
+
+export interface ShopLayerInput {
+  label: string;
+  shops: readonly Shop[];
+  excluded: Record<Exclusion, number>;
+  duplicatesRemoved: number;
+  unsnapped: readonly Shop[];
+  zones: { bands: number[]; features: number };
 }
 
 export interface SummaryInput {
   source: SourceInfo;
   tools: { osmium: string; gdal: string };
-  shops: readonly Shop[];
-  excluded: Record<Exclusion, number>;
-  duplicatesRemoved: number;
-  unsnapped: readonly Shop[];
   network: NetworkCounts;
-  zones: { cellMetres: number; bufferMetres: number; bands: number[]; features: number };
+  grid: { cellMetres: number; bufferMetres: number };
+  shops: ShopLayerInput;
 }
 
 const km = (v: number): number => Math.round(v * 10) / 10;
 
-export function buildSummary(input: SummaryInput): ShopSummary {
+export function shopLayerSummary(input: ShopLayerInput): ShopLayerSummary {
   const byKind: Record<ShopKind, number> = { supermarket: 0, grocery: 0, convenience: 0 };
   const chains = new Map<string, number>();
   for (const shop of input.shops) {
@@ -66,20 +92,25 @@ export function buildSummary(input: SummaryInput): ShopSummary {
   for (const name of [...chains.keys()].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))) {
     byChain[name] = chains.get(name)!;
   }
+  return {
+    label: input.label,
+    total: input.shops.length,
+    unsnapped: input.unsnapped.map((s) => ({ type: s.type, id: s.id, name: s.name ?? null })),
+    zones: input.zones,
+    byKind,
+    byChain,
+    excluded: input.excluded,
+    duplicatesRemoved: input.duplicatesRemoved,
+  };
+}
+
+export function buildSummary(input: SummaryInput): LayersSummary {
   const n = input.network;
   return {
     source: input.source,
     licence: 'ODbL-1.0',
     attribution: '© OpenStreetMap contributors',
     tools: input.tools,
-    shops: {
-      total: input.shops.length,
-      byKind,
-      byChain,
-      excluded: input.excluded,
-      duplicatesRemoved: input.duplicatesRemoved,
-      unsnapped: input.unsnapped.map((s) => ({ type: s.type, id: s.id, name: s.name ?? null })),
-    },
     network: {
       roads: n.roads,
       excludedRoads: n.excludedRoads,
@@ -89,6 +120,7 @@ export function buildSummary(input: SummaryInput): ShopSummary {
       ferryKm: km(n.ferryKm),
       missingRefs: n.missingRefs,
     },
-    zones: input.zones,
+    grid: input.grid,
+    layers: { shops: shopLayerSummary(input.shops) },
   };
 }

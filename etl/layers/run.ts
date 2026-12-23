@@ -1,11 +1,12 @@
-// Builds a grocery shop release from an OpenStreetMap extract of Finland.
+// Builds a distance layer release from an OpenStreetMap extract of Finland.
 //
 // Usage: npm run etl:shops -- --pbf <finland-latest.osm.pbf> --repo <owner/name>
 //          [--source-url <url>] [--work <dir>] [--result <file>]
 //
 // Runs the whole pipeline and its checks. When the assets differ from those in
-// data/shops.lock.json, writes them to .cache/shops/<tag>/, rewrites the lock file and prints
-// how to publish the release; otherwise writes nothing. With --result, the outcome is also written
+// data/layers.lock.json, writes them to .cache/shops/<tag>/, rewrites that lock file and prints
+// how to publish the release; otherwise writes nothing. Until a layer release is locked, the
+// shop count of data/shops.lock.json is the previous count the checks compare with. With --result, the outcome is also written
 // to <file> as JSON for the scheduled update workflow, in the same form as the statistics update.
 // Needs osmium-tool and GDAL.
 
@@ -16,19 +17,21 @@ import { parseArgs } from 'node:util';
 import { releaseAssetUrl } from '../normalise/release.ts';
 import type { ReferencePoint } from './check.ts';
 import {
-  formatShopsLock,
+  formatLayersLock,
+  LAYERS_LOCK,
+  layersReleaseTag,
+  layersReleaseTitle,
+  parseLayersLock,
   parseShopsLock,
   SHOPS_LOCK,
-  shopsReleaseTag,
-  shopsReleaseTitle,
-  type ShopsLock,
+  type LayersLock,
 } from './lock.ts';
 import { runPipeline, type PipelineResult } from './pipeline.ts';
 import { BANDS, OUTSIDE_BAND } from './raster.ts';
 
 export const GEOFABRIK_URL = 'https://download.geofabrik.de/europe/finland-latest.osm.pbf';
 
-export type ShopsResultFile =
+export type LayersResultFile =
   | { status: 'unchanged'; tag: string | undefined; report: string }
   | {
       status: 'released';
@@ -41,11 +44,37 @@ export type ShopsResultFile =
       report: string;
     };
 
+/** The result file's earlier name, still used by the update tooling. */
+export type ShopsResultFile = LayersResultFile;
+
+/** The count and tag a run compares with: the locked layer release, else the shop release. */
+export interface Previous {
+  tag: string;
+  /** Places per layer id. */
+  layers: Record<string, number>;
+  /** Set only for a locked layer release; an older shop release never equals new assets. */
+  lock?: LayersLock;
+}
+
+export function readPrevious(root: string): Previous | undefined {
+  const layersPath = join(root, LAYERS_LOCK);
+  if (existsSync(layersPath)) {
+    const lock = parseLayersLock(JSON.parse(readFileSync(layersPath, 'utf8')), LAYERS_LOCK);
+    return { tag: lock.tag, layers: lock.layers, lock };
+  }
+  const shopsPath = join(root, SHOPS_LOCK);
+  if (existsSync(shopsPath)) {
+    const lock = parseShopsLock(JSON.parse(readFileSync(shopsPath, 'utf8')), SHOPS_LOCK);
+    return { tag: lock.tag, layers: { shops: lock.shops } };
+  }
+  return undefined;
+}
+
 export function releaseNotes(osm: string, files: readonly string[]): string {
   return (
-    `Grocery shops, car roads and car ferries from OpenStreetMap (Geofabrik's Finland extract, ` +
-    `OpenStreetMap data of ${osm}), with the zones within 500 m and 1 to 20 km by road of a shop derived ` +
-    `from them. © OpenStreetMap contributors. This release is a derived database under the ` +
+    `Distance layers: grocery shops, car roads and car ferries from OpenStreetMap (Geofabrik's ` +
+    `Finland extract, OpenStreetMap data of ${osm}), with the zones within 500 m and 1 to 20 km by ` +
+    `road of a shop derived from them. © OpenStreetMap contributors. This release is a derived database under the ` +
     `Open Database License 1.0: https://opendatacommons.org/licenses/odbl/1-0/. ` +
     `Files: ${files.join(', ')}.`
   );
@@ -58,13 +87,14 @@ export function readReferences(path: string): ReferencePoint[] {
 }
 
 /** The report shown in the update pull request and printed by the command. */
-export function reportLines(result: PipelineResult, previous: ShopsLock | undefined): string[] {
+export function reportLines(result: PipelineResult, previous: Previous | undefined): string[] {
   const { summary } = result;
-  const s = summary.shops;
+  const s = summary.layers.shops;
+  const before = previous?.layers.shops;
   const change =
-    previous === undefined
+    previous === undefined || before === undefined
       ? 'first release'
-      : `${s.total - previous.shops >= 0 ? '+' : ''}${s.total - previous.shops} since ${previous.tag}`;
+      : `${s.total - before >= 0 ? '+' : ''}${s.total - before} since ${previous.tag}`;
   const lines = [
     `OpenStreetMap data of ${summary.source.osm}, extract ${summary.source.bytes} bytes (SHA-256 ${summary.source.sha256}).`,
     '',
@@ -81,9 +111,9 @@ export function reportLines(result: PipelineResult, previous: ShopsLock | undefi
     `Network: ${summary.network.roads} car road ways, ${summary.network.roadKm} km; ` +
       `${summary.network.ferries} car ferries, ${summary.network.ferryKm} km; ` +
       `${summary.network.excludedRoads} private or closed roads and ${summary.network.footFerries} foot ferries left out.`,
-    `Zones: bands ${summary.zones.bands.filter((b) => b <= BANDS).join(', ')} km` +
-      `${summary.zones.bands.includes(OUTSIDE_BAND) ? `, and ${OUTSIDE_BAND} beyond ${BANDS} km` : ''}, ` +
-      `${summary.zones.features} polygons.`,
+    `Zones: bands ${s.zones.bands.filter((b) => b <= BANDS).join(', ')} km` +
+      `${s.zones.bands.includes(OUTSIDE_BAND) ? `, and ${OUTSIDE_BAND} beyond ${BANDS} km` : ''}, ` +
+      `${s.zones.features} polygons.`,
     '',
     'Reference points (road distance found / recorded):',
     ...result.references.map((r) => {
@@ -105,11 +135,9 @@ interface RunOptions {
   log: (line: string) => void;
 }
 
-export async function run(options: RunOptions): Promise<ShopsResultFile> {
-  const lockPath = join(options.root, SHOPS_LOCK);
-  const previous = existsSync(lockPath)
-    ? parseShopsLock(JSON.parse(readFileSync(lockPath, 'utf8')), SHOPS_LOCK)
-    : undefined;
+export async function run(options: RunOptions): Promise<LayersResultFile> {
+  const lockPath = join(options.root, LAYERS_LOCK);
+  const previous = readPrevious(options.root);
   const staging = join(options.root, '.cache', 'shops', 'staging');
   const result = await runPipeline({
     pbf: options.pbf,
@@ -117,19 +145,19 @@ export async function run(options: RunOptions): Promise<ShopsResultFile> {
     work: options.work,
     out: staging,
     references: readReferences(join(import.meta.dirname, 'reference.json')),
-    previousCount: previous?.shops,
+    previousCount: previous?.layers.shops,
     log: options.log,
   });
   const report = reportLines(result, previous);
   if (result.problems.length > 0) {
     throw new Error(
-      `${report.join('\n')}\n\nthe shop data failed its checks; nothing was written. ` +
+      `${report.join('\n')}\n\nthe layer data failed its checks; nothing was written. ` +
         `${result.problems.length} problems:\n- ${result.problems.join('\n- ')}`,
     );
   }
 
-  let file: ShopsResultFile;
-  if (previous && previous.contentSha256 === result.contentSha256) {
+  let file: LayersResultFile;
+  if (previous?.lock && previous.lock.contentSha256 === result.contentSha256) {
     rmSync(staging, { recursive: true, force: true });
     file = {
       status: 'unchanged',
@@ -137,16 +165,18 @@ export async function run(options: RunOptions): Promise<ShopsResultFile> {
       report: [...report, '', `No change since ${previous.tag}: nothing was written.`].join('\n'),
     };
   } else {
-    const tag = shopsReleaseTag(options.now(), result.contentSha256);
+    const tag = layersReleaseTag(options.now(), result.contentSha256);
     const releaseDir = join(options.root, '.cache', 'shops', tag);
     rmSync(releaseDir, { recursive: true, force: true });
     mkdirSync(dirname(releaseDir), { recursive: true });
     renameSync(staging, releaseDir);
     const files = result.assets.map((a) => a.name);
-    const lock: ShopsLock = {
+    const layers: Record<string, number> = {};
+    for (const [id, layer] of Object.entries(result.summary.layers)) layers[id] = layer.total;
+    const lock: LayersLock = {
       tag,
       osm: result.summary.source.osm,
-      shops: result.summary.shops.total,
+      layers,
       contentSha256: result.contentSha256,
       assets: result.assets.map((a) => ({
         name: a.name,
@@ -156,7 +186,7 @@ export async function run(options: RunOptions): Promise<ShopsResultFile> {
       })),
     };
     mkdirSync(dirname(lockPath), { recursive: true });
-    writeFileSync(`${lockPath}.part`, formatShopsLock(lock));
+    writeFileSync(`${lockPath}.part`, formatLayersLock(lock));
     renameSync(`${lockPath}.part`, lockPath);
     const notes = releaseNotes(lock.osm, files);
     const shown = relative(options.root, releaseDir);
@@ -165,7 +195,7 @@ export async function run(options: RunOptions): Promise<ShopsResultFile> {
       tag,
       ...files.map((f) => JSON.stringify(`${shown}/${f}`)),
       `--repo ${options.repo}`,
-      `--title "${shopsReleaseTitle(tag)}"`,
+      `--title "${layersReleaseTitle(tag)}"`,
       `--notes ${JSON.stringify(notes)}`,
     ].join(' ');
     file = {
@@ -173,13 +203,13 @@ export async function run(options: RunOptions): Promise<ShopsResultFile> {
       tag,
       releaseDir: shown,
       files,
-      lockPath: SHOPS_LOCK,
-      title: shopsReleaseTitle(tag),
+      lockPath: LAYERS_LOCK,
+      title: layersReleaseTitle(tag),
       notes,
       report: [
         ...report,
         '',
-        `Release ${tag}: ${files.length} files in ${shown}. Wrote ${SHOPS_LOCK}. Publish the release, verify it, then commit the lock file:`,
+        `Release ${tag}: ${files.length} files in ${shown}. Wrote ${LAYERS_LOCK}. Publish the release, verify it, then commit the lock file:`,
         '',
         `  ${command}`,
         '  npm run etl:verify-release -- --kind shops',

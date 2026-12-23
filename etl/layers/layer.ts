@@ -27,6 +27,6 @@ export interface Layer<P extends LayerPoint = LayerPoint> {
   check(points: readonly P[], previous: number | undefined): string[];
   /** The name a reference point reports for its nearest place. */
   nameOf(point: P): string | undefined;
-  /** Writes the places as a release asset. */
-  write(dir: string, points: readonly P[]): Asset;
+  /** Writes the places as the release asset `<dir>/<name>`. */
+  write(dir: string, name: string, points: readonly P[]): Asset;
 }

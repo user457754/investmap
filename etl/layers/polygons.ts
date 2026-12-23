@@ -11,6 +11,7 @@ import { pipeline } from 'node:stream/promises';
 import { createInterface } from 'node:readline';
 import { createGzip, gzipSync } from 'node:zlib';
 
+import { SUMMARY_ASSET } from './lock.ts';
 import { codeKm, HALF_BAND, OUTSIDE_BAND } from './raster.ts';
 import type { Shop } from './select.ts';
 
@@ -114,8 +115,8 @@ function featureCollection(lines: readonly string[]): string {
 
 const round = (v: number): number => Number(v.toFixed(DECIMALS));
 
-/** Writes the shops as `<dir>/shops.geojson.gz`, one feature per line, in the order given. */
-export function writeShops(dir: string, shops: readonly Shop[]): Asset {
+/** Writes the shops as `<dir>/<name>`, one feature per line, in the order given. */
+export function writeShops(dir: string, name: string, shops: readonly Shop[]): Asset {
   const lines = shops.map((s) =>
     JSON.stringify({
       type: 'Feature',
@@ -124,9 +125,9 @@ export function writeShops(dir: string, shops: readonly Shop[]): Asset {
     }),
   );
   const text = featureCollection(lines);
-  const path = `${dir}/shops.geojson.gz`;
+  const path = `${dir}/${name}`;
   writeGzip(path, text);
-  return fileAsset('shops.geojson.gz', path, sha256(text));
+  return fileAsset(name, path, sha256(text));
 }
 
 /**
@@ -156,10 +157,11 @@ function firstVertex(geometry: { type: string; coordinates: unknown }): [number,
 
 /**
  * Reads GDAL's GeoJSON sequence, rewrites each feature canonically, sorts them by band and first
- * vertex and streams them to `<dir>/zones.geojson.gz`, so no single string holds the whole file.
+ * vertex and streams them to `<dir>/<name>`, so no single string holds the whole file.
  */
 export async function writeZones(
   dir: string,
+  name: string,
   geojsonl: string,
 ): Promise<Asset & { features: number; bounds: [number, number, number, number] | undefined }> {
   const zones: ZoneLine[] = [];
@@ -203,7 +205,7 @@ export async function writeZones(
       a.first[1] - b.first[1] ||
       (a.line < b.line ? -1 : a.line > b.line ? 1 : 0),
   );
-  const path = `${dir}/zones.geojson.gz`;
+  const path = `${dir}/${name}`;
   const hash = createHash('sha256');
   const gz = createGzip({ level: 9 });
   const done = pipeline(gz, createWriteStream(path));
@@ -224,7 +226,7 @@ export async function writeZones(
       ? undefined
       : ([box[0]!, box[1]!, box[2]!, box[3]!] as [number, number, number, number]);
   return {
-    ...fileAsset('zones.geojson.gz', path, hash.digest('hex')),
+    ...fileAsset(name, path, hash.digest('hex')),
     features: zones.length,
     bounds,
   };
@@ -233,9 +235,9 @@ export async function writeZones(
 /** Writes the summary as pretty-printed `<dir>/summary.json`, published as is. */
 export function writeSummary(dir: string, summary: unknown): Asset {
   const text = `${JSON.stringify(summary, null, 2)}\n`;
-  const path = `${dir}/summary.json`;
+  const path = `${dir}/${SUMMARY_ASSET}`;
   writeFileSync(path, text);
-  return fileAsset('summary.json', path, sha256(text));
+  return fileAsset(SUMMARY_ASSET, path, sha256(text));
 }
 
 /** SHA-256 over the assets' content hashes, in the given order: the basis of the release tag. */

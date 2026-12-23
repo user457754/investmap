@@ -39,7 +39,7 @@ test('the zones are written with km labels, sorted by band', async () => {
       JSON.stringify({ type: 'Feature', properties: { km: code }, geometry: square(x) });
     const input = join(dir, 'zones.geojsonl');
     writeFileSync(input, [feature(42, 21), feature(2, 22), feature(1, 23)].join('\n'));
-    const asset = await writeZones(dir, input);
+    const asset = await writeZones(dir, 'shops.zones.geojson.gz', input);
     const json = JSON.parse(gunzipSync(readFileSync(asset.path)).toString('utf8')) as {
       features: { properties: { km: number } }[];
     };
@@ -49,7 +49,7 @@ test('the zones are written with km labels, sorted by band', async () => {
     );
 
     writeFileSync(input, feature(3, 22));
-    await assert.rejects(writeZones(dir, input), /without a band code/);
+    await assert.rejects(writeZones(dir, 'shops.zones.geojson.gz', input), /without a band code/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

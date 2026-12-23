@@ -2,13 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { checkShopData, withinTolerance, type CheckInput } from './check.ts';
-import {
-  formatShopsLock,
-  parseShopsLock,
-  shopsReleaseTag,
-  shopsReleaseTitle,
-  type ShopsLock,
-} from './lock.ts';
+import { parseShopsLock, type ShopsLock } from './lock.ts';
 
 // Bands 0.5 and 1–20 km, and 21, the band beyond them.
 const ALL_BANDS = [0.5, ...Array.from({ length: 21 }, (_, i) => i + 1)];
@@ -134,16 +128,8 @@ const lock: ShopsLock = {
   ],
 };
 
-test('the tag and title follow the date and the content hash', () => {
-  assert.equal(
-    shopsReleaseTag(new Date('2026-12-19T08:00:00Z'), '0123abcdef'),
-    'shops-2026-12-19-0123abcd',
-  );
-  assert.equal(shopsReleaseTitle('shops-2026-12-19-0123abcd'), 'Grocery shops 2026-12-19');
-});
-
-test('the lock file round-trips and rejects bad content, naming it', () => {
-  assert.deepEqual(parseShopsLock(JSON.parse(formatShopsLock(lock)), 'x'), lock);
+test('the shop lock file is read and rejects bad content, naming it', () => {
+  assert.deepEqual(parseShopsLock(JSON.parse(JSON.stringify(lock)), 'x'), lock);
   assert.throws(
     () => parseShopsLock({ ...lock, tag: 'stats-2026-12-19-0123abcd' }, 'data/shops.lock.json'),
     /data\/shops\.lock\.json: bad tag/,
