@@ -27,9 +27,17 @@ const MAX_COUNT = 20_000;
 const SHARE = [0, 100] as const;
 const COUNT = [0, MAX_COUNT] as const;
 
-// Coverage: about 3,000 of the 3,018 areas have buildings. The ranges are provisional, measured on
-// the package of 22 December 2026 (2,985 areas with a median year, 2,967 with a heating share).
-const STOCK_COVERAGE = [2700, 3018] as const;
+// Coverage: the areas with a value in the latest period, measured on the package of 23 December
+// 2026 and allowed to fall about 3 % (some 90 areas) below that before the run fails. 3,004 of the
+// 3,018 areas have dwellings; 2,985 of them have enough dwellings with a known year for the median
+// and the shares; 2,967 have enough with a known heating source.
+const ALL_AREAS = 3018;
+/** Series with a value wherever an area has dwellings (measured 3,004). */
+const DWELLING_COVERAGE = [2920, ALL_AREAS] as const;
+/** Series that need enough dwellings with a known completion year (measured 2,985). */
+const YEAR_COVERAGE = [2900, ALL_AREAS] as const;
+/** The district heating share, which needs enough dwellings with a known heating source (measured 2,967). */
+const HEATING_COVERAGE = [2880, ALL_AREAS] as const;
 
 /** Areas with dwellings, so the series has a value there; else missing. */
 const withStock = (f: AreaFigures, v: number): number | null => (f.dwellings > 0 ? v : null);
@@ -40,7 +48,7 @@ export function buildingSeries(snapshotYear: number): readonly BuildingSeriesSpe
       id: 'building_year_median',
       unit: 'year',
       bounds: [1800, snapshotYear],
-      coverage: STOCK_COVERAGE,
+      coverage: YEAR_COVERAGE,
       periods: 'snapshot',
       value: (f) => f.yearMedian,
     },
@@ -48,7 +56,7 @@ export function buildingSeries(snapshotYear: number): readonly BuildingSeriesSpe
       id: 'dwellings_built_2000_share',
       unit: '%',
       bounds: SHARE,
-      coverage: STOCK_COVERAGE,
+      coverage: YEAR_COVERAGE,
       periods: 'snapshot',
       value: (f) => f.built2000Share,
     },
@@ -56,7 +64,7 @@ export function buildingSeries(snapshotYear: number): readonly BuildingSeriesSpe
       id: 'dwellings_built_pre1970_share',
       unit: '%',
       bounds: SHARE,
-      coverage: STOCK_COVERAGE,
+      coverage: YEAR_COVERAGE,
       periods: 'snapshot',
       value: (f) => f.builtPre1970Share,
     },
@@ -64,7 +72,7 @@ export function buildingSeries(snapshotYear: number): readonly BuildingSeriesSpe
       id: 'district_heating_share',
       unit: '%',
       bounds: SHARE,
-      coverage: [2600, 3018],
+      coverage: HEATING_COVERAGE,
       periods: 'snapshot',
       value: (f) => f.districtHeatingShare,
     },
@@ -72,7 +80,7 @@ export function buildingSeries(snapshotYear: number): readonly BuildingSeriesSpe
       id: 'dwellings_completed',
       unit: 'dwellings',
       bounds: COUNT,
-      coverage: STOCK_COVERAGE,
+      coverage: DWELLING_COVERAGE,
       periods: 'yearly',
       value: (f, year) => f.completed[year] ?? null,
     },
@@ -80,7 +88,7 @@ export function buildingSeries(snapshotYear: number): readonly BuildingSeriesSpe
       id: 'dwellings_under_construction',
       unit: 'dwellings',
       bounds: COUNT,
-      coverage: STOCK_COVERAGE,
+      coverage: DWELLING_COVERAGE,
       periods: 'snapshot',
       value: (f) => withStock(f, f.underConstruction),
     },
@@ -88,7 +96,7 @@ export function buildingSeries(snapshotYear: number): readonly BuildingSeriesSpe
       id: 'dwellings_permitted',
       unit: 'dwellings',
       bounds: COUNT,
-      coverage: STOCK_COVERAGE,
+      coverage: DWELLING_COVERAGE,
       periods: 'snapshot',
       value: (f) => withStock(f, f.permitted),
     },
@@ -97,7 +105,7 @@ export function buildingSeries(snapshotYear: number): readonly BuildingSeriesSpe
       unit: '%',
       // Coming supply can exceed the current stock in an area being built from scratch.
       bounds: [0, 10_000],
-      coverage: STOCK_COVERAGE,
+      coverage: YEAR_COVERAGE,
       periods: 'snapshot',
       value: (f) => f.supplyShare,
     },
