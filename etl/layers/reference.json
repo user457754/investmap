@@ -134,12 +134,13 @@
     },
     {
       "layer": "school",
-      "name": "Nauvo (Nagu), Sorpo",
+      "name": "Nauvo (Nagu), Innamo (no car ferry)",
       "lon": 21.753885,
       "lat": 60.246124,
-      "km": 17.1,
+      "km": null,
       "shop": "Kyrkbackens skola",
-      "measured": "2026-12-23"
+      "measured": "2026-12-23",
+      "note": "OSRM gives 17.1 km, of which 15.8 km is a ferry that OpenStreetMap does not tag as carrying cars. Only car ferries count, so no road distance is expected."
     },
     {
       "layer": "school",
