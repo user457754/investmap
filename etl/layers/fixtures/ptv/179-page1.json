@@ -1,0 +1,809 @@
+{
+  "pageNumber": 1,
+  "pageSize": 100,
+  "pageCount": 1,
+  "itemList": [
+    {
+      "id": "b513a58b-49e7-40f5-874f-d5ccc955b841",
+      "sourceId": null,
+      "oid": null,
+      "serviceChannelType": "ServiceLocation",
+      "organizationId": "d0888725-7909-478e-a74d-9c2e01eaf28c",
+      "serviceChannelNames": [
+        {
+          "language": "fi",
+          "value": "Vesangan päiväkotikoulu",
+          "type": "Name"
+        }
+      ],
+      "displayNameType": [
+        {
+          "type": "Name",
+          "language": "fi"
+        }
+      ],
+      "areaType": "LimitedType",
+      "addresses": [
+        {
+          "type": "Location",
+          "subType": "Single",
+          "postOfficeBoxAddress": null,
+          "streetAddress": {
+            "street": [
+              {
+                "value": "Rientolantie",
+                "language": "fi"
+              },
+              {
+                "value": "Rientolantie",
+                "language": "sv"
+              },
+              {
+                "value": "Rientolantie",
+                "language": "en"
+              },
+              {
+                "value": "Rientolantie",
+                "language": "se"
+              },
+              {
+                "value": "Rientolantie",
+                "language": "smn"
+              },
+              {
+                "value": "Rientolantie",
+                "language": "sms"
+              }
+            ],
+            "streetNumber": "40",
+            "postalCode": "41940",
+            "postOffice": [
+              {
+                "value": "VESANKA",
+                "language": "se"
+              },
+              {
+                "value": "VESANKA",
+                "language": "smn"
+              },
+              {
+                "value": "VESANKA",
+                "language": "sv"
+              },
+              {
+                "value": "VESANKA",
+                "language": "sms"
+              },
+              {
+                "value": "VESANKA",
+                "language": "en"
+              },
+              {
+                "value": "VESANKA",
+                "language": "fi"
+              }
+            ],
+            "municipality": {
+              "code": "179",
+              "name": [
+                {
+                  "value": "Jyväskylä",
+                  "language": "smn"
+                },
+                {
+                  "value": "Jyväskylä",
+                  "language": "sms"
+                },
+                {
+                  "value": "Jyväskylä",
+                  "language": "fi"
+                },
+                {
+                  "value": "Jyväskylä",
+                  "language": "en"
+                },
+                {
+                  "value": "Jyväskylä",
+                  "language": "se"
+                },
+                {
+                  "value": "Jyväskylä",
+                  "language": "sv"
+                }
+              ]
+            },
+            "additionalInformation": [
+              {
+                "value": null,
+                "language": "fi"
+              }
+            ],
+            "latitude": "6905009.209",
+            "longitude": "425919.062",
+            "coordinateState": "Ok"
+          },
+          "otherAddress": null,
+          "locationAbroad": null,
+          "entrances": [],
+          "country": "FI"
+        }
+      ],
+      "services": [
+        {
+          "service": {
+            "id": "09ac732c-5cea-4814-8dca-da46ecaeb7fe",
+            "name": "Perusopetuksen iltapäivätoiminta"
+          },
+          "serviceChargeType": null,
+          "description": [],
+          "extraTypes": [],
+          "serviceHours": [],
+          "contactDetails": null,
+          "digitalAuthorizations": [],
+          "modified": "2017-06-08T11:43:12.682056"
+        },
+        {
+          "service": {
+            "id": "69cd72de-f9cc-4cf7-9b4e-e51c4b2d9f5f",
+            "name": "Varhaiskasvatus esiopetusikäisille päiväkodissa"
+          },
+          "serviceChargeType": null,
+          "description": [],
+          "extraTypes": [],
+          "serviceHours": [],
+          "contactDetails": null,
+          "digitalAuthorizations": [],
+          "modified": "2017-06-20T10:58:12.256305"
+        },
+        {
+          "service": {
+            "id": "c395191f-8f20-4cbb-be9b-143c48a7caee",
+            "name": "Ruokailu päiväkodeissa, esikoulussa ja kouluissa"
+          },
+          "serviceChargeType": null,
+          "description": [],
+          "extraTypes": [],
+          "serviceHours": [],
+          "contactDetails": null,
+          "digitalAuthorizations": [],
+          "modified": "2024-08-21T09:26:54.305838"
+        }
+      ],
+      "publishingStatus": "Published",
+      "modified": "2026-04-29T07:26:14.41521",
+      "responsibleSoteOrganization": null,
+      "ontologyTerms": [
+        {
+          "name": [
+            {
+              "value": "specialelever",
+              "language": "sv"
+            },
+            {
+              "value": "pupils with special needs",
+              "language": "en"
+            },
+            {
+              "value": "erityisoppilaat",
+              "language": "fi"
+            }
+          ],
+          "code": null,
+          "ontologyType": "YSO",
+          "uri": "http://www.yso.fi/onto/koko/p8523",
+          "parentId": null,
+          "parentUri": "http://www.yso.fi/onto/koko/p74125"
+        },
+        {
+          "name": [
+            {
+              "value": "grundskolan",
+              "language": "sv"
+            },
+            {
+              "value": "comprehensive school",
+              "language": "en"
+            },
+            {
+              "value": "peruskoulu",
+              "language": "fi"
+            }
+          ],
+          "code": null,
+          "ontologyType": "JUPO",
+          "uri": "http://www.yso.fi/onto/koko/p14592",
+          "parentId": null,
+          "parentUri": "http://www.yso.fi/onto/koko/p48279"
+        },
+        {
+          "name": [
+            {
+              "value": "morning activities",
+              "language": "en"
+            },
+            {
+              "value": "aamupäivätoiminta",
+              "language": "fi"
+            },
+            {
+              "value": "morgonverksamhet",
+              "language": "sv"
+            }
+          ],
+          "code": null,
+          "ontologyType": "JUPO",
+          "uri": "http://www.yso.fi/onto/koko/p18951",
+          "parentId": null,
+          "parentUri": "http://www.yso.fi/onto/koko/p34717"
+        },
+        {
+          "name": [
+            {
+              "value": "förskolan",
+              "language": "sv"
+            },
+            {
+              "value": "preschool",
+              "language": "en"
+            },
+            {
+              "value": "esikoulu",
+              "language": "fi"
+            }
+          ],
+          "code": null,
+          "ontologyType": "YSO",
+          "uri": "http://www.yso.fi/onto/koko/p11630",
+          "parentId": null,
+          "parentUri": "http://www.yso.fi/onto/koko/p48279"
+        },
+        {
+          "name": [
+            {
+              "value": "municipal nursery schools",
+              "language": "en"
+            },
+            {
+              "value": "kunnalliset päiväkodit",
+              "language": "fi"
+            },
+            {
+              "value": "kommunala daghem",
+              "language": "sv"
+            }
+          ],
+          "code": null,
+          "ontologyType": "JUPO",
+          "uri": "http://www.yso.fi/onto/koko/p69458",
+          "parentId": null,
+          "parentUri": "http://www.yso.fi/onto/koko/p34607"
+        },
+        {
+          "name": [
+            {
+              "value": "nursery school care",
+              "language": "en"
+            },
+            {
+              "value": "dagvård",
+              "language": "sv"
+            },
+            {
+              "value": "päiväkotihoito",
+              "language": "fi"
+            }
+          ],
+          "code": null,
+          "ontologyType": "JUPO",
+          "uri": "http://www.yso.fi/onto/koko/p69116",
+          "parentId": null,
+          "parentUri": "http://www.yso.fi/onto/koko/p9399"
+        },
+        {
+          "name": [
+            {
+              "value": "compulsory education",
+              "language": "en"
+            },
+            {
+              "value": "läroplikt",
+              "language": "sv"
+            },
+            {
+              "value": "oppivelvollisuus",
+              "language": "fi"
+            }
+          ],
+          "code": null,
+          "ontologyType": "YSO",
+          "uri": "http://www.yso.fi/onto/koko/p7089",
+          "parentId": null,
+          "parentUri": "http://www.yso.fi/onto/koko/p7187"
+        },
+        {
+          "name": [
+            {
+              "value": "grundläggande utbildning",
+              "language": "sv"
+            },
+            {
+              "value": "primary and lower secondary education",
+              "language": "en"
+            },
+            {
+              "value": "perusopetus",
+              "language": "fi"
+            }
+          ],
+          "code": null,
+          "ontologyType": "JUPO",
+          "uri": "http://www.yso.fi/onto/koko/p1275",
+          "parentId": null,
+          "parentUri": "http://www.yso.fi/onto/koko/p33827;http://www.yso.fi/onto/koko/p36950"
+        },
+        {
+          "name": [
+            {
+              "value": "varhaiskasvatus",
+              "language": "fi"
+            },
+            {
+              "value": "småbarnspedagogik",
+              "language": "sv"
+            },
+            {
+              "value": "early childhood education and care",
+              "language": "en"
+            }
+          ],
+          "code": null,
+          "ontologyType": "JUPO",
+          "uri": "http://www.yso.fi/onto/koko/p9399",
+          "parentId": null,
+          "parentUri": "http://www.yso.fi/onto/koko/p30840"
+        },
+        {
+          "name": [
+            {
+              "value": "eftermiddagsverksamhet",
+              "language": "sv"
+            },
+            {
+              "value": "afternoon activities",
+              "language": "en"
+            },
+            {
+              "value": "iltapäivätoiminta",
+              "language": "fi"
+            }
+          ],
+          "code": null,
+          "ontologyType": "YSO",
+          "uri": "http://www.yso.fi/onto/koko/p16586",
+          "parentId": null,
+          "parentUri": "http://www.yso.fi/onto/koko/p34717"
+        },
+        {
+          "name": [
+            {
+              "value": "kouluruokailu",
+              "language": "fi"
+            },
+            {
+              "value": "skolbespisning",
+              "language": "sv"
+            },
+            {
+              "value": "school catering",
+              "language": "en"
+            }
+          ],
+          "code": null,
+          "ontologyType": "JUPO",
+          "uri": "http://www.yso.fi/onto/koko/p10102",
+          "parentId": null,
+          "parentUri": "http://www.yso.fi/onto/koko/p9883"
+        },
+        {
+          "name": [
+            {
+              "value": "koulukuljetus",
+              "language": "fi"
+            },
+            {
+              "value": "skoltransport",
+              "language": "sv"
+            },
+            {
+              "value": "school transport",
+              "language": "en"
+            }
+          ],
+          "code": null,
+          "ontologyType": "JUPO",
+          "uri": "http://www.yso.fi/onto/koko/p13650",
+          "parentId": null,
+          "parentUri": "http://www.yso.fi/onto/koko/p34717;http://www.yso.fi/onto/koko/p35680"
+        },
+        {
+          "name": [
+            {
+              "value": "förskoleundervisning",
+              "language": "sv"
+            },
+            {
+              "value": "esiopetus",
+              "language": "fi"
+            },
+            {
+              "value": "preschool education",
+              "language": "en"
+            }
+          ],
+          "code": null,
+          "ontologyType": "JUPO",
+          "uri": "http://www.yso.fi/onto/koko/p5766",
+          "parentId": null,
+          "parentUri": "http://www.yso.fi/onto/koko/p33827;http://www.yso.fi/onto/koko/p36950"
+        }
+      ]
+    },
+    {
+      "id": "e27f767a-3c62-4260-9463-84121bd6713a",
+      "sourceId": null,
+      "oid": null,
+      "serviceChannelType": "ServiceLocation",
+      "organizationId": "0cfad893-5322-487d-bb96-2dc1945ba26b",
+      "serviceChannelNames": [
+        {
+          "language": "fi",
+          "value": "Höytiän koulu",
+          "type": "Name"
+        }
+      ],
+      "displayNameType": [
+        {
+          "type": "Name",
+          "language": "fi"
+        }
+      ],
+      "areaType": "LimitedType",
+      "addresses": [
+        {
+          "type": "Location",
+          "subType": "Single",
+          "postOfficeBoxAddress": null,
+          "streetAddress": {
+            "street": [
+              {
+                "value": "Höytiäntie",
+                "language": "fi"
+              },
+              {
+                "value": "Höytiäntie",
+                "language": "sv"
+              },
+              {
+                "value": "Höytiäntie",
+                "language": "en"
+              },
+              {
+                "value": "Höytiäntie",
+                "language": "se"
+              },
+              {
+                "value": "Höytiäntie",
+                "language": "smn"
+              },
+              {
+                "value": "Höytiäntie",
+                "language": "sms"
+              }
+            ],
+            "streetNumber": "634",
+            "postalCode": "41220",
+            "postOffice": [
+              {
+                "value": "HÖYTIÄ",
+                "language": "se"
+              },
+              {
+                "value": "HÖYTIÄ",
+                "language": "smn"
+              },
+              {
+                "value": "HÖYTIÄ",
+                "language": "sv"
+              },
+              {
+                "value": "HÖYTIÄ",
+                "language": "sms"
+              },
+              {
+                "value": "HÖYTIÄ",
+                "language": "en"
+              },
+              {
+                "value": "HÖYTIÄ",
+                "language": "fi"
+              }
+            ],
+            "municipality": {
+              "code": "892",
+              "name": [
+                {
+                  "value": "Uurainen",
+                  "language": "se"
+                },
+                {
+                  "value": "Uurainen",
+                  "language": "sv"
+                },
+                {
+                  "value": "Uurainen",
+                  "language": "smn"
+                },
+                {
+                  "value": "Uurainen",
+                  "language": "sms"
+                },
+                {
+                  "value": "Uurainen",
+                  "language": "fi"
+                },
+                {
+                  "value": "Uurainen",
+                  "language": "en"
+                }
+              ]
+            },
+            "additionalInformation": [],
+            "latitude": "6922509",
+            "longitude": "416080",
+            "coordinateState": "Ok"
+          },
+          "otherAddress": null,
+          "locationAbroad": null,
+          "entrances": [],
+          "country": "FI"
+        },
+        {
+          "type": "Postal",
+          "subType": "Street",
+          "postOfficeBoxAddress": null,
+          "streetAddress": {
+            "street": [
+              {
+                "value": "Höytiäntie",
+                "language": "fi"
+              },
+              {
+                "value": "Höytiäntie",
+                "language": "sv"
+              },
+              {
+                "value": "Höytiäntie",
+                "language": "en"
+              },
+              {
+                "value": "Höytiäntie",
+                "language": "se"
+              },
+              {
+                "value": "Höytiäntie",
+                "language": "smn"
+              },
+              {
+                "value": "Höytiäntie",
+                "language": "sms"
+              }
+            ],
+            "streetNumber": "634",
+            "postalCode": "41220",
+            "postOffice": [
+              {
+                "value": "HÖYTIÄ",
+                "language": "se"
+              },
+              {
+                "value": "HÖYTIÄ",
+                "language": "smn"
+              },
+              {
+                "value": "HÖYTIÄ",
+                "language": "sv"
+              },
+              {
+                "value": "HÖYTIÄ",
+                "language": "sms"
+              },
+              {
+                "value": "HÖYTIÄ",
+                "language": "en"
+              },
+              {
+                "value": "HÖYTIÄ",
+                "language": "fi"
+              }
+            ],
+            "municipality": {
+              "code": "892",
+              "name": [
+                {
+                  "value": "Uurainen",
+                  "language": "se"
+                },
+                {
+                  "value": "Uurainen",
+                  "language": "sv"
+                },
+                {
+                  "value": "Uurainen",
+                  "language": "smn"
+                },
+                {
+                  "value": "Uurainen",
+                  "language": "sms"
+                },
+                {
+                  "value": "Uurainen",
+                  "language": "fi"
+                },
+                {
+                  "value": "Uurainen",
+                  "language": "en"
+                }
+              ]
+            },
+            "additionalInformation": [],
+            "latitude": "6922509",
+            "longitude": "416080",
+            "coordinateState": "Ok"
+          },
+          "otherAddress": null,
+          "locationAbroad": null,
+          "entrances": [],
+          "country": "FI"
+        }
+      ],
+      "services": [
+        {
+          "service": {
+            "id": "778cd3b6-4340-484d-8562-0f36c3ff4591",
+            "name": "Opiskeluhuollon kuraattori- ja psykologipalvelut peruskoululaisille"
+          },
+          "serviceChargeType": null,
+          "description": [],
+          "extraTypes": [],
+          "serviceHours": [],
+          "contactDetails": null,
+          "digitalAuthorizations": [],
+          "modified": "2024-12-03T09:49:24.98223"
+        },
+        {
+          "service": {
+            "id": "48a25b87-3b57-4c58-8c4b-01ecae1d180e",
+            "name": "Kouluterveydenhuolto"
+          },
+          "serviceChargeType": null,
+          "description": [],
+          "extraTypes": [],
+          "serviceHours": [],
+          "contactDetails": null,
+          "digitalAuthorizations": [],
+          "modified": "2024-12-03T09:49:38.86732"
+        }
+      ],
+      "publishingStatus": "Published",
+      "modified": "2026-05-05T21:07:26.686",
+      "responsibleSoteOrganization": null,
+      "ontologyTerms": [
+        {
+          "name": [
+            {
+              "value": "health services",
+              "language": "en"
+            },
+            {
+              "value": "terveyspalvelut",
+              "language": "fi"
+            },
+            {
+              "value": "hälsovårdstjänster",
+              "language": "sv"
+            }
+          ],
+          "code": null,
+          "ontologyType": "JUPO",
+          "uri": "http://www.yso.fi/onto/koko/p12249",
+          "parentId": null,
+          "parentUri": "http://www.yso.fi/onto/koko/p36438"
+        },
+        {
+          "name": [
+            {
+              "value": "studenthälsovård",
+              "language": "sv"
+            },
+            {
+              "value": "opiskeluterveydenhuolto",
+              "language": "fi"
+            },
+            {
+              "value": "student health service",
+              "language": "en"
+            }
+          ],
+          "code": null,
+          "ontologyType": "JUPO",
+          "uri": "http://www.yso.fi/onto/koko/p51985",
+          "parentId": null,
+          "parentUri": "http://www.yso.fi/onto/koko/p2062"
+        },
+        {
+          "name": [
+            {
+              "value": "skolpsykologer",
+              "language": "sv"
+            },
+            {
+              "value": "school psychologists",
+              "language": "en"
+            },
+            {
+              "value": "koulupsykologit",
+              "language": "fi"
+            }
+          ],
+          "code": null,
+          "ontologyType": "YSO",
+          "uri": "http://www.yso.fi/onto/koko/p8438",
+          "parentId": null,
+          "parentUri": "http://www.yso.fi/onto/koko/p826"
+        },
+        {
+          "name": [
+            {
+              "value": "koulukuraattorit",
+              "language": "fi"
+            },
+            {
+              "value": "skolkuratorer",
+              "language": "sv"
+            },
+            {
+              "value": "school welfare officers",
+              "language": "en"
+            }
+          ],
+          "code": null,
+          "ontologyType": "YSO",
+          "uri": "http://www.yso.fi/onto/koko/p17314",
+          "parentId": null,
+          "parentUri": "http://www.yso.fi/onto/koko/p95381"
+        },
+        {
+          "name": [
+            {
+              "value": "kuraattorit (kulttuuri)",
+              "language": "fi"
+            },
+            {
+              "value": "kuratorer (kultur)",
+              "language": "sv"
+            },
+            {
+              "value": "curators (art and culture)",
+              "language": "en"
+            }
+          ],
+          "code": null,
+          "ontologyType": "YSO",
+          "uri": "http://www.yso.fi/onto/koko/p42044",
+          "parentId": null,
+          "parentUri": "http://www.yso.fi/onto/koko/p95381"
+        }
+      ]
+    }
+  ]
+}

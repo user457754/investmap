@@ -1,0 +1,521 @@
+{
+  "pageNumber": 2,
+  "pageSize": 100,
+  "pageCount": 2,
+  "itemList": [
+    {
+      "id": "f6e4fd9e-0482-4278-96f0-1eb124a05850",
+      "sourceId": null,
+      "oid": null,
+      "serviceChannelType": "ServiceLocation",
+      "organizationId": "e3823055-7c0c-4115-8059-c43313de961d",
+      "serviceChannelNames": [
+        {
+          "language": "fi",
+          "value": "Uuraisten apteekki",
+          "type": "Name"
+        }
+      ],
+      "displayNameType": [
+        {
+          "type": "Name",
+          "language": "fi"
+        }
+      ],
+      "areaType": "LimitedType",
+      "addresses": [
+        {
+          "type": "Location",
+          "subType": "Single",
+          "postOfficeBoxAddress": null,
+          "streetAddress": {
+            "street": [
+              {
+                "value": "Virastotie",
+                "language": "fi"
+              },
+              {
+                "value": "Virastotie",
+                "language": "sv"
+              },
+              {
+                "value": "Virastotie",
+                "language": "en"
+              },
+              {
+                "value": "Virastotie",
+                "language": "se"
+              },
+              {
+                "value": "Virastotie",
+                "language": "smn"
+              },
+              {
+                "value": "Virastotie",
+                "language": "sms"
+              }
+            ],
+            "streetNumber": "2",
+            "postalCode": "41230",
+            "postOffice": [
+              {
+                "value": "UURAINEN",
+                "language": "se"
+              },
+              {
+                "value": "UURAINEN",
+                "language": "smn"
+              },
+              {
+                "value": "UURAINEN",
+                "language": "sv"
+              },
+              {
+                "value": "UURAINEN",
+                "language": "sms"
+              },
+              {
+                "value": "UURAINEN",
+                "language": "en"
+              },
+              {
+                "value": "UURAINEN",
+                "language": "fi"
+              }
+            ],
+            "municipality": {
+              "code": "892",
+              "name": [
+                {
+                  "value": "Uurainen",
+                  "language": "se"
+                },
+                {
+                  "value": "Uurainen",
+                  "language": "sv"
+                },
+                {
+                  "value": "Uurainen",
+                  "language": "smn"
+                },
+                {
+                  "value": "Uurainen",
+                  "language": "sms"
+                },
+                {
+                  "value": "Uurainen",
+                  "language": "fi"
+                },
+                {
+                  "value": "Uurainen",
+                  "language": "en"
+                }
+              ]
+            },
+            "additionalInformation": [],
+            "latitude": "6930901",
+            "longitude": "419498",
+            "coordinateState": "Ok"
+          },
+          "otherAddress": null,
+          "locationAbroad": null,
+          "entrances": [],
+          "country": "FI"
+        }
+      ],
+      "services": [
+        {
+          "service": {
+            "id": "906c692b-3aff-47e8-9986-3d277928e4f9",
+            "name": "Apteekkipalvelut"
+          },
+          "serviceChargeType": null,
+          "description": [],
+          "extraTypes": [],
+          "serviceHours": [],
+          "contactDetails": {
+            "emails": [],
+            "phoneNumbers": [],
+            "webPages": [
+              {
+                "url": "https://www.apteekki.fi/",
+                "value": "Tiedot apteekin aukioloajoista sekä kattavan kuvauksen apteekin tarjoamista palveluista",
+                "language": "fi"
+              }
+            ],
+            "addresses": []
+          },
+          "digitalAuthorizations": [],
+          "modified": "2021-03-01T14:16:14.056185"
+        }
+      ],
+      "publishingStatus": "Published",
+      "modified": "2026-12-21T14:17:38.785018",
+      "responsibleSoteOrganization": null,
+      "ontologyTerms": [
+        {
+          "name": [
+            {
+              "value": "egenvårdsläkemedel",
+              "language": "sv"
+            },
+            {
+              "value": "nonprescription drugs",
+              "language": "en"
+            },
+            {
+              "value": "itsehoitolääkkeet",
+              "language": "fi"
+            }
+          ],
+          "code": null,
+          "ontologyType": "YSO",
+          "uri": "http://www.yso.fi/onto/koko/p52050",
+          "parentId": null,
+          "parentUri": "http://www.yso.fi/onto/koko/p34822"
+        },
+        {
+          "name": [
+            {
+              "value": "apotek",
+              "language": "sv"
+            },
+            {
+              "value": "apteekit",
+              "language": "fi"
+            },
+            {
+              "value": "pharmacies",
+              "language": "en"
+            }
+          ],
+          "code": null,
+          "ontologyType": "JUPO",
+          "uri": "http://www.yso.fi/onto/koko/p33193",
+          "parentId": null,
+          "parentUri": "http://www.yso.fi/onto/koko/p36648;http://www.yso.fi/onto/koko/p66626"
+        },
+        {
+          "name": [
+            {
+              "value": "medicines",
+              "language": "en"
+            },
+            {
+              "value": "läkemedel",
+              "language": "sv"
+            },
+            {
+              "value": "lääkkeet",
+              "language": "fi"
+            }
+          ],
+          "code": null,
+          "ontologyType": "JUPO",
+          "uri": "http://www.yso.fi/onto/koko/p34822",
+          "parentId": null,
+          "parentUri": "http://www.yso.fi/onto/koko/p35700"
+        },
+        {
+          "name": [
+            {
+              "value": "terveysneuvonta",
+              "language": "fi"
+            },
+            {
+              "value": "healthcare guidance",
+              "language": "en"
+            },
+            {
+              "value": "hälsorådgivning",
+              "language": "sv"
+            }
+          ],
+          "code": null,
+          "ontologyType": "YSO",
+          "uri": "http://www.yso.fi/onto/koko/p11015",
+          "parentId": null,
+          "parentUri": "http://www.yso.fi/onto/koko/p48187;http://www.yso.fi/onto/koko/p35080"
+        },
+        {
+          "name": [
+            {
+              "value": "medication counselling",
+              "language": "en"
+            },
+            {
+              "value": "lääkeneuvonta",
+              "language": "fi"
+            },
+            {
+              "value": "medicinrådgivning",
+              "language": "sv"
+            }
+          ],
+          "code": null,
+          "ontologyType": "YSO",
+          "uri": "http://www.yso.fi/onto/koko/p52178",
+          "parentId": null,
+          "parentUri": "http://www.yso.fi/onto/koko/p35080"
+        }
+      ]
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "sourceId": null,
+      "oid": null,
+      "serviceChannelType": "ServiceLocation",
+      "organizationId": "e3823055-7c0c-4115-8059-c43313de961d",
+      "serviceChannelNames": [
+        {
+          "language": "fi",
+          "value": "Uuraisten apteekki",
+          "type": "Name"
+        }
+      ],
+      "displayNameType": [
+        {
+          "type": "Name",
+          "language": "fi"
+        }
+      ],
+      "areaType": "LimitedType",
+      "addresses": [
+        {
+          "type": "Location",
+          "subType": "Single",
+          "postOfficeBoxAddress": null,
+          "streetAddress": {
+            "street": [
+              {
+                "value": "Virastotie",
+                "language": "fi"
+              },
+              {
+                "value": "Virastotie",
+                "language": "sv"
+              },
+              {
+                "value": "Virastotie",
+                "language": "en"
+              },
+              {
+                "value": "Virastotie",
+                "language": "se"
+              },
+              {
+                "value": "Virastotie",
+                "language": "smn"
+              },
+              {
+                "value": "Virastotie",
+                "language": "sms"
+              }
+            ],
+            "streetNumber": "2",
+            "postalCode": "41230",
+            "postOffice": [
+              {
+                "value": "UURAINEN",
+                "language": "se"
+              },
+              {
+                "value": "UURAINEN",
+                "language": "smn"
+              },
+              {
+                "value": "UURAINEN",
+                "language": "sv"
+              },
+              {
+                "value": "UURAINEN",
+                "language": "sms"
+              },
+              {
+                "value": "UURAINEN",
+                "language": "en"
+              },
+              {
+                "value": "UURAINEN",
+                "language": "fi"
+              }
+            ],
+            "municipality": {
+              "code": "892",
+              "name": [
+                {
+                  "value": "Uurainen",
+                  "language": "se"
+                },
+                {
+                  "value": "Uurainen",
+                  "language": "sv"
+                },
+                {
+                  "value": "Uurainen",
+                  "language": "smn"
+                },
+                {
+                  "value": "Uurainen",
+                  "language": "sms"
+                },
+                {
+                  "value": "Uurainen",
+                  "language": "fi"
+                },
+                {
+                  "value": "Uurainen",
+                  "language": "en"
+                }
+              ]
+            },
+            "additionalInformation": [],
+            "latitude": "6930901",
+            "longitude": "419498",
+            "coordinateState": "Ok"
+          },
+          "otherAddress": null,
+          "locationAbroad": null,
+          "entrances": [],
+          "country": "FI"
+        }
+      ],
+      "services": [
+        {
+          "service": {
+            "id": "906c692b-3aff-47e8-9986-3d277928e4f9",
+            "name": "Apteekkipalvelut"
+          },
+          "serviceChargeType": null,
+          "description": [],
+          "extraTypes": [],
+          "serviceHours": [],
+          "contactDetails": {
+            "emails": [],
+            "phoneNumbers": [],
+            "webPages": [
+              {
+                "url": "https://www.apteekki.fi/",
+                "value": "Tiedot apteekin aukioloajoista sekä kattavan kuvauksen apteekin tarjoamista palveluista",
+                "language": "fi"
+              }
+            ],
+            "addresses": []
+          },
+          "digitalAuthorizations": [],
+          "modified": "2021-03-01T14:16:14.056185"
+        }
+      ],
+      "publishingStatus": "Modified",
+      "modified": "2026-12-21T14:17:38.785018",
+      "responsibleSoteOrganization": null,
+      "ontologyTerms": [
+        {
+          "name": [
+            {
+              "value": "egenvårdsläkemedel",
+              "language": "sv"
+            },
+            {
+              "value": "nonprescription drugs",
+              "language": "en"
+            },
+            {
+              "value": "itsehoitolääkkeet",
+              "language": "fi"
+            }
+          ],
+          "code": null,
+          "ontologyType": "YSO",
+          "uri": "http://www.yso.fi/onto/koko/p52050",
+          "parentId": null,
+          "parentUri": "http://www.yso.fi/onto/koko/p34822"
+        },
+        {
+          "name": [
+            {
+              "value": "apotek",
+              "language": "sv"
+            },
+            {
+              "value": "apteekit",
+              "language": "fi"
+            },
+            {
+              "value": "pharmacies",
+              "language": "en"
+            }
+          ],
+          "code": null,
+          "ontologyType": "JUPO",
+          "uri": "http://www.yso.fi/onto/koko/p33193",
+          "parentId": null,
+          "parentUri": "http://www.yso.fi/onto/koko/p36648;http://www.yso.fi/onto/koko/p66626"
+        },
+        {
+          "name": [
+            {
+              "value": "medicines",
+              "language": "en"
+            },
+            {
+              "value": "läkemedel",
+              "language": "sv"
+            },
+            {
+              "value": "lääkkeet",
+              "language": "fi"
+            }
+          ],
+          "code": null,
+          "ontologyType": "JUPO",
+          "uri": "http://www.yso.fi/onto/koko/p34822",
+          "parentId": null,
+          "parentUri": "http://www.yso.fi/onto/koko/p35700"
+        },
+        {
+          "name": [
+            {
+              "value": "terveysneuvonta",
+              "language": "fi"
+            },
+            {
+              "value": "healthcare guidance",
+              "language": "en"
+            },
+            {
+              "value": "hälsorådgivning",
+              "language": "sv"
+            }
+          ],
+          "code": null,
+          "ontologyType": "YSO",
+          "uri": "http://www.yso.fi/onto/koko/p11015",
+          "parentId": null,
+          "parentUri": "http://www.yso.fi/onto/koko/p48187;http://www.yso.fi/onto/koko/p35080"
+        },
+        {
+          "name": [
+            {
+              "value": "medication counselling",
+              "language": "en"
+            },
+            {
+              "value": "lääkeneuvonta",
+              "language": "fi"
+            },
+            {
+              "value": "medicinrådgivning",
+              "language": "sv"
+            }
+          ],
+          "code": null,
+          "ontologyType": "YSO",
+          "uri": "http://www.yso.fi/onto/koko/p52178",
+          "parentId": null,
+          "parentUri": "http://www.yso.fi/onto/koko/p35080"
+        }
+      ]
+    }
+  ]
+}
