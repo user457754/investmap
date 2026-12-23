@@ -1,7 +1,7 @@
 // One distance layer on the map, loaded when its switch is first turned on: the dimming of
 // everything beyond the chosen road distance, the layer's places as dots, the distance control
 // and its legend line, a popup per place, and the list of places in view. Place names come from
-// OpenStreetMap and are inserted as text only.
+// the layer's data and are inserted as text only.
 //
 // The popup is the overlay's own element rather than MapLibre's, so that no MapLibre code is
 // added to what every visitor loads at start-up.
@@ -18,16 +18,19 @@ import {
   COUNT_COLOUR,
   DIM_COLOUR,
   DIM_OPACITY,
+  DOT_SIZE,
   beforeId,
   countFilter,
   dimFilter,
   dimLayer,
   dimLayerId,
+  dotImageId,
   dotLayer,
   dotLayerId,
   layerSource,
   outlineLayer,
   outlineLayerId,
+  shapeCorners,
   sourceId,
 } from './style.ts';
 import type { DistanceLayer } from './types.ts';
@@ -76,6 +79,24 @@ function el<K extends keyof HTMLElementTagNameMap>(
   return node;
 }
 
+/** Draws the layer's dot image, at twice its size for sharp screens. */
+function dotImage(layer: DistanceLayer): ImageData | null {
+  if (layer.dotShape === 'circle') return null;
+  const size = DOT_SIZE * 2;
+  const canvas = el('canvas');
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  for (const [x, y] of shapeCorners(layer.dotShape, size)) ctx.lineTo(x, y);
+  ctx.closePath();
+  ctx.fillStyle = layer.dotColour;
+  ctx.fill();
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  return ctx.getImageData(0, 0, size, size);
+}
+
 /** The popup: an element over the map at the place, moved with the map. */
 function createPopup(map: MapLibreMap, layer: DistanceLayer) {
   const box = el('div', undefined, 'place-popup');
@@ -117,8 +138,9 @@ function createPopup(map: MapLibreMap, layer: DistanceLayer) {
       const name = el('strong', entry.title);
       name.id = `${layer.id}-popup-name`;
       body.replaceChildren(name);
-      if (entry.detail && entry.detail !== entry.title) body.append(el('span', entry.detail));
-      body.append(el('small', layer.texts.credit));
+      const detail = entry.detail ?? layer.kind;
+      if (detail && detail !== entry.title) body.append(el('span', detail));
+      body.append(el('small', layer.texts.credit(entry.source)));
       at = [entry.lon, entry.lat];
       box.hidden = false;
       place();
@@ -132,6 +154,7 @@ export function createDistanceOverlay(options: DistanceOverlayOptions): Distance
   const { layer, info, steps, map, controls } = options;
   const { id, texts } = layer;
   const fields: PlaceFields = {
+    idField: layer.idField,
     titleField: layer.titleField,
     detailField: layer.detailField,
     unnamed: texts.unnamed,
@@ -145,6 +168,7 @@ export function createDistanceOverlay(options: DistanceOverlayOptions): Distance
   output.htmlFor.add(`${id}-km`);
   const head = el('div', undefined, 'dlayer-distance');
   head.append(label, output);
+  controls.style.setProperty('--dot', layer.dotColour);
   const range = el('input');
   range.type = 'range';
   range.id = `${id}-km`;
@@ -316,6 +340,10 @@ export function createDistanceOverlay(options: DistanceOverlayOptions): Distance
     if (!map.getSource(sourceId(layer))) {
       map.addSource(sourceId(layer), layerSource(layer, options.tilesUrl));
       map.addLayer(dimLayer(layer, km), beforeId(map.getStyle().layers, 'dim'));
+      const image = dotImage(layer);
+      if (image && !map.hasImage(dotImageId(layer))) {
+        map.addImage(dotImageId(layer), image, { pixelRatio: 2 });
+      }
       map.addLayer(dotLayer(layer), beforeId(map.getStyle().layers, 'dot'));
     }
     paint(km);
@@ -362,6 +390,9 @@ export interface LayerSwitch {
 /** Each layer's definition, loaded with the first use of that layer. */
 const DEFINITIONS: Record<string, () => Promise<DistanceLayer>> = {
   shops: () => import('./shops.ts').then((m) => m.shopsLayer),
+  school: () => import('./schools.ts').then((m) => m.schoolLayer),
+  upper: () => import('./schools.ts').then((m) => m.upperLayer),
+  daycare: () => import('./daycares.ts').then((m) => m.daycareLayer),
 };
 
 export interface ConnectOptions {

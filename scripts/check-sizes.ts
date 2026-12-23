@@ -32,8 +32,8 @@ export const BUDGETS = {
   /** Any single area series file, loaded when an area of its prefix is selected; municipality
    * series files included. */
   areaSeries: 60_000,
-  /** The grocery shop layer's code and CSS (the distance layer overlay and the shop layer's
-   * definition), loaded when the layer is first turned on. */
+  /** The distance layers' code and CSS (the overlay and every layer's definition), loaded when a
+   * layer is first turned on. */
   shops: 25_000,
   /** Any single tile of a distance layer; measured for each layer the data manifest names. */
   layerTile: 100_000,
@@ -89,8 +89,13 @@ const WORKER = /^maplibre\/maplibre-gl-worker\.[^/]+\.mjs$/;
 const MAP_ENGINE_CHUNK = 'maplibre';
 /** The source module the area panel's code is loaded from on demand. */
 export const PANEL_ENTRY = 'src/panel/panel.ts';
-/** The source modules the shop layer's overlay code is loaded from on demand. */
-export const SHOPS_ENTRIES = ['src/distance-layers/overlay.ts', 'src/distance-layers/shops.ts'];
+/** The source modules the distance layers' code is loaded from on demand. */
+export const SHOPS_ENTRIES = [
+  'src/distance-layers/overlay.ts',
+  'src/distance-layers/shops.ts',
+  'src/distance-layers/schools.ts',
+  'src/distance-layers/daycares.ts',
+];
 /** The Kunta level's code, loaded when the level is first chosen. */
 export const KUNTA_ENTRY = 'src/kunta/level.ts';
 /** Budgets measured as their largest file rather than as a sum. */

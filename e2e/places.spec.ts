@@ -1,0 +1,181 @@
+// Browser tests of the school and daycare layers, against the built site. Each layer's test is
+// skipped when the site was built from a release without that layer; without its data the layer's
+// switch is hidden, which a test of its own checks. Every request to another host is aborted.
+
+import { expect, test, type Page } from '@playwright/test';
+
+/** Kuokkala in Jyväskylä, with schools and daycares in view. */
+const KUOKKALA = '#v=2&map=13/62.2187/25.7174';
+/** Kuokkala has no upper secondary school in view; the centre of Jyväskylä has several. */
+const CENTRE = '#v=2&map=13/62.2461/25.7264';
+
+const LAYERS = [
+  {
+    id: 'school',
+    view: KUOKKALA,
+    name: 'Peruskoulut',
+    km: 3,
+    legend: 'Kirkas alue: peruskoulu alle 3 km tietä pitkin',
+    list: /^Näkyvät peruskoulut \(\d+\)$/,
+    kind: /peruskoulu|perus- ja lukioasteen koulu/,
+    source: /Tilastokeskus$/,
+  },
+  {
+    id: 'upper',
+    view: CENTRE,
+    name: 'Lukiot',
+    km: 10,
+    legend: 'Kirkas alue: lukio alle 10 km tietä pitkin',
+    list: /^Näkyvät lukiot \(\d+\)$/,
+    kind: /lukio|perus- ja lukioasteen koulu/,
+    source: /Tilastokeskus$/,
+  },
+  {
+    id: 'daycare',
+    view: KUOKKALA,
+    name: 'Päiväkodit',
+    km: 3,
+    legend: 'Kirkas alue: päiväkoti alle 3 km tietä pitkin',
+    list: /^Näkyvät päiväkodit \(\d+\)$/,
+    kind: /päiväkoti/,
+    source: /(Suomi\.fi-palvelutietovaranto|© OpenStreetMap contributors)$/,
+  },
+] as const;
+
+interface PlaceMap {
+  loaded(): boolean;
+  getFilter(id: string): unknown;
+  getStyle(): { layers: { id: string }[] };
+  project(lngLat: [number, number]): { x: number; y: number };
+  once(event: string, listener: () => void): void;
+  triggerRepaint(): void;
+  queryRenderedFeatures(options: { layers: string[] }): {
+    properties: Record<string, unknown>;
+    geometry: { coordinates: [number, number] };
+  }[];
+}
+
+type E2eWindow = { __investmap?: { map: PlaceMap } };
+
+async function openMap(page: Page, hash: string): Promise<{ errors: string[]; tiles: string[] }> {
+  const session = { errors: [] as string[], tiles: [] as string[] };
+  const local = new URL(test.info().project.use.baseURL ?? '').host;
+  page.on('pageerror', (error) => session.errors.push(error.message));
+  page.on('request', (request) => {
+    const path = new URL(request.url()).pathname;
+    if (path.startsWith('/k/')) session.tiles.push(path);
+  });
+  await page.route('**/*', (route) =>
+    new URL(route.request().url()).host === local ? route.fallback() : route.abort(),
+  );
+  await page.goto(`/?e2e${hash}`);
+  await page.waitForFunction(
+    () => (window as unknown as E2eWindow).__investmap?.map.loaded() === true,
+  );
+  return session;
+}
+
+async function builtLayers(page: Page): Promise<Record<string, unknown>> {
+  const response = await page.request.get('/data-manifest.json');
+  return (await response.json()) as Record<string, unknown>;
+}
+
+const waitForIdle = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        const map = (window as unknown as E2eWindow).__investmap?.map;
+        if (!map) return resolve();
+        map.once('idle', () => resolve());
+        map.triggerRepaint();
+      }),
+  );
+
+const layerIds = (page: Page) =>
+  page.evaluate(
+    () =>
+      (window as unknown as E2eWindow).__investmap?.map.getStyle().layers.map((l) => l.id) ?? [],
+  );
+
+/** The page point of the drawn dot nearest the map's centre, and its place's name. */
+const nearestDot = (page: Page, layer: string) =>
+  page.evaluate((id) => {
+    const map = (window as unknown as E2eWindow).__investmap?.map;
+    const box = document.querySelector('#map canvas')?.getBoundingClientRect();
+    if (!map || !box) return null;
+    const dots = map.queryRenderedFeatures({ layers: [id] }).map((f) => {
+      const p = map.project(f.geometry.coordinates);
+      const d = (p.x - box.width / 2) ** 2 + (p.y - box.height / 2) ** 2;
+      return { x: p.x + box.left, y: p.y + box.top, name: String(f.properties['name']), d };
+    });
+    return dots.sort((a, b) => a.d - b.d)[0] ?? null;
+  }, layer);
+
+test.describe('school and daycare layers', () => {
+  test.use({ viewport: { width: 1280, height: 800 }, isMobile: false, hasTouch: false });
+
+  for (const layer of LAYERS) {
+    test(`${layer.name}: on with its default distance, dots and list, a dot's details, and off`, async ({
+      page,
+    }) => {
+      test.skip(!(layer.id in (await builtLayers(page))), 'the release has no such layer');
+      // The first draw of a layer takes over 5 s on a slow machine.
+      test.setTimeout(60_000);
+      const session = await openMap(page, layer.view);
+      const toggle = page.getByRole('switch', { name: layer.name });
+      await expect(toggle).not.toBeChecked();
+      expect(session.tiles).toEqual([]);
+
+      await toggle.check();
+      await expect(toggle).not.toHaveAttribute('aria-busy', 'true', { timeout: 30_000 });
+      await expect(page.locator(`#${layer.id}-km-out`)).toHaveText(`${layer.km} km`);
+      await expect(page.locator(`#${layer.id}-legend`)).toHaveText(layer.legend);
+      const filter = await page.evaluate(
+        (id) => (window as unknown as E2eWindow).__investmap?.map.getFilter(id),
+        `${layer.id}-dim`,
+      );
+      expect(filter).toEqual(['>', ['get', 'km'], layer.km]);
+      expect(session.tiles.length).toBeGreaterThan(0);
+      await expect(page.getByRole('switch', { name: 'Ruokakaupat' })).not.toBeChecked();
+
+      await waitForIdle(page);
+      const summary = page.locator(`#${layer.id}-list summary`);
+      await expect(summary).toHaveText(layer.list);
+      await summary.click();
+      await expect(page.locator(`#${layer.id}-list li button`).first()).toBeVisible();
+
+      const dot = await nearestDot(page, `${layer.id}-dot`);
+      expect(dot).not.toBeNull();
+      if (!dot) return;
+      await page.mouse.click(dot.x, dot.y);
+      const popup = page.locator('.place-popup:visible');
+      await expect(popup.locator('strong')).toHaveText(dot.name);
+      await expect(popup.locator('span')).toHaveText(layer.kind);
+      await expect(popup.locator('small')).toHaveText(layer.source);
+      await expect(page.locator('#area-panel')).toBeHidden();
+
+      await toggle.uncheck();
+      await expect(page.locator(`#${layer.id}-controls`)).toBeHidden();
+      await expect(popup).toHaveCount(0);
+      const ids = await layerIds(page);
+      expect(ids).not.toContain(`${layer.id}-dim`);
+      expect(ids).not.toContain(`${layer.id}-dot`);
+      expect(session.errors).toEqual([]);
+    });
+  }
+
+  test('Build without a layer: its switch is not shown and the others work', async ({ page }) => {
+    await page.route('**/data-manifest.json', async (route) => {
+      const response = await route.fetch();
+      const json = (await response.json()) as Record<string, unknown>;
+      await route.fulfill({ response, json: { ...json, daycare: undefined } });
+    });
+    const session = await openMap(page, KUOKKALA);
+    await expect(page.getByRole('switch', { name: 'Päiväkodit' })).toHaveCount(0);
+    const shops = page.getByRole('switch', { name: 'Ruokakaupat' });
+    await shops.check();
+    await expect(shops).not.toHaveAttribute('aria-busy', 'true', { timeout: 20_000 });
+    await expect(page.locator('#shops-legend')).toBeVisible();
+    expect(session.errors).toEqual([]);
+  });
+});

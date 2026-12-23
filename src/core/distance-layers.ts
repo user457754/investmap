@@ -1,5 +1,5 @@
 // The distance layers the map can draw over the statistics: for each, a set of places (grocery
-// shops; later schools and others) and its road distance zones. While a layer is on, everything
+// shops, schools, daycares) and its road distance zones. While a layer is on, everything
 // further than its chosen distance is dimmed, so with several layers on, only the places within
 // every layer's distance stay bright.
 //
@@ -30,6 +30,9 @@ export const LAYER_STEPS: readonly number[] = [0.5, ...WHOLE_KM];
 /** The layers in the order of their switches and of their keys in the link. */
 export const DISTANCE_LAYERS: readonly DistanceLayerInfo[] = [
   { id: 'shops', steps: LAYER_STEPS, defaultKm: 5 },
+  { id: 'school', steps: LAYER_STEPS, defaultKm: 3 },
+  { id: 'upper', steps: LAYER_STEPS, defaultKm: 10 },
+  { id: 'daycare', steps: LAYER_STEPS, defaultKm: 3 },
 ];
 
 /**
