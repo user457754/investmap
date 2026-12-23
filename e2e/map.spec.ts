@@ -494,12 +494,15 @@ test('Start-up does not load reference data, and population change % recolours t
   expect(session.errors).toEqual([]);
 });
 
-test('the statistics are in six groups by subject, and price change keeps the dwelling type', async ({
+test('the statistics are in groups by subject, and price change keeps the dwelling type', async ({
   page,
 }) => {
   await openMap(page);
   await openControls(page);
-  await expect(page.locator('#controls .sgroup')).toHaveCount(6);
+  // The two building groups are there only when the site was built with a building release.
+  const response = await page.request.get('/data-manifest.json');
+  const { metrics } = (await response.json()) as { metrics: Record<string, unknown> };
+  const buildings = 'building_year_median' in metrics ? ['Rakennukset', 'Uudistuotanto'] : [];
   await expect(page.locator('#controls .sgroup > legend label')).toHaveText([
     'Asuntokaupat',
     'Vuokrat',
@@ -507,6 +510,7 @@ test('the statistics are in six groups by subject, and price change keeps the dw
     'Tulot',
     'Kotitaloudet',
     'Asunnot',
+    ...buildings,
   ]);
   await page.locator('#g-prices-dwelling').selectOption('row');
   await page.locator('#g-prices-metric').selectOption('price_change');

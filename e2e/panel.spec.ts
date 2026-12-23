@@ -71,6 +71,13 @@ async function tapAt(page: Page, lngLat: [number, number]): Promise<void> {
   await page.touchscreen.tap(point.x, point.y);
 }
 
+/** Skips a test of the building figures when the site was built without a building release. */
+async function needsBuildings(page: Page): Promise<void> {
+  const response = await page.request.get('/data-manifest.json');
+  const { metrics } = (await response.json()) as { metrics: Record<string, unknown> };
+  test.skip(!('building_year_median' in metrics), 'the site has no building release');
+}
+
 const panel = (page: Page) => page.locator('#area-panel');
 const body = (page: Page) => page.locator('#area-panel-body');
 const expand = (page: Page) => page.locator('#area-panel-expand');
@@ -126,6 +133,27 @@ test('40100: key figures with sources and years, context, and the series loaded 
 
   // Another dwelling type reloads nothing: the prefix's file is fetched once.
   expect(session.panelRequests.filter((p) => SERIES_FILE.test(p))).toHaveLength(1);
+  expect(session.errors).toEqual([]);
+});
+
+test('40100: building figures with the year ungrouped, and Ryhti as their source', async ({
+  page,
+}) => {
+  await needsBuildings(page);
+  const session = await openMap(page, link('40100', 's=building_year_median'));
+  await expandSheet(page);
+  await expect(figures(page).getByRole('heading', { name: 'Rakennukset' })).toBeVisible();
+  await expect(figures(page).getByRole('heading', { name: 'Uudistuotanto' })).toBeVisible();
+
+  const year = figure(page, 'Asuntojen mediaanirakennusvuosi');
+  await expect(year).toContainText(/\b(19|20)\d{2}\b/);
+  await expect(year).toContainText(/kunnan mediaani (19|20)\d{2}, \d+\. persentiili koko maassa/);
+  await expect(year).toContainText(/laskettu, Ryhti, Suomen ympäristökeskus, \d{4}/);
+  await expect(year).not.toContainText('taulukko');
+  await expect(figure(page, 'Tuleva tarjonta, % asuntokannasta')).toContainText(/\d\s%/);
+  await expect(page.locator('#legend-source')).toHaveText(
+    /Laskettu rakennustiedoista: Ryhti, Suomen ympäristökeskus, \d{4}, CC BY 4\.0/,
+  );
   expect(session.errors).toEqual([]);
 });
 
