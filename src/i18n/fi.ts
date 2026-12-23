@@ -84,6 +84,8 @@ export const fi = {
   'legend.source': 'Lähde: Tilastokeskus, taulukko {table}, {year}, CC BY 4.0',
   'legend.sourceDerived':
     'Laskettu Tilastokeskuksen tiedoista, taulukko {table}, {year}, CC BY 4.0',
+  'legend.sourceBuildings':
+    'Laskettu rakennustiedoista: Ryhti, Suomen ympäristökeskus, {year}, CC BY 4.0',
   'controls.toggle': 'Valinnat',
   'search.label': 'Hae aluetta',
   'search.placeholder': 'Postinumero, alue tai kunta',
@@ -210,6 +212,7 @@ export const fi = {
   'panel.sales': '{count} kauppaa',
   'panel.source': 'taulukko {table}, {period}',
   'panel.sourceDerived': 'laskettu, taulukko {table}, {period}',
+  'panel.sourceBuildings': 'laskettu, Ryhti, Suomen ympäristökeskus, {period}',
   'panel.context': 'kunnan mediaani {median}, {percentile}. persentiili koko maassa',
   'panel.percentile': '{percentile}. persentiili koko maassa',
   'panel.regionValue': 'maakunnan arvo: {region} {value}',

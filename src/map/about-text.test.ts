@@ -8,6 +8,7 @@ import { t } from '../i18n/index.ts';
 import {
   KUNTA_ABOUT,
   LIMITATIONS,
+  buildingsAbout,
   dateLines,
   finnishDate,
   shopAbout,
@@ -118,6 +119,35 @@ describe('shop data in the about view', () => {
     ].entries()) {
       assert.match(about.limitations[i] ?? '', new RegExp(word));
     }
+  });
+});
+
+describe('building data in the about view', () => {
+  const about = buildingsAbout({
+    tag: 'buildings-2026-12-23-45cab80c',
+    date: '2026-12-05',
+    url: 'https://github.com/o/r/releases/tag/buildings-2026-12-23-45cab80c',
+  });
+
+  test('Building data listed: Ryhti, its publisher, the package date, the licence and the release', () => {
+    assert.match(about.source, /Ryhti, Suomen ympäristökeskus \(Syke\), aineisto 5\.12\.2026/);
+    assert.match(about.licence, /Suomen ympäristökeskus, lisenssi CC BY 4\.0/);
+    assert.deepEqual(about.release, {
+      text: 'Rakennusaineiston julkaisu buildings-2026-12-23-45cab80c',
+      url: 'https://github.com/o/r/releases/tag/buildings-2026-12-23-45cab80c',
+    });
+  });
+
+  test('the counts name the building types, row houses, location and the snapshot date', () => {
+    const words = [/vain pientalot ja kerrostalot.*rivitalo/, /sijaitsee kartalla/, /5\.12\.2026/];
+    assert.equal(about.counts.length, words.length);
+    words.forEach((word, i) => assert.match(about.counts[i] ?? '', word));
+  });
+
+  test("the gaps name unknown values, both permit limits and the register's quality", () => {
+    const words = [/valmistumisvuosi tai lämmitystapa/, /24 kuukauden/, /5 vuoden/, /kunnittain/];
+    assert.equal(about.limitations.length, words.length);
+    words.forEach((word, i) => assert.match(about.limitations[i] ?? '', word));
   });
 });
 

@@ -89,6 +89,10 @@ describe('legend', () => {
       ['alle 1975', '1975–1989', '1989–1991', '1991–1994', 'vähintään 1994'],
     );
     assert.equal(close.range, '1970–1994');
+    assert.equal(
+      close.source,
+      'Laskettu rakennustiedoista: Ryhti, Suomen ympäristökeskus, 2026, CC BY 4.0',
+    );
     // Further apart, they are rounded like every other statistic: to decades.
     const wide = legendOf(Array.from({ length: 100 }, (_, i) => 1921 + i));
     assert.deepEqual(

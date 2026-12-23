@@ -152,6 +152,38 @@ test.describe('about the data', () => {
     }
   });
 
+  test('Building data: hidden without a building release; with one, Ryhti, its date and the snapshot are named', async ({
+    page,
+  }) => {
+    // The sources file with or without a building release, whichever the site was built with.
+    let buildings: object | null = null;
+    await page.route(SOURCES_FILE, async (route) => {
+      const response = await route.fetch();
+      const json = (await response.json()) as Record<string, unknown>;
+      await route.fulfill({ response, json: { ...json, buildings: buildings ?? undefined } });
+    });
+    await openMap(page);
+    await openAbout(page);
+    await expect(dialog(page).getByRole('listitem').first()).toBeVisible();
+    await expect(page.locator('.about-buildings')).toBeHidden();
+
+    const tag = 'buildings-2026-12-23-45cab80c';
+    const url = `https://github.com/o/r/releases/tag/${tag}`;
+    buildings = { tag, date: '2026-12-05', url };
+    await page.reload();
+    await openAbout(page);
+    const section = page.locator('.about-buildings');
+    await expect(
+      section.getByRole('heading', { name: 'Rakennustiedot', exact: true }),
+    ).toBeVisible();
+    await expect(section).toContainText(/Ryhti, Suomen ympäristökeskus.*5\.12\.2026/);
+    await expect(section).toContainText('CC BY 4.0');
+    await expect(section).toContainText(
+      'kuvaavat tilannetta aineiston päivänä 5.12.2026. Ne eivät ole vuoden keskiarvoja.',
+    );
+    await expect(section.getByRole('link', { name: tag })).toHaveAttribute('href', url);
+  });
+
   test('Licence and basemap: CC BY 4.0 from Statistics Finland, the area year and the basemap sources', async ({
     page,
   }) => {

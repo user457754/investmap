@@ -159,6 +159,29 @@ describe('conditions', () => {
     assert.equal(layerText('schools', 2), 'Alle 2 km tietä pitkin');
   });
 
+  test('the source line names Statistics Finland with its tables, Ryhti for building figures, or both', () => {
+    const { map } = fakeMap();
+    const built: StatCondition = {
+      choice: {
+        selection: { metric: 'building_year_median', dwellingType: 'flat2', period: '2026' },
+        min: 1990,
+      },
+      values: { v: [1995, 1980, 2001, null], s: [STATE_OK, STATE_OK, STATE_OK, STATE_OK] },
+      zones: null,
+    };
+    const [, income] = STATS;
+    assert.ok(income);
+    const conditions = createConditions({ map, manifest: MANIFEST, ids: IDS });
+    const source = (stats: StatCondition[]) => conditions.render(...input(stats), {}).legend.source;
+    const ryhti = 'Rakennustiedot: Ryhti, Suomen ympäristökeskus, CC BY 4.0';
+    assert.equal(source([income]), 'Lähde: Tilastokeskus, taulukot 12f1, CC BY 4.0');
+    assert.equal(source([built]), ryhti);
+    assert.equal(
+      source([income, built]),
+      `Lähde: Tilastokeskus, taulukot 12f1, CC BY 4.0. ${ryhti}`,
+    );
+  });
+
   test('one fill per condition under the hatching, the value colours transparent, and the outline', () => {
     const { map, layers, find } = fakeMap();
     const conditions = createConditions({ map, manifest: MANIFEST, ids: IDS });

@@ -327,6 +327,7 @@ test('the median building year reads as a year, in the figure and in its context
   const rows = (heading: string) => keyFigures(file, 0).find((g) => g.heading === heading)?.rows;
   const [year] = rows('Rakennukset') ?? [];
   assert.equal(year?.value, '1975');
+  assert.equal(year?.source, 'laskettu, Ryhti, Suomen ympäristökeskus, 2026');
   assert.match(year?.context ?? '', /\b1982\b/);
   assert.doesNotMatch(year?.context ?? '', /vuosi/);
   assert.match(rows('Uudistuotanto')?.[0]?.value ?? '', /^1\s200 asuntoa$/);

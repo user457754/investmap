@@ -3,7 +3,7 @@
 
 import type { ClassRange, Classification } from '../core/classify.ts';
 import { STATE_COARSE, STATE_OK, STATE_SUPPRESSED } from '../core/classify.ts';
-import { hasDwellingTypes, mapMetric, type Unit } from '../core/map-metrics.ts';
+import { BUILDING_SOURCE, hasDwellingTypes, mapMetric, type Unit } from '../core/map-metrics.ts';
 import type { Selection } from '../core/selection.ts';
 import { t } from '../i18n/index.ts';
 import {
@@ -76,11 +76,17 @@ export function legendModel(
         }
       : {}),
     ...(note ? { note } : {}),
-    source: t(derived ? 'legend.sourceDerived' : 'legend.source', {
+    source: t(sourceMessage(source, derived), {
       table: source,
       year: formatPeriod(selection.period),
     }),
   };
+}
+
+/** The source line: the building register for building figures, else Statistics Finland's table. */
+function sourceMessage(source: string, derived: boolean) {
+  if (source === BUILDING_SOURCE) return 'legend.sourceBuildings';
+  return derived ? 'legend.sourceDerived' : 'legend.source';
 }
 
 /**

@@ -12,7 +12,7 @@ import { periodFrequency, type DataManifest } from '../core/data-manifest.ts';
 import type { Level } from '../core/level.ts';
 import type { CountMode, LayerDistances } from '../core/distance-layers.ts';
 import { groupOf, type StatChoice } from '../core/filters.ts';
-import { mapMetric, type MetricGroup } from '../core/map-metrics.ts';
+import { BUILDING_SOURCE, mapMetric, type MetricGroup } from '../core/map-metrics.ts';
 import { isPreliminary } from '../core/selection.ts';
 import { COUNT_COLOUR, OUTLINE_COLOUR, OUTLINE_WIDTH } from '../distance-layers/style.ts';
 import { fiFilters, tf, type FiltersMessageId } from '../i18n/fi-filters.ts';
@@ -183,7 +183,7 @@ export function createConditions({ map, manifest, ids, level = 'pno' }: Conditio
         ),
         ...layerIds.map((id) => layerText(id, distances[id] ?? 0)),
       ];
-      const tables = [
+      const sources = [
         ...new Set(
           next.map(
             ({ choice }) =>
@@ -193,6 +193,11 @@ export function createConditions({ map, manifest, ids, level = 'pno' }: Conditio
           ),
         ),
       ].filter(Boolean);
+      const tables = sources.filter((s) => s !== BUILDING_SOURCE);
+      const source = [
+        ...(tables.length > 0 ? [tf('conditions.source', { tables: tables.join(', ') })] : []),
+        ...(sources.includes(BUILDING_SOURCE) ? [tf('conditions.sourceBuildings')] : []),
+      ].join('. ');
       return {
         count: { opacity, allMet: outline && layerIds.length > 0 ? allMet : null, level },
         legend: {
@@ -208,7 +213,7 @@ export function createConditions({ map, manifest, ids, level = 'pno' }: Conditio
           range: '',
           noData: tf('conditions.noData', { count: formatNumber(missing.length) }),
           note: lines.join('\n'),
-          source: tables.length > 0 ? tf('conditions.source', { tables: tables.join(', ') }) : '',
+          source,
         },
       };
     },
