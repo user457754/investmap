@@ -1,6 +1,6 @@
-// The always visible disclaimer. On narrow screens it is one line at the map's bottom edge, just
-// above the map attribution, whose height depends on the screen width; the height is followed here
-// and given to the style sheet as --attribution-height.
+// The always visible disclaimer, just above the map attribution at the map's bottom edge. The
+// attribution's height depends on the screen width and on the layers that are on; it is followed
+// here and given to the style sheet as --attribution-height.
 
 import { t } from '../i18n/index.ts';
 

@@ -248,6 +248,30 @@ test.describe('school and daycare layers', () => {
     expect(session.errors).toEqual([]);
   });
 
+  test('Every layer on: the credits take several lines and leave the disclaimer in sight', async ({
+    page,
+  }) => {
+    test.skip(!('daycare' in (await builtLayers(page))), 'the release has no daycares');
+    test.setTimeout(90_000);
+    await page.setViewportSize({ width: 1000, height: 800 });
+    const layers = '&s=price_m2.flat2&shops=5&school=3&upper=10&daycare=3&map';
+    await openMap(page, KUOKKALA.replace('&map', layers));
+    const credits = page.locator('.maplibregl-ctrl-attrib');
+    await expect(credits).toContainText('Koulut: Tilastokeskus', { timeout: 30_000 });
+    await expect(credits).toContainText('Suomi.fi-palvelutietovaranto', { timeout: 30_000 });
+    const box = async (selector: string) => {
+      const b = await page.locator(selector).boundingBox();
+      return { top: b?.y ?? 0, bottom: (b?.y ?? 0) + (b?.height ?? 0) };
+    };
+    await expect
+      .poll(
+        async () => (await box('#disclaimer')).bottom - (await box('.maplibregl-ctrl-attrib')).top,
+      )
+      .toBeLessThanOrEqual(1);
+    expect((await box('#legend')).bottom).toBeLessThanOrEqual((await box('#disclaimer')).top);
+    expect((await box('#panel')).bottom).toBeLessThanOrEqual((await box('#legend')).top);
+  });
+
   test('Build without a layer: its switch is not shown and the others work', async ({ page }) => {
     await page.route('**/data-manifest.json', async (route) => {
       const response = await route.fetch();

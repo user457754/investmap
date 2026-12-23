@@ -324,7 +324,7 @@ main {
   #legend {
     position: fixed;
     left: 0.5rem;
-    bottom: 2.25rem;
+    bottom: calc(var(--attribution-height, 0px) + 1.75rem);
     width: 16rem;
     max-height: 14rem;
     overflow-y: auto;
@@ -333,16 +333,17 @@ main {
   /* The panel ends above the legend and scrolls as a whole; a scroll inside it left part of the
      map undrawn below it in Chromium. A tall legend scrolls too. */
   #panel {
-    max-height: calc(100dvh - 18rem);
+    max-height: calc(100dvh - 19rem);
     overflow-y: auto;
     pointer-events: auto;
   }
 
-  /* Always visible: below the legend, outside the scrolling panel, so nothing runs under it. */
+  /* Always visible: below the legend and above the map attribution, which can take the whole width
+     and several lines; outside the scrolling panel, so nothing runs under it. */
   #disclaimer {
     position: fixed;
     left: 0.5rem;
-    bottom: 0.25rem;
+    bottom: var(--attribution-height, 0px);
   }
 }
 
