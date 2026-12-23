@@ -2,6 +2,15 @@
 // The service filters them (CQL2 text); the reader follows the `next` links page by page, keeps
 // only the fields the figures use, and fails when the count read differs from `numberMatched`.
 import { request, type RequestOptions } from '../http.ts';
+import {
+  type CodeList,
+  codeUri,
+  NEW_BUILDING,
+  parseCode,
+  PLANNED,
+  RESIDENTIAL_PURPOSES,
+  STARTED,
+} from './codes.ts';
 
 export const PERMIT_ITEMS_URL =
   'https://paikkatiedot.ymparisto.fi/geoserver/ryhti_permit/ogc/features/v1/collections/open_permit_building/items';
@@ -9,13 +18,14 @@ export const PERMIT_ITEMS_URL =
 /** Features per page. The service documents a cap of 3,000; it allows more, but stay below. */
 export const PERMIT_PAGE_SIZE = 1000;
 
-const CODES = 'http://uri.suomi.fi/codelist/rytj';
+const quoted = (list: CodeList, codes: Iterable<string>): string =>
+  [...codes].map((code) => `'${codeUri(list, code)}'`).join(',');
 
 /** New buildings (action 01), small or block houses (05, 06), planned or started (1, 2). */
 export const PERMIT_FILTER = [
-  `construction_action_type = '${CODES}/Rakentamistoimenpide/code/01'`,
-  `main_purpose IN ('${CODES}/avoin_rakennusluokitus/code/05','${CODES}/avoin_rakennusluokitus/code/06')`,
-  `status_of_construction_action IN ('${CODES}/rakkohteen-toimenpiteen-tila/code/1','${CODES}/rakkohteen-toimenpiteen-tila/code/2')`,
+  `construction_action_type = ${quoted('constructionAction', [NEW_BUILDING])}`,
+  `main_purpose IN (${quoted('mainPurpose', RESIDENTIAL_PURPOSES)})`,
+  `status_of_construction_action IN (${quoted('constructionStatus', [PLANNED, STARTED])})`,
 ].join(' AND ');
 
 /** One permit-phase building, trimmed to the fields the figures use. */
@@ -26,8 +36,8 @@ export interface PermitBuilding {
   /** WGS84. */
   lon: number;
   lat: number;
-  /** The construction status code URI. */
-  status: string;
+  /** The construction status: planned (`1`) or started (`2`). */
+  status: typeof PLANNED | typeof STARTED;
   /** `YYYY-MM-DD`, or null when not given. */
   decisionDate: string | null;
   startDate: string | null;
@@ -134,8 +144,17 @@ function trimFeature(feature: unknown, page: number): PermitBuilding {
   if (typeof lon !== 'number' || typeof lat !== 'number') {
     throw new Error(`${where}: no point location`);
   }
-  const status = props.status_of_construction_action;
-  if (typeof status !== 'string') throw new Error(`${where}: no construction status`);
+  const rawStatus = props.status_of_construction_action;
+  const status = parseCode(
+    'constructionStatus',
+    typeof rawStatus === 'string' ? rawStatus : null,
+    where,
+  );
+  if (status !== PLANNED && status !== STARTED) {
+    throw new Error(
+      `${where}: construction status ${JSON.stringify(rawStatus)} is neither planned nor started`,
+    );
+  }
   const apartments = props.apartment_count;
   if (apartments !== null && apartments !== undefined && !Number.isSafeInteger(apartments)) {
     throw new Error(`${where}: bad apartment_count ${JSON.stringify(apartments)}`);

@@ -43,7 +43,7 @@ test('follows the next link over two pages and trims each feature', async () => 
     permit: '302412177H',
     lon: 24.60037,
     lat: 60.16773999,
-    status: 'http://uri.suomi.fi/codelist/rytj/rakkohteen-toimenpiteen-tila/code/2',
+    status: '2',
     decisionDate: '2026-09-24',
     startDate: '2026-10-12',
     expiryDate: null,
@@ -110,5 +110,28 @@ test('a feature without a point or with a bad date fails naming the building', a
       url: URL_BASE,
     }),
     /bad decision_date "24.9.2026"/,
+  );
+});
+
+test('a status outside planned and started fails', async () => {
+  const [first] = PAGE1.features as { properties: Record<string, unknown> }[];
+  const page = {
+    ...PAGE1,
+    numberMatched: 1,
+    links: [],
+    features: [
+      {
+        ...first,
+        properties: {
+          ...first?.properties,
+          status_of_construction_action:
+            'http://uri.suomi.fi/codelist/rytj/rakkohteen-toimenpiteen-tila/code/5',
+        },
+      },
+    ],
+  };
+  await assert.rejects(
+    fetchPermits({ fetch: fakeFetch(() => json(page)).fetch, url: URL_BASE }),
+    /neither planned nor started/,
   );
 });
