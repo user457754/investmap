@@ -1,0 +1,61 @@
+{
+  "status": "released",
+  "tag": "buildings-2027-01-04-0123abcd",
+  "releaseDir": ".cache/buildings/buildings-2027-01-04-0123abcd",
+  "files": ["buildings.0123abcd.json.gz", "permits.geojson.gz", "summary.json"],
+  "lockPath": "data/buildings.lock.json",
+  "title": "Buildings 2027-01-04",
+  "notes": "Dwelling stock … Lähde: Syke. Licensed under CC BY 4.0.",
+  "report": "Ryhti building package of 2027-01-04 (Last-Modified Mon, 04 Jan 2027 05:01:38 GMT), 290,971,602 bytes (SHA-256 5e1da6599a3a6b37b608d304a5a17a8d1ad3a4c55b888352e874fa8f7685c606).\nPermit service: 14,718 new residential buildings, planned or started.\nPostal code areas of 2026.\n\nCounted: 1,417,124 residential buildings in use, 3,392,160 dwellings.\n- placed in a postal code area: 99.90 % of the dwellings (3,358 dwellings in 2,003 buildings outside every area)\n- unknown completion year: 19,077 dwellings\n- unknown heating source: 38,312 dwellings\n- permits: 4,716 started more than 5 years ago, 4,507 expired or too old, 30 outside every area, all left out\n\nAreas with a value in the latest period (change since buildings-2026-12-23-45cab80c):\n- building_year_median 2026: 2986 (+1 areas)\n- dwellings_built_2000_share 2026: 2986 (+1 areas)\n- dwellings_built_pre1970_share 2026: 2986 (+1 areas)\n- district_heating_share 2026: 2965 (-2 areas)\n- dwellings_completed 2025: 3004 (unchanged)\n- dwellings_under_construction 2026: 3004 (unchanged)\n- dwellings_permitted 2026: 3004 (unchanged)\n- supply_share 2026: 2986 (+1 areas)\n\nRelease buildings-2027-01-04-0123abcd: 3 files in .cache/buildings/buildings-2027-01-04-0123abcd.",
+  "coverage": [
+    {
+      "id": "building_year_median",
+      "period": "2026",
+      "areas": 2986,
+      "change": 1
+    },
+    {
+      "id": "dwellings_built_2000_share",
+      "period": "2026",
+      "areas": 2986,
+      "change": 1
+    },
+    {
+      "id": "dwellings_built_pre1970_share",
+      "period": "2026",
+      "areas": 2986,
+      "change": 1
+    },
+    {
+      "id": "district_heating_share",
+      "period": "2026",
+      "areas": 2965,
+      "change": -2
+    },
+    {
+      "id": "dwellings_completed",
+      "period": "2025",
+      "areas": 3004,
+      "change": 0
+    },
+    {
+      "id": "dwellings_under_construction",
+      "period": "2026",
+      "areas": 3004,
+      "change": 0
+    },
+    {
+      "id": "dwellings_permitted",
+      "period": "2026",
+      "areas": 3004,
+      "change": 0
+    },
+    {
+      "id": "supply_share",
+      "period": "2026",
+      "areas": 2986,
+      "change": 1
+    }
+  ],
+  "unplacedPercent": 0.1
+}

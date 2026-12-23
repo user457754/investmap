@@ -73,7 +73,37 @@ export type BuildingsResultFile =
       title: string;
       notes: string;
       report: string;
+      /** Areas with a value in each series' latest period, and the change since the locked release. */
+      coverage: SeriesCoverage[];
+      /** Share of the counted dwellings outside every postal code area, in per cent. */
+      unplacedPercent: number;
     };
+
+export interface SeriesCoverage {
+  id: string;
+  /** The latest period. */
+  period: string;
+  areas: number;
+  /** Null for a series the locked release does not have, or without a locked release. */
+  change: number | null;
+}
+
+/** Each series' coverage and its change since `previous`. */
+export function seriesCoverage(
+  series: BuildingsLock['series'],
+  previous: BuildingsLock | undefined,
+): SeriesCoverage[] {
+  const before = new Map(previous?.series.map((s) => [s.id, s.latestOk]));
+  return series.map((s) => {
+    const old = before.get(s.id);
+    return {
+      id: s.id,
+      period: s.periods[1],
+      areas: s.latestOk,
+      change: old === undefined ? null : s.latestOk - old,
+    };
+  });
+}
 
 /** The release's `summary.json`: where the figures came from and the register's gaps. */
 export interface BuildingsReleaseSummary extends BuildingSummary {
@@ -369,6 +399,8 @@ export async function run(options: RunOptions): Promise<BuildingsResultFile> {
       lockPath: BUILDINGS_LOCK,
       title,
       notes,
+      coverage: seriesCoverage(series, previous),
+      unplacedPercent: Math.round((100 - summary.placedPercent) * 100) / 100,
       report: [
         ...report,
         '',

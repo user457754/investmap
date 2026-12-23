@@ -1,14 +1,16 @@
 // Title and body of an update pull request, built from the result file that
-// `npm run etl:normalise -- --result <file>` (statistics) or `npm run etl:shops -- --result <file>`
-// (grocery shops) writes. Used by the scheduled update workflow.
+// `npm run etl:normalise -- --result <file>` (statistics), `npm run etl:shops -- --result <file>`
+// (grocery shops) or `npm run etl:buildings -- --result <file>` (buildings) writes. Used by the
+// scheduled update workflow.
 //
-// Usage: node etl/update/pr-body.ts [--kind stats|shops] --result <file> --repo <owner/name>
+// Usage: node etl/update/pr-body.ts [--kind stats|shops|buildings] --result <file> --repo <owner/name>
 //          --run-url <url> --body <out>
 // Prints the title and writes the body to <out>.
 
 import { readFileSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 
+import type { BuildingsResultFile } from '../buildings/run.ts';
 import type { ResultFile } from '../normalise-data.ts';
 import type { ShopsResultFile } from '../shops/run.ts';
 
@@ -17,11 +19,15 @@ export const BODY_LIMIT = 65_536;
 /** Room left for the text around the report. */
 const MARGIN = 2_000;
 
-export type UpdateKind = 'stats' | 'shops';
+export type UpdateKind = 'stats' | 'shops' | 'buildings';
+
+const KINDS: readonly string[] = ['stats', 'shops', 'buildings'];
+
+type AnyResultFile = ResultFile | ShopsResultFile | BuildingsResultFile;
 
 export interface BodyInput {
-  result: Extract<ResultFile | ShopsResultFile, { status: 'released' }>;
-  /** Which update: the statistics (the default) or the grocery shops. */
+  result: Extract<AnyResultFile, { status: 'released' }>;
+  /** Which update: the statistics (the default), the grocery shops or the buildings. */
   kind?: UpdateKind;
   /** `owner/name`. */
   repo: string;
@@ -30,7 +36,9 @@ export interface BodyInput {
 }
 
 export function prTitle(tag: string, kind: UpdateKind = 'stats'): string {
-  return kind === 'shops' ? `Update grocery shops to ${tag}` : `Update statistics to ${tag}`;
+  if (kind === 'shops') return `Update grocery shops to ${tag}`;
+  if (kind === 'buildings') return `Update buildings to ${tag}`;
+  return `Update statistics to ${tag}`;
 }
 
 /** A code fence longer than any backtick run in `text`, so the report cannot close it. */
@@ -83,10 +91,57 @@ function shopsHeadAndTail(
   return { head, tail: '' };
 }
 
+/** A change in areas, signed; `new` for a series the locked release does not have. */
+function signed(change: number | null): string {
+  if (change === null) return 'new';
+  return change > 0 ? `+${change}` : change < 0 ? `−${-change}` : '0';
+}
+
+function buildingsHeadAndTail(
+  result: BodyInput['result'],
+  releaseUrl: string,
+  runUrl: string,
+): { head: string; tail: string } {
+  if (!('coverage' in result)) throw new Error(`${result.tag}: not a building result file`);
+  const head = [
+    'To review: click **Approve and run workflows** so the required checks run, check the coverage of each series, its change and the unplaced share below, then approve and merge.',
+    '',
+    '- [ ] No series lost many areas since the last release, and every change is explained by the register.',
+    '- [ ] The share of dwellings outside every postal code area is small (the run fails above 5 %).',
+    '- [ ] The counts left out in the report (unknown years and heating, stale and expired permits) are plausible.',
+    '- [ ] Every required check passed on this pull request.',
+    '',
+    `The monthly building update read Ryhti's building package and permit service and published the release [${result.tag}](${releaseUrl}).`,
+    `Every asset was downloaded again and matched \`${result.lockPath}\` before this pull request was opened.`,
+    `This pull request changes only \`${result.lockPath}\`; the site keeps the current building figures until it is merged.`,
+    'The data is from Rakennetun ympäristön tietojärjestelmä Ryhti / Lähde: Syke, under CC BY 4.0.',
+    '',
+    `Run: ${runUrl}`,
+    '',
+    '## Coverage',
+    '',
+    '| Series | Period | Areas with a value | Change |',
+    '| --- | --- | ---: | ---: |',
+    ...result.coverage.map(
+      (c) => `| \`${c.id}\` | ${c.period} | ${c.areas} | ${signed(c.change)} |`,
+    ),
+    '',
+    `Dwellings outside every postal code area: ${result.unplacedPercent.toFixed(2)} %.`,
+    '',
+    '## Report',
+    '',
+  ].join('\n');
+  return { head, tail: '' };
+}
+
 export function prBody({ result, repo, runUrl, kind = 'stats' }: BodyInput): string {
   const releaseUrl = `https://github.com/${repo}/releases/tag/${result.tag}`;
-  if (kind === 'shops') {
-    const { head, tail } = shopsHeadAndTail(result, releaseUrl, runUrl);
+  if (kind === 'shops' || kind === 'buildings') {
+    const { head, tail } = (kind === 'shops' ? shopsHeadAndTail : buildingsHeadAndTail)(
+      result,
+      releaseUrl,
+      runUrl,
+    );
     const report = shortened(
       result.report,
       BODY_LIMIT - MARGIN - head.length - tail.length,
@@ -134,17 +189,17 @@ function main(): void {
     },
   });
   const { kind, result: resultPath, repo, 'run-url': runUrl, body } = values;
-  if (!resultPath || !repo || !runUrl || !body || (kind !== 'stats' && kind !== 'shops')) {
+  if (!resultPath || !repo || !runUrl || !body || !KINDS.includes(kind)) {
     throw new Error(
-      'usage: pr-body.ts [--kind stats|shops] --result <file> --repo <owner/name> --run-url <url> --body <out>',
+      'usage: pr-body.ts [--kind stats|shops|buildings] --result <file> --repo <owner/name> --run-url <url> --body <out>',
     );
   }
-  const result = JSON.parse(readFileSync(resultPath, 'utf8')) as ResultFile | ShopsResultFile;
+  const result = JSON.parse(readFileSync(resultPath, 'utf8')) as AnyResultFile;
   if (result.status !== 'released') {
     throw new Error(`${resultPath}: status ${result.status}, no pull request to describe`);
   }
-  writeFileSync(body, prBody({ result, repo, runUrl, kind }));
-  console.log(prTitle(result.tag, kind));
+  writeFileSync(body, prBody({ result, repo, runUrl, kind: kind as UpdateKind }));
+  console.log(prTitle(result.tag, kind as UpdateKind));
 }
 
 if (import.meta.main) {

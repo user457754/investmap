@@ -3,14 +3,16 @@
 // only if every asset matches; otherwise lists every asset that is missing or differs.
 //   --kind stats (default)  data/stats.lock.json: the bundle and every source file
 //   --kind shops            data/shops.lock.json: the grocery shop release
+//   --kind buildings        data/buildings.lock.json: the building release
 //
-// Usage: npm run etl:verify-release [-- --kind shops]
+// Usage: npm run etl:verify-release [-- --kind shops|buildings]
 
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { parseArgs } from 'node:util';
 
+import { BUILDINGS_LOCK, type BuildingsLock, parseBuildingsLock } from './buildings/lock.ts';
 import { ensureLockedAsset, type LockedAsset } from './locked-asset.ts';
 import { parseLock, type StatsLock } from './normalise/lock.ts';
 import { parseShopsLock, SHOPS_LOCK, type ShopsLock } from './shops/lock.ts';
@@ -48,6 +50,14 @@ export async function verifyRelease(
 /** The same for a grocery shop release. */
 export async function verifyShopsRelease(
   lock: ShopsLock,
+  doFetch: typeof fetch = fetch,
+): Promise<VerifyResult> {
+  return verifyAssets(lock.tag, lock.assets, doFetch);
+}
+
+/** The same for a building release. */
+export async function verifyBuildingsRelease(
+  lock: BuildingsLock,
   doFetch: typeof fetch = fetch,
 ): Promise<VerifyResult> {
   return verifyAssets(lock.tag, lock.assets, doFetch);
@@ -96,11 +106,14 @@ async function main(): Promise<void> {
   if (values.kind === 'shops') {
     const json: unknown = JSON.parse(readFileSync(join(root, SHOPS_LOCK), 'utf8'));
     result = await verifyShopsRelease(parseShopsLock(json, SHOPS_LOCK));
+  } else if (values.kind === 'buildings') {
+    const json: unknown = JSON.parse(readFileSync(join(root, BUILDINGS_LOCK), 'utf8'));
+    result = await verifyBuildingsRelease(parseBuildingsLock(json, BUILDINGS_LOCK));
   } else if (values.kind === 'stats') {
     const json: unknown = JSON.parse(readFileSync(join(root, 'data', 'stats.lock.json'), 'utf8'));
     result = await verifyRelease(parseLock(json, 'data/stats.lock.json'));
   } else {
-    throw new Error(`--kind ${values.kind}: expected stats or shops`);
+    throw new Error(`--kind ${values.kind}: expected stats, shops or buildings`);
   }
   console.log(result.lines.join('\n'));
   if (!result.ok) process.exitCode = 1;

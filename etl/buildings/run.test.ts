@@ -9,9 +9,14 @@ import { gunzipSync, gzipSync } from 'node:zlib';
 
 import { parseBundle } from '../normalise/bundle.ts';
 import { fakeFetch, type FetchCall } from '../test-fetch.ts';
-import { BUILDINGS_LOCK, lockSeriesProblems, parseBuildingsLock } from './lock.ts';
+import {
+  BUILDINGS_LOCK,
+  type BuildingsLock,
+  lockSeriesProblems,
+  parseBuildingsLock,
+} from './lock.ts';
 import { PERMIT_FILTER } from './permits.ts';
-import { run, type BuildingsResultFile, type RunOptions } from './run.ts';
+import { run, type BuildingsResultFile, type RunOptions, seriesCoverage } from './run.ts';
 import { buildingSeries } from './series.ts';
 
 const fixture = (name: string): Buffer =>
@@ -113,6 +118,17 @@ test('a first run writes the release files, the lock file and the result', async
   assert.match(file.report, /gh release create buildings-2026-12-23-/);
   assert.match(file.report, /--repo owner\/investmap --title "Buildings 2026-12-23"/);
   assert.deepEqual(JSON.parse(readFileSync(resultFile, 'utf8')), file);
+  assert.deepEqual(
+    file.coverage.map((c) => c.id),
+    buildingSeries(2026).map((s) => s.id),
+  );
+  assert.deepEqual(file.coverage[4], {
+    id: 'dwellings_completed',
+    period: '2025',
+    areas: 4,
+    change: null,
+  });
+  assert.equal(file.unplacedPercent, 1.05);
 
   const lock = parseBuildingsLock(
     JSON.parse(readFileSync(join(root, BUILDINGS_LOCK), 'utf8')),
@@ -213,4 +229,18 @@ test('a package without Last-Modified fails, since it dates the figures', async 
     run(options(ryhti(null).fetch)),
     /open_building\.csv\.gz: no Last-Modified header/,
   );
+});
+
+test('coverage changes are counted against the locked release', () => {
+  const summary = (id: string, latestOk: number) => ({
+    id,
+    periods: ['2026', '2026'] as [string, string],
+    latestOk,
+    sha256: 'f'.repeat(64),
+  });
+  const previous = { series: [summary('a', 10), summary('b', 5)] } as BuildingsLock;
+  assert.deepEqual(seriesCoverage([summary('a', 8), summary('c', 3)], previous), [
+    { id: 'a', period: '2026', areas: 8, change: -2 },
+    { id: 'c', period: '2026', areas: 3, change: null },
+  ]);
 });

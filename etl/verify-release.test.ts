@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 
 import type { LockSource, StatsLock } from './normalise/lock.ts';
-import { verifyRelease, verifyShopsRelease } from './verify-release.ts';
+import { verifyBuildingsRelease, verifyRelease, verifyShopsRelease } from './verify-release.ts';
 
 const sha = (text: string): string => createHash('sha256').update(text).digest('hex');
 const BASE = 'https://github.com/o/r/releases/download/stats-2026-12-16-0123abcd';
@@ -139,4 +139,55 @@ test('a shop release is verified from its own lock file, naming a differing asse
   const bad = await verifyShopsRelease(lock, serve({ ...files, 'summary.json': '{"x":1}' }));
   assert.equal(bad.ok, false);
   assert.match(bad.lines[1] ?? '', /^differs {2}summary\.json: /);
+});
+
+test('a building release is verified from its own lock file, naming a missing asset', async () => {
+  const tag = 'buildings-2026-12-23-0123abcd';
+  const base = `https://github.com/o/r/releases/download/${tag}`;
+  const files: Record<string, string> = {
+    'buildings.0123abcd.json.gz': 'bundle',
+    'permits.geojson.gz': 'permits',
+    'summary.json': '{}',
+  };
+  const lock = {
+    tag,
+    package: {
+      url: 'https://ryhti.test/open_building.csv.gz',
+      lastModified: 'Wed, 23 Dec 2026 05:01:38 GMT',
+      bytes: 1,
+      sha256: '0'.repeat(64),
+    },
+    permits: { url: 'https://ryhti.test/items', filter: 'x', features: 0 },
+    vintage: 2026,
+    contentSha256: `0123abcd${'0'.repeat(56)}`,
+    assets: Object.entries(files).map(([name, text]) => ({
+      name,
+      url: `${base}/${name}`,
+      sha256: sha(text),
+      bytes: Buffer.byteLength(text),
+    })),
+    series: [],
+  };
+  const serve =
+    (published: Record<string, string>): typeof fetch =>
+    (input) => {
+      const url = input instanceof Request ? input.url : input.toString();
+      const body = published[url.slice(base.length + 1)];
+      return Promise.resolve(
+        body === undefined ? new Response('', { status: 404 }) : new Response(body),
+      );
+    };
+  const ok = await verifyBuildingsRelease(lock, serve(files));
+  assert.equal(ok.ok, true);
+  assert.equal(ok.lines.at(-1), `Release ${tag}: all 3 assets match the lock file.`);
+  const withoutPermits = Object.fromEntries(
+    Object.entries(files).filter(([name]) => name !== 'permits.geojson.gz'),
+  );
+  const bad = await verifyBuildingsRelease(lock, serve(withoutPermits));
+  assert.equal(bad.ok, false);
+  assert.match(bad.lines[1] ?? '', /^missing {2}permits\.geojson\.gz: HTTP 404/);
+  assert.equal(
+    bad.lines.at(-1),
+    `Release ${tag}: 1 of 3 assets missing or different: permits.geojson.gz`,
+  );
 });
