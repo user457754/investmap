@@ -237,6 +237,8 @@ npm run etl:verify-release -- --kind buildings
 
 The report shows the counts left out and, per series, the areas with a value and their change since the locked release. Review a drop in coverage before publishing.
 
+**Monthly update:** the jobs `buildings-update`, `buildings-publish` and `buildings-report` of the monthly workflow do the same as the shop jobs, with the branch `etl/buildings-update`, the pull request *Update buildings to &lt;tag&gt;* (its body has a table of each series' coverage and change, and the unplaced share) and the issue label `buildings-update`. They depend on no statistics or shop job. `buildings-update` has a read-only token; only `buildings-publish` writes the release, the branch and the pull request, in a concurrency group of its own.
+
 ## Postal code area geometry (`geometry/`)
 
 The map is built from Statistics Finland's postal code areas (Paavo, the shoreline-clipped WFS layer `postialue:pno_<year>`, CC BY 4.0). The raw layer is too large for git, so it is kept as a GitHub Release asset, and the repository holds only what the build needs to find and check it:
