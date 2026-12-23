@@ -11,9 +11,9 @@ import { writePoints } from './polygons.ts';
 import { pacedJson, type PtvOptions, type PtvRead, readServiceLocations } from './ptv.ts';
 
 /** Bounds of the layer's count, OpenStreetMap kindergartens included. */
-export const DAYCARE_RANGE: readonly [number, number] = [2000, 4500];
+export const DAYCARE_RANGE: readonly [number, number] = [2400, 4500];
 /** The fewest daycares PTV may give: fewer means its read or the selection went wrong. */
-export const MIN_PTV_DAYCARES = 1500;
+export const MIN_PTV_DAYCARES = 1600;
 
 export interface PtvDaycares {
   read: PtvRead;

@@ -47,7 +47,7 @@ const daycares = (ptv: number, osm: number): Daycare[] => [
 
 test('daycare counts within the bounds, with enough from PTV, pass', () => {
   assert.deepEqual(checkDaycares(daycares(2500, 500), 3000), []);
-  assert.deepEqual(checkDaycares(daycares(MIN_PTV_DAYCARES, 500), undefined), []);
+  assert.deepEqual(checkDaycares(daycares(MIN_PTV_DAYCARES, 800), undefined), []);
 });
 
 test('too few or too many daycares fail', () => {
@@ -55,13 +55,13 @@ test('too few or too many daycares fail', () => {
     `1900 daycares; expected between ${DAYCARE_RANGE[0]} and ${DAYCARE_RANGE[1]}`,
   ]);
   assert.deepEqual(checkDaycares(daycares(4000, 501), undefined), [
-    '4501 daycares; expected between 2000 and 4500',
+    '4501 daycares; expected between 2400 and 4500',
   ]);
 });
 
-test('fewer than 1,500 daycares from PTV fail, however many OpenStreetMap adds', () => {
-  assert.deepEqual(checkDaycares(daycares(1499, 1000), undefined), [
-    '1499 daycares from PTV; expected at least 1500',
+test('fewer than 1,600 daycares from PTV fail, however many OpenStreetMap adds', () => {
+  assert.deepEqual(checkDaycares(daycares(1599, 1000), undefined), [
+    '1599 daycares from PTV; expected at least 1600',
   ]);
 });
 
