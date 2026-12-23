@@ -23,6 +23,7 @@ import type { ReferencePoint } from './check.ts';
 import { readPtvDaycares } from './daycare-layer.ts';
 import {
   formatLayersLock,
+  lockedSources,
   LAYERS_LOCK,
   layersReleaseTag,
   layersReleaseTitle,
@@ -330,6 +331,7 @@ export async function run(options: RunOptions): Promise<LayersResultFile> {
       tag,
       osm: result.summary.source.osm,
       layers,
+      ...lockedSources(layers, result.summary.sources),
       contentSha256: result.contentSha256,
       assets: result.assets.map((a) => ({
         name: a.name,

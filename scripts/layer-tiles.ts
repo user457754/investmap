@@ -41,6 +41,7 @@ import {
 import type { Run } from './build-data.ts';
 import type { LayerTiles } from '../src/core/data-manifest.ts';
 import { LAYER_IDS, LAYER_STEPS, type LayerId } from '../src/core/distance-layers.ts';
+import { releasePage, type PlacesSource } from '../src/core/sources.ts';
 import { LAT_RANGE, LON_RANGE } from '../src/core/link-state.ts';
 import { shopsLayer } from '../src/distance-layers/shops.ts';
 import { TILE_ZOOM } from '../src/distance-layers/style.ts';
@@ -78,6 +79,9 @@ export interface LayerRelease {
   tag: string;
   /** The OpenStreetMap replication timestamp of the extract. */
   osm: string;
+  /** The school register's year and the PTV read date, with the layers made from them. */
+  schoolYear?: number;
+  ptvRead?: string;
   /** The layers the release has, in the order of the switches. */
   layers: LockedLayer[];
 }
@@ -97,10 +101,13 @@ export function readLayerRelease(root: string): LayerRelease | null {
 
   const layersJson = read(LAYERS_LOCK);
   if (layersJson !== undefined) {
-    const { tag, osm, layers, assets } = parseLayersLock(layersJson, LAYERS_LOCK);
+    const lock = parseLayersLock(layersJson, LAYERS_LOCK);
+    const { tag, osm, layers, assets, schoolYear, ptvRead } = lock;
     return {
       tag,
       osm,
+      ...(schoolYear === undefined ? {} : { schoolYear }),
+      ...(ptvRead === undefined ? {} : { ptvRead }),
       layers: LAYER_IDS.flatMap((id) => {
         const count = layers[id];
         if (count === undefined) return [];
@@ -115,6 +122,24 @@ export function readLayerRelease(root: string): LayerRelease | null {
   const points = asset(SHOPS_LOCK, assets, 'shops.geojson.gz');
   const zones = asset(SHOPS_LOCK, assets, 'zones.geojson.gz');
   return { tag, osm, layers: [{ id: 'shops', count: shops, points, zones }] };
+}
+
+/** What the about view tells of the release's schools and daycares; undefined without either. */
+export function placesSource(release: LayerRelease): PlacesSource | undefined {
+  const { tag, osm, layers, schoolYear, ptvRead } = release;
+  const count = (id: LayerId) => layers.find((l) => l.id === id)?.count;
+  const [school, upper, daycare] = [count('school'), count('upper'), count('daycare')];
+  const [first] = layers;
+  if (!first || (schoolYear === undefined && ptvRead === undefined)) return undefined;
+  return {
+    tag,
+    osm,
+    url: releasePage(first.points.url),
+    ...(schoolYear === undefined
+      ? {}
+      : { schools: { year: schoolYear, school: school ?? 0, upper: upper ?? 0 } }),
+    ...(ptvRead === undefined ? {} : { daycares: { read: ptvRead, count: daycare ?? 0 } }),
+  };
 }
 
 /** The property that identifies a place in each layer's points asset. */

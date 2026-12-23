@@ -68,7 +68,7 @@ import type { GeometryLock } from '../etl/geometry/snapshot.ts';
 import { checkAreaOrder, writeValueFiles } from './value-files.ts';
 import { checkAreaSeries, writeAreaSeries } from './area-series.ts';
 import { searchData } from './search-data.ts';
-import { buildLayerTiles, readLayerRelease } from './layer-tiles.ts';
+import { buildLayerTiles, placesSource, readLayerRelease } from './layer-tiles.ts';
 
 export const TIPPECANOE_VERSION = 'v2.53.0';
 export const TILE_LAYER = 'pno';
@@ -384,7 +384,12 @@ export async function buildData(options: BuildOptions): Promise<BuiltManifest> {
         url: releasePage(shops.points.url),
       };
     const sourcesJson = JSON.stringify(
-      sourcesFile(statsLock.tag, statsLock.sources, shopSource ?? undefined),
+      sourcesFile(
+        statsLock.tag,
+        statsLock.sources,
+        shopSource ?? undefined,
+        release ? placesSource(release) : undefined,
+      ),
     );
     const sourcesName = `data/sources.${sha256(Buffer.from(sourcesJson)).slice(0, 8)}.json`;
     writeFileSync(join(distDir, sourcesName), sourcesJson);

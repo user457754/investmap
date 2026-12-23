@@ -8,6 +8,7 @@ import {
   formatLayersLock,
   layersReleaseTag,
   layersReleaseTitle,
+  lockedSources,
   parseLayersLock,
   pointsAssetName,
   SUMMARY_ASSET,
@@ -156,6 +157,43 @@ test('the layer lock round-trips', () => {
   const text = formatLayersLock(lock());
   assert.deepEqual(parseLayersLock(JSON.parse(text), 'lock'), lock());
   assert.ok(text.endsWith('}\n'));
+});
+
+/** The lock of a release with all four layers. */
+function fullLock(): LayersLock {
+  const l = lock();
+  const [points, zones, summary] = l.assets;
+  const named = (id: string) =>
+    [points!, zones!].map((a) => ({ ...a, name: a.name.replace('shops', id) }));
+  const ids = ['shops', 'school', 'upper', 'daycare'];
+  return {
+    ...l,
+    layers: { shops: 2850, school: 1965, upper: 373, daycare: 3441 },
+    schoolYear: 2025,
+    ptvRead: '2026-12-23',
+    assets: [...ids.flatMap(named), summary!],
+  };
+}
+
+test('the register year and the PTV read date are in the lock of a release with those layers', () => {
+  const full = fullLock();
+  assert.deepEqual(parseLayersLock(JSON.parse(formatLayersLock(full)), 'lock'), full);
+  const sources = { schools: { year: 2025 }, ptv: { readDate: '2026-12-23' } };
+  assert.deepEqual(lockedSources(full.layers, sources), {
+    schoolYear: 2025,
+    ptvRead: '2026-12-23',
+  });
+  assert.deepEqual(lockedSources({ shops: 1 }, sources), {});
+  assert.deepEqual(lockedSources({ shops: 1 }), {});
+  for (const [bad, error] of [
+    [{ schoolYear: undefined }, /lock: bad school register year/],
+    [{ schoolYear: '2025' }, /bad school register year/],
+    [{ ptvRead: undefined }, /bad PTV read date/],
+    [{ ptvRead: '23.12.2026' }, /bad PTV read date/],
+  ] as const) {
+    assert.throws(() => parseLayersLock({ ...full, ...bad }, 'lock'), error);
+  }
+  assert.throws(() => parseLayersLock({ ...lock(), ptvRead: '2026-12-23' }, 'lock'), /PTV/);
 });
 
 test('a malformed layer lock fails naming the problem', () => {

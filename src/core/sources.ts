@@ -3,7 +3,8 @@
 // statistics release and, per Statistics Finland table or classification, its id, kind,
 // Statistics Finland's update time (tables only) and the time it was fetched. When the build has
 // a grocery shop release, it also names that release, its OpenStreetMap extract time, its shop
-// count and the release page.
+// count and the release page, and likewise the schools and daycares with the school register's
+// year and the day the service register was read.
 // The app validates it, since it arrives over the network.
 
 export type SourceKind = 'table' | 'classification';
@@ -29,11 +30,25 @@ export interface ShopSource {
   url: string;
 }
 
+/** The school and daycare layers of a layer release. */
+export interface PlacesSource {
+  /** Release tag, e.g. `layers-2026-12-23-396c3536`. */
+  tag: string;
+  /** OpenStreetMap replication timestamp of the extract, ISO 8601. */
+  osm: string;
+  url: string;
+  /** The register's statistics year and the schools of each layer; one that teaches both is in both. */
+  schools?: { year: number; school: number; upper: number };
+  /** The date the service register was read, and the daycares from it and OpenStreetMap. */
+  daycares?: { read: string; count: number };
+}
+
 export interface SourcesFile {
   /** The statistics release: its tag and the date in it, e.g. `2026-12-17`. */
   release: { tag: string; date: string };
   sources: Source[];
   shops?: ShopSource;
+  places?: PlacesSource;
 }
 
 /** The shape of a lock file source entry that the sources file is built from. */
@@ -69,6 +84,7 @@ export function releaseDate(tag: string): string {
 }
 
 const SHOPS_TAG = /^(?:shops|layers)-\d{4}-\d{2}-\d{2}-[0-9a-f]{8}$/;
+const LAYERS_TAG = /^layers-\d{4}-\d{2}-\d{2}-[0-9a-f]{8}$/;
 const RELEASE_PAGE = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/releases\/tag\/([\w.-]+)$/;
 
 /** The release page of an asset URL `https://github.com/<o>/<r>/releases/download/<tag>/<file>`. */
@@ -82,15 +98,17 @@ export function releasePage(assetUrl: string): string {
 
 /**
  * Builds the sources file from the lock file's tag and source entries, in lock order, and the
- * shop release when there is one.
+ * shops and the schools and daycares of the layer release when it has them.
  */
 export function sourcesFile(
   tag: string,
   sources: readonly LockedSource[],
   shops?: ShopSource,
+  places?: PlacesSource,
 ): SourcesFile {
   return parseSources({
     ...(shops ? { shops } : {}),
+    ...(places ? { places } : {}),
     release: { tag, date: releaseDate(tag) },
     sources: sources.map((s) => ({
       id: s.table,
@@ -136,6 +154,7 @@ export function parseSources(json: unknown): SourcesFile {
     release: { tag: tag as string, date: date as string },
     sources: parsed,
     ...shopSourceField((json as Record<string, unknown>)['shops'], fail),
+    ...placesSourceField((json as Record<string, unknown>)['places'], fail),
   };
 }
 
@@ -150,6 +169,30 @@ function shopSourceField(shops: unknown, fail: () => never): { shops?: ShopSourc
   return {
     shops: { tag, osm, count, url },
   };
+}
+
+const isCount = (x: unknown): x is number => typeof x === 'number' && Number.isInteger(x) && x >= 0;
+
+function placesSourceField(places: unknown, fail: () => never): { places?: PlacesSource } {
+  if (places === undefined) return {};
+  if (!isObject(places)) return fail();
+  const { tag, osm, url, schools, daycares } = places;
+  if (typeof tag !== 'string' || !LAYERS_TAG.test(tag) || !isIsoTime(osm)) return fail();
+  if (typeof url !== 'string' || RELEASE_PAGE.exec(url)?.[1] !== tag) return fail();
+  const source: PlacesSource = { tag, osm, url };
+  if (schools !== undefined) {
+    if (!isObject(schools)) return fail();
+    const { year, school, upper } = schools;
+    if (!isCount(year) || year < 2000 || !isCount(school) || !isCount(upper)) return fail();
+    source.schools = { year, school, upper };
+  }
+  if (daycares !== undefined) {
+    if (!isObject(daycares)) return fail();
+    const { read, count } = daycares;
+    if (!isIsoTime(read) || !isCount(count)) return fail();
+    source.daycares = { read, count };
+  }
+  return { places: source };
 }
 
 /** The date part (`YYYY-MM-DD`) of the newest table update, or undefined without tables. */

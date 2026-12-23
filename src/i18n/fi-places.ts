@@ -32,6 +32,21 @@ export const fiPlaces = {
   'daycare.kind': 'päiväkoti',
   'places.statfi': 'Tilastokeskus',
   'places.ptv': 'Suomi.fi-palvelutietovaranto',
+  'about.places.heading': 'Koulut ja päiväkodit',
+  'about.places.schools':
+    'Koulut: Tilastokeskus, oppilaitosrekisteri {year}, CC BY 4.0. Peruskouluja on {school} ja lukioita {upper}; koulu, jossa on molemmat, on mukana kummassakin.',
+  'about.places.daycares':
+    'Päiväkodit: Suomi.fi-palvelutietovaranto, luettu {read}, CC0, ja OpenStreetMap {osm}. Päiväkoteja on {count}.',
+  'about.places.roads':
+    'Tiet: OpenStreetMap {osm}. © OpenStreetMap contributors, lisenssi ODbL 1.0.',
+  'about.places.release': 'Etäisyysaineiston julkaisu {tag}',
+  'about.places.limitsHeading': 'Koulujen ja päiväkotien rajoitukset',
+  'about.places.limit.schools':
+    'Mukana ovat toiminnassa olevat peruskoulut ja lukiot, eivät erityiskoulut.',
+  'about.places.limit.daycares':
+    'Päiväkotien kattavuus palvelutietovarannossa riippuu kunnasta, ja yksityisiä päiväkoteja voi puuttua. Puutteita on täydennetty OpenStreetMapista.',
+  'about.places.limit.roads':
+    'Etäisyys on laskettu autolla ajettavia yleisiä teitä pitkin samoin kuin ruokakauppoihin.',
 } as const;
 
 export type PlacesMessageId = keyof typeof fiPlaces;

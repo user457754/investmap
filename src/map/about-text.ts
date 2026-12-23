@@ -3,11 +3,13 @@
 import {
   latestUpdated,
   sourceNameKey,
+  type PlacesSource,
   type ShopSource,
   type SourcesFile,
 } from '../core/sources.ts';
 import { fi } from '../i18n/fi.ts';
 import { fiKuntaAbout } from '../i18n/fi-kunta-about.ts';
+import { tp } from '../i18n/fi-places.ts';
 import { ts } from '../i18n/fi-shops.ts';
 import { addMessages, t, type MessageId } from '../i18n/index.ts';
 
@@ -77,21 +79,23 @@ export const KUNTA_ABOUT: readonly MessageId[] = [
   'about.kunta.shared',
 ];
 
-/** The shop data's part of the view: its source, licence, release and limitations. */
-export interface ShopAbout {
+/** A part of the view about places on the map: its sources, licence, release and limitations. */
+export interface PlacesAbout {
   heading: string;
-  source: string;
-  licence: string;
+  /** The sources with their dates, counts and licences, one paragraph each. */
+  sources: string[];
   release: { text: string; url: string };
   limitsHeading: string;
   limitations: string[];
 }
 
-export function shopAbout(shops: ShopSource): ShopAbout {
+export function shopAbout(shops: ShopSource): PlacesAbout {
   return {
     heading: ts('about.shops.heading'),
-    source: ts('about.shops.source', { date: finnishDate(shops.osm), count: shops.count }),
-    licence: ts('about.shops.licence'),
+    sources: [
+      ts('about.shops.source', { date: finnishDate(shops.osm), count: shops.count }),
+      ts('about.shops.licence'),
+    ],
     release: { text: ts('about.shops.release', { tag: shops.tag }), url: shops.url },
     limitsHeading: ts('about.shops.limitsHeading'),
     limitations: [
@@ -100,6 +104,34 @@ export function shopAbout(shops: ShopSource): ShopAbout {
       ts('about.shops.limit.land'),
       ts('about.shops.limit.finland'),
       ts('about.shops.limit.osm'),
+    ],
+  };
+}
+
+/** The schools' and daycares' part, with only the ones the site has. */
+export function placesAbout({ tag, url, osm, schools, daycares }: PlacesSource): PlacesAbout {
+  const osmDate = finnishDate(osm);
+  return {
+    heading: tp('about.places.heading'),
+    sources: [
+      ...(schools ? [tp('about.places.schools', schools)] : []),
+      ...(daycares
+        ? [
+            tp('about.places.daycares', {
+              read: finnishDate(daycares.read),
+              osm: osmDate,
+              count: daycares.count,
+            }),
+          ]
+        : []),
+      tp('about.places.roads', { osm: osmDate }),
+    ],
+    release: { text: tp('about.places.release', { tag }), url },
+    limitsHeading: tp('about.places.limitsHeading'),
+    limitations: [
+      ...(schools ? [tp('about.places.limit.schools')] : []),
+      ...(daycares ? [tp('about.places.limit.daycares')] : []),
+      tp('about.places.limit.roads'),
     ],
   };
 }

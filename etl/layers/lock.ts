@@ -20,6 +20,10 @@ export interface LayersLock {
   osm: string;
   /** Number of places per layer id, in the release's layer order. */
   layers: Record<string, number>;
+  /** The school register's statistics year, when the release has a school layer. */
+  schoolYear?: number;
+  /** The UTC date the daycares were read from PTV, when the release has them. */
+  ptvRead?: string;
   /** SHA-256 over all assets' uncompressed contents, the basis of the tag. */
   contentSha256: string;
   assets: LayersLockAsset[];
@@ -46,6 +50,23 @@ export function formatLayersLock(lock: LayersLock): string {
   return `${JSON.stringify(lock, null, 2)}\n`;
 }
 
+const isYear = (x: unknown): boolean =>
+  typeof x === 'number' && Number.isInteger(x) && x >= 2000 && x < 2100;
+const isDate = (x: unknown): boolean =>
+  typeof x === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x) && !Number.isNaN(Date.parse(x));
+
+/** When the sources other than OpenStreetMap are from, for the layers the release has. */
+export function lockedSources(
+  layers: Readonly<Record<string, unknown>>,
+  sources?: { schools: { year: number }; ptv: { readDate: string } },
+): Pick<LayersLock, 'schoolYear' | 'ptvRead'> {
+  if (!sources) return {};
+  return {
+    ...('school' in layers || 'upper' in layers ? { schoolYear: sources.schools.year } : {}),
+    ...('daycare' in layers ? { ptvRead: sources.ptv.readDate } : {}),
+  };
+}
+
 /** Parses and checks a layer lock file; fails naming `label` and the first problem. */
 export function parseLayersLock(json: unknown, label: string): LayersLock {
   const fail = (what: string): never => {
@@ -66,6 +87,10 @@ export function parseLayersLock(json: unknown, label: string): LayersLock {
     layers[id] = count as number;
   }
   if (Object.keys(layers).length === 0) fail('no layers');
+  const { schoolYear, ptvRead } = o;
+  const hasSchools = 'school' in layers || 'upper' in layers;
+  if (hasSchools ? !isYear(schoolYear) : schoolYear !== undefined) fail('bad school register year');
+  if ('daycare' in layers ? !isDate(ptvRead) : ptvRead !== undefined) fail('bad PTV read date');
   if (typeof o.contentSha256 !== 'string' || !HEX64.test(o.contentSha256))
     fail('bad contentSha256');
   const assets = parseAssets(o.assets, fail);
@@ -80,6 +105,8 @@ export function parseLayersLock(json: unknown, label: string): LayersLock {
     tag: o.tag as string,
     osm: o.osm as string,
     layers,
+    ...(schoolYear === undefined ? {} : { schoolYear: schoolYear as number }),
+    ...(ptvRead === undefined ? {} : { ptvRead: ptvRead as string }),
     contentSha256: o.contentSha256 as string,
     assets,
   };

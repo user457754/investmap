@@ -117,6 +117,7 @@ describe('the locked layer release', () => {
     ...common,
     tag: 'layers-2027-01-03-00000000',
     layers: { daycare: 4, shops: 3 },
+    ptvRead: '2027-01-03',
     assets: [
       ...['daycare.points', 'daycare.zones', 'shops.points', 'shops.zones'].map((n) =>
         asset(`${n}.geojson.gz`),

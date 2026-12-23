@@ -359,6 +359,8 @@ function layerRelease(root: string, ids: readonly string[]) {
     tag: LAYERS_TAG,
     osm: '2027-01-02T21:21:19Z',
     layers: Object.fromEntries(ids.map((id) => [id, 1])),
+    ...(ids.includes('school') || ids.includes('upper') ? { schoolYear: 2025 } : {}),
+    ...(ids.includes('daycare') ? { ptvRead: '2027-01-03' } : {}),
     contentSha256: '0'.repeat(64),
     assets: Object.entries(files).map(([name, bytes]) => ({
       name,
@@ -1459,10 +1461,16 @@ describe('build-data', () => {
     assert.equal(parsed.upper, undefined);
     assert.equal(readdirSync(join(distDir, 'k')).length, 3);
     // The about view's sources file names the layer release.
-    assert.equal(
-      parseSources(readJson(join(distDir, manifest.sources ?? ''))).shops?.tag,
-      LAYERS_TAG,
-    );
+    const sources = parseSources(readJson(join(distDir, manifest.sources ?? '')));
+    assert.equal(sources.shops?.tag, LAYERS_TAG);
+    // The register year, the read date and the counts are those of the lock file.
+    assert.deepEqual(sources.places, {
+      tag: LAYERS_TAG,
+      osm: '2027-01-02T21:21:19Z',
+      url: `https://github.com/o/r/releases/tag/${LAYERS_TAG}`,
+      schools: { year: 2025, school: 1, upper: 0 },
+      daycares: { read: '2027-01-03', count: 1 },
+    });
 
     // Every layer's cut zones are kept for the next build; those of a dropped layer are removed.
     assert.equal(cuts, 3);

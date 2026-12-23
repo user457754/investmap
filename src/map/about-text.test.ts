@@ -10,6 +10,7 @@ import {
   LIMITATIONS,
   dateLines,
   finnishDate,
+  placesAbout,
   shopAbout,
   sourceName,
   sourceRows,
@@ -96,11 +97,10 @@ describe('shop data in the about view', () => {
   });
 
   test('Shop data listed: the source, the extract date, the count and the licence', () => {
-    assert.equal(
-      about.source,
+    assert.deepEqual(about.sources, [
       'Ruokakauppojen sijainnit ja tiet: OpenStreetMap, Geofabrikin Suomen-aineisto 18.12.2026. Kauppoja on 2824.',
-    );
-    assert.equal(about.licence, '© OpenStreetMap contributors, lisenssi ODbL 1.0.');
+      '© OpenStreetMap contributors, lisenssi ODbL 1.0.',
+    ]);
     assert.deepEqual(about.release, {
       text: 'Kauppa-aineiston julkaisu shops-2026-12-19-193c281a',
       url: 'https://github.com/o/r/releases/tag/shops-2026-12-19-193c281a',
@@ -118,6 +118,45 @@ describe('shop data in the about view', () => {
     ].entries()) {
       assert.match(about.limitations[i] ?? '', new RegExp(word));
     }
+  });
+});
+
+describe('schools and daycares in the about view', () => {
+  const release = {
+    tag: 'layers-2026-12-23-396c3536',
+    osm: '2026-12-22T21:21:12Z',
+    url: 'https://github.com/o/r/releases/tag/layers-2026-12-23-396c3536',
+  };
+  const schools = { year: 2025, school: 1965, upper: 373 };
+  const daycares = { read: '2026-12-23', count: 3441 };
+
+  test('Sources listed: the register, PTV and OpenStreetMap with dates, counts and licences', () => {
+    const about = placesAbout({ ...release, schools, daycares });
+    assert.deepEqual(about.sources, [
+      'Koulut: Tilastokeskus, oppilaitosrekisteri 2025, CC BY 4.0. Peruskouluja on 1965 ja lukioita 373; koulu, jossa on molemmat, on mukana kummassakin.',
+      'Päiväkodit: Suomi.fi-palvelutietovaranto, luettu 23.12.2026, CC0, ja OpenStreetMap 22.12.2026. Päiväkoteja on 3441.',
+      'Tiet: OpenStreetMap 22.12.2026. © OpenStreetMap contributors, lisenssi ODbL 1.0.',
+    ]);
+    assert.deepEqual(about.release, {
+      text: 'Etäisyysaineiston julkaisu layers-2026-12-23-396c3536',
+      url: release.url,
+    });
+  });
+
+  test('Limitations shown: no special schools, coverage by municipality, distances by car road', () => {
+    const { limitations } = placesAbout({ ...release, schools, daycares });
+    assert.equal(limitations.length, 3);
+    assert.match(limitations[0] ?? '', /toiminnassa olevat.*eivät erityiskoulut/);
+    assert.match(
+      limitations[1] ?? '',
+      /riippuu kunnasta.*yksityisiä päiväkoteja voi puuttua.*OpenStreetMapista/,
+    );
+    assert.match(limitations[2] ?? '', /autolla ajettavia.*ruokakauppoihin/);
+  });
+
+  test('a release without daycares says nothing of them', () => {
+    const about = placesAbout({ ...release, schools });
+    assert.doesNotMatch([...about.sources, ...about.limitations].join(' '), /[Pp]äiväko/);
   });
 });
 
