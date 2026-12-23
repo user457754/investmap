@@ -5,6 +5,8 @@
 // A point exactly on an edge between two areas lands in one of them, always the same one: the
 // crossing test counts an edge for `y` in [y1, y2) and `x` strictly left of it.
 
+import { fromTm35 } from '../shops/tm35fin.ts';
+
 type Position = readonly number[];
 type Ring = readonly Position[];
 
@@ -187,4 +189,13 @@ export function buildAreaIndex(
       return answer;
     },
   };
+}
+
+/**
+ * The area of an ETRS-TM35FIN (EPSG:3067) point, as the building package gives it, converted to
+ * WGS84 first. Permit points are already WGS84 and go to `locate` directly.
+ */
+export function locateTm35(index: AreaIndex, easting: number, northing: number): string | null {
+  const [lon, lat] = fromTm35(easting, northing);
+  return index.locate(lon, lat);
 }
