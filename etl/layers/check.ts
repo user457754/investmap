@@ -20,6 +20,8 @@ export interface ReferencePoint {
   km: number | null;
   /** The nearest place found when the value was measured. */
   shop?: string;
+  /** The day it was measured, when it differs from the file's first date. */
+  measured?: string;
   note?: string;
 }
 

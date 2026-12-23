@@ -5,7 +5,8 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 
 import type { PipelineResult } from './pipeline.ts';
-import { readPrevious, releaseNotes, reportLines } from './run.ts';
+import { referenceLayer } from './check.ts';
+import { readPrevious, readReferences, releaseNotes, reportLines } from './run.ts';
 
 test('the release notes name the licence, the attribution, the timestamp and the files', () => {
   const notes = releaseNotes('2026-12-18T21:21:19Z', [
@@ -214,4 +215,20 @@ test('the previous counts come from the layer lock, else from the shop lock', ()
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test('the recorded reference points name known layers, three or more for each, within the bands', () => {
+  const points = readReferences(join(import.meta.dirname, 'reference.json'));
+  const layers = new Map<string, number>();
+  for (const p of points) {
+    const layer = referenceLayer(p);
+    layers.set(layer, (layers.get(layer) ?? 0) + 1);
+    assert.ok(p.km === null || (p.km >= 0 && p.km <= 20), `${p.name}: ${p.km} km`);
+    assert.ok(
+      p.lon > 19 && p.lon < 32 && p.lat > 59.5 && p.lat < 70.2,
+      `${p.name}: outside Finland`,
+    );
+  }
+  assert.deepEqual([...layers.keys()].sort(), ['daycare', 'school', 'shops', 'upper']);
+  for (const [layer, n] of layers) assert.ok(n >= 3, `${layer}: ${n} reference points`);
 });
