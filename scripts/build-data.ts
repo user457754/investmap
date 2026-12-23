@@ -11,8 +11,9 @@
 //                                      shows for its areas (chart series, latest figures, context)
 //   dist/data/search.<hash>.json       Swedish names and bounding boxes of the areas, for search
 //   dist/data/sources.<hash>.json      the statistics release and its sources, for the about view
-//   dist/k/<hash>/{z}/{x}/{y}.pbf      grocery shop overlay tiles (layers `zones` and `shops`),
-//                                      when data/shops.lock.json names a shop release
+//   dist/k/<hash>/{z}/{x}/{y}.pbf      one tile set per distance layer (tile layers `zones` and the
+//                                      layer's id: `shops`, `school`, `upper`, `daycare`), when
+//                                      data/layers.lock.json or data/shops.lock.json names a release
 //   dist/data/kunta.<hash8>.json       the municipality index, when the release has municipality series
 //   dist/data/km/<series>-<period>.<hash8>.json   municipality value files
 //   dist/data/t-kunta-<hash8>/{z}/{x}/{y}.pbf
@@ -25,9 +26,10 @@
 // against its SHA-256 and size. The statistics bundle named in data/stats.lock.json is downloaded
 // and checked the same way, and must pass the data tests before its map metrics are published.
 // The derived figures (change % and shares) are then calculated from that bundle and must pass
-// their own data tests before anything is written. The grocery shop release named in
-// data/shops.lock.json is downloaded and checked the same way before its tiles are made. The build
-// never contacts Statistics Finland or OpenStreetMap.
+// their own data tests before anything is written. The distance layer release
+// named in data/layers.lock.json, or until there is one the shop release in data/shops.lock.json, is
+// downloaded and checked the same way before its tiles are made; a layer it lacks is left out. The
+// build never contacts Statistics Finland, OpenStreetMap or PTV.
 
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -66,7 +68,7 @@ import type { GeometryLock } from '../etl/geometry/snapshot.ts';
 import { checkAreaOrder, writeValueFiles } from './value-files.ts';
 import { checkAreaSeries, writeAreaSeries } from './area-series.ts';
 import { searchData } from './search-data.ts';
-import { buildShopTiles, readShopsLock } from './shop-tiles.ts';
+import { buildLayerTiles, readLayerRelease } from './layer-tiles.ts';
 
 export const TIPPECANOE_VERSION = 'v2.53.0';
 export const TILE_LAYER = 'pno';
@@ -372,20 +374,22 @@ export async function buildData(options: BuildOptions): Promise<BuiltManifest> {
     const searchJson = JSON.stringify(searchData(areas, layer));
     const searchName = `data/search.${sha256(Buffer.from(searchJson)).slice(0, 8)}.json`;
     writeFileSync(join(distDir, searchName), searchJson);
-    const shopLock = readShopsLock(root);
-    const shopSource = shopLock && {
-      tag: shopLock.tag,
-      osm: shopLock.osm,
-      count: shopLock.shops,
-      url: releasePage(shopLock.assets[0]?.url ?? ''),
-    };
+    const release = readLayerRelease(root);
+    const shops = release?.layers.find((l) => l.id === 'shops');
+    const shopSource = release &&
+      shops && {
+        tag: release.tag,
+        osm: release.osm,
+        count: shops.count,
+        url: releasePage(shops.points.url),
+      };
     const sourcesJson = JSON.stringify(
       sourcesFile(statsLock.tag, statsLock.sources, shopSource ?? undefined),
     );
     const sourcesName = `data/sources.${sha256(Buffer.from(sourcesJson)).slice(0, 8)}.json`;
     writeFileSync(join(distDir, sourcesName), sourcesJson);
 
-    const shops = await buildShopTiles({
+    const layerTiles = await buildLayerTiles({
       root,
       work,
       run,
@@ -407,7 +411,7 @@ export async function buildData(options: BuildOptions): Promise<BuiltManifest> {
       search: searchName,
       sources: sourcesName,
       series: areaSeries.series,
-      ...(shops ? { shops } : {}),
+      ...layerTiles,
       ...(kunta ? { kunta } : {}),
     };
     writeFileSync(join(distDir, 'data-manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
@@ -483,11 +487,11 @@ if (import.meta.main) {
   } else {
     console.log('kunta: the statistics release has no municipality series');
   }
-  const shopLock = readShopsLock(root);
-  if (manifest.shops && shopLock) {
-    const shopTiles = listFiles(join(distDir, manifest.shops.tiles.split('/{z}')[0] ?? 'k')).length;
-    console.log(
-      `shops ${shopLock.tag}: ${shopLock.shops} shops, ${shopTiles} tiles in ${manifest.shops.tiles}`,
-    );
+  const release = readLayerRelease(root);
+  for (const { id, count } of release?.layers ?? []) {
+    const tiles = manifest[id]?.tiles;
+    if (!tiles) continue;
+    const files = listFiles(join(distDir, tiles.split('/{z}')[0] ?? 'k')).length;
+    console.log(`${id} ${release?.tag}: ${count} places, ${files} tiles in ${tiles}`);
   }
 }

@@ -83,6 +83,12 @@ describe('sources file', () => {
       url: 'https://github.com/o/r/releases/tag/shops-2026-12-19-193c281a',
     };
     assert.deepEqual(parseSources({ ...FILE, shops }), { ...FILE, shops });
+    const layers = {
+      ...shops,
+      tag: 'layers-2027-01-03-0123abcd',
+      url: 'https://github.com/o/r/releases/tag/layers-2027-01-03-0123abcd',
+    };
+    assert.deepEqual(parseSources({ ...FILE, shops: layers }).shops, layers);
     for (const bad of [
       { tag: 'stats-2026-12-19-193c281a' },
       { osm: 'yesterday' },

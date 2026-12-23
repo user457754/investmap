@@ -388,10 +388,10 @@ test.describe('shop overlay on a desktop', () => {
     await expect(about).toContainText('© OpenStreetMap contributors, lisenssi ODbL 1.0.');
     await expect(about).toContainText('vain Suomessa olevat kaupat');
     await expect(
-      about.getByRole('link', { name: /Kauppa-aineiston julkaisu shops-/ }),
+      about.getByRole('link', { name: /Kauppa-aineiston julkaisu (shops|layers)-/ }),
     ).toHaveAttribute(
       'href',
-      /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/releases\/tag\/shops-\d{4}-\d{2}-\d{2}-[0-9a-f]{8}$/,
+      /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/releases\/tag\/(shops|layers)-\d{4}-\d{2}-\d{2}-[0-9a-f]{8}$/,
     );
   });
 

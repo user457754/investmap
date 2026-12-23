@@ -27,6 +27,7 @@ import type { StatsLock } from '../etl/normalise/lock.ts';
 import { parseManifest, parseSearchData } from '../src/core/data-manifest.ts';
 import { parseSources } from '../src/core/sources.ts';
 import { buildData, checkStatistics, checkTippecanoe, listFiles, type Run } from './build-data.ts';
+import { LAYER_TILE_ARGS } from './layer-tiles.ts';
 import { DERIVED, inputsOf } from './derive.ts';
 import { MERGE_SQL } from './kunta-tiles.ts';
 import { writeValueFiles } from './value-files.ts';
@@ -321,6 +322,57 @@ function shopRelease(
       return (input, init) => {
         const url = input instanceof Request ? input.url : input.toString();
         const name = url.startsWith(`${SHOPS_BASE}/`) ? url.slice(SHOPS_BASE.length + 1) : '';
+        const bytes = files[name];
+        if (!bytes) return rest(input, init);
+        const body = name === tampered ? Buffer.concat([bytes, Buffer.from('x')]) : bytes;
+        return rest(input, init).then(() => new Response(new Uint8Array(body)));
+      };
+    },
+  };
+}
+
+const LAYERS_TAG = 'layers-2027-01-03-00000000';
+const LAYERS_BASE = `https://github.com/o/r/releases/download/${LAYERS_TAG}`;
+
+/**
+ * Writes data/layers.lock.json for a release with one place in each layer of `ids`, each layer's
+ * zones its own, and returns a fetch that serves its assets, one of them tampered when named.
+ */
+function layerRelease(root: string, ids: readonly string[]) {
+  const files: Record<string, Buffer> = { 'summary.json': Buffer.from('{}') };
+  ids.forEach((id, n) => {
+    const point = { type: 'Point', coordinates: [25.7, 62.2] };
+    // The identifying property differs by layer, as in the release.
+    const key = { shops: 'id', daycare: 'source_id' }[id] ?? 'code';
+    const places = [{ type: 'Feature', properties: { [key]: `${id}-1` }, geometry: point }];
+    const zones = Array.from({ length: 20 }, (_, i) => ({
+      type: 'Feature',
+      properties: { km: i + 1, n },
+      geometry: null,
+    }));
+    const gz = (features: unknown[]) =>
+      gzipSync(JSON.stringify({ type: 'FeatureCollection', features }));
+    files[`${id}.points.geojson.gz`] = gz(places);
+    files[`${id}.zones.geojson.gz`] = gz(zones);
+  });
+  const lock = {
+    tag: LAYERS_TAG,
+    osm: '2027-01-02T21:21:19Z',
+    layers: Object.fromEntries(ids.map((id) => [id, 1])),
+    contentSha256: '0'.repeat(64),
+    assets: Object.entries(files).map(([name, bytes]) => ({
+      name,
+      url: `${LAYERS_BASE}/${name}`,
+      sha256: createHash('sha256').update(bytes).digest('hex'),
+      bytes: bytes.byteLength,
+    })),
+  };
+  writeFileSync(join(root, 'data', 'layers.lock.json'), JSON.stringify(lock));
+  return {
+    serving(rest: typeof fetch, tampered?: string): typeof fetch {
+      return (input, init) => {
+        const url = input instanceof Request ? input.url : input.toString();
+        const name = url.startsWith(`${LAYERS_BASE}/`) ? url.slice(LAYERS_BASE.length + 1) : '';
         const bytes = files[name];
         if (!bytes) return rest(input, init);
         const body = name === tampered ? Buffer.concat([bytes, Buffer.from('x')]) : bytes;
@@ -1335,7 +1387,7 @@ describe('build-data', () => {
         fetch: shops.serving(serving(asset), 'zones.geojson.gz'),
         run: fakeTools(),
       }),
-      /shop asset zones\.geojson\.gz does not match the lock file/,
+      /layer asset zones\.geojson\.gz does not match the lock file/,
     );
     assert.ok(!existsSync(join(distDir, 'data-manifest.json')));
     assert.ok(!existsSync(join(distDir, 'k')));
@@ -1353,12 +1405,95 @@ describe('build-data', () => {
         fetch: shops.serving(serving(asset)),
         run: fakeTools(),
       }),
-      /shop release shops-2026-12-19-00000000 fails 1 checks:\n- shops\.geojson has 1 shops, the lock file says 5/,
+      /layer release shops-2026-12-19-00000000 fails 1 checks:\n- shops: 1 places, the lock file says 5/,
     );
     assert.ok(!existsSync(join(distDir, 'data-manifest.json')));
   });
 
-  test('without a shop lock file the manifest has no shops', async () => {
+  test('Layer release: one tile set per layer, used before the shop lock; a missing layer is left out', async () => {
+    const asset = layerGz(['00100', '40100']);
+    const { root, distDir } = project(asset);
+    shopRelease(root, { count: 5 });
+    const tools = fakeTools();
+    const tippecanoe: (readonly string[])[] = [];
+    let cuts = 0;
+    const build = (release: ReturnType<typeof layerRelease>) =>
+      buildData({
+        catalogue: STATS_CATALOGUE,
+        root,
+        distDir,
+        fetch: release.serving(serving(asset)),
+        run: async (file, args) => {
+          if (file === 'ogr2ogr' && args.includes('-sql')) cuts += 1;
+          const result = await tools(file, args);
+          if (file === 'tippecanoe' && args.includes('-L')) {
+            tippecanoe.push(args);
+            // Tiles of its own for each layer, as with real data.
+            const id = args.at(-1)?.split(':')[0] ?? '';
+            const out = args[args.indexOf('-e') + 1] ?? '';
+            writeFileSync(join(out, '4', '8', '4.pbf'), id);
+          }
+          return result;
+        },
+      });
+
+    const manifest = await build(layerRelease(root, ['shops', 'school', 'daycare']));
+    const sourceLayers = tippecanoe.map((args) =>
+      args.filter((_, i) => args[i - 1] === '-L').map((l) => l.split(':')[0]),
+    );
+    assert.deepEqual(sourceLayers, [
+      ['zones', 'shops'],
+      ['zones', 'school'],
+      ['zones', 'daycare'],
+    ]);
+    for (const args of tippecanoe) {
+      assert.deepEqual(args.slice(0, LAYER_TILE_ARGS.length), LAYER_TILE_ARGS);
+    }
+    const parsed = parseManifest(readJson(join(distDir, 'data-manifest.json')));
+    for (const id of ['shops', 'school', 'daycare'] as const) {
+      assert.deepEqual(parsed[id], manifest[id]);
+      assert.equal(parsed[id]?.minKm, 1);
+      const dir = join(distDir, (parsed[id]?.tiles ?? '').split('/{z}')[0] ?? '');
+      assert.equal(readFileSync(join(dir, '4', '8', '4.pbf'), 'utf8'), id);
+    }
+    assert.equal(parsed.upper, undefined);
+    assert.equal(readdirSync(join(distDir, 'k')).length, 3);
+    // The about view's sources file names the layer release.
+    assert.equal(
+      parseSources(readJson(join(distDir, manifest.sources ?? ''))).shops?.tag,
+      LAYERS_TAG,
+    );
+
+    // Every layer's cut zones are kept for the next build; those of a dropped layer are removed.
+    assert.equal(cuts, 3);
+    await build(layerRelease(root, ['shops', 'school', 'daycare']));
+    assert.equal(cuts, 3);
+    const fewer = await build(layerRelease(root, ['shops', 'school']));
+    assert.equal(cuts, 3);
+    assert.equal(fewer.daycare, undefined);
+    assert.equal(readdirSync(join(distDir, 'k')).length, 2);
+    assert.equal(readdirSync(join(root, '.cache', 'shop-split')).length, 2);
+  });
+
+  test('Tampered layer asset: the build fails naming it and writes no manifest', async () => {
+    const asset = layerGz(['00100', '40100']);
+    const { root, distDir } = project(asset);
+    const release = layerRelease(root, ['shops', 'school']);
+    await assert.rejects(
+      buildData({
+        catalogue: STATS_CATALOGUE,
+        root,
+        distDir,
+        fetch: release.serving(serving(asset), 'school.zones.geojson.gz'),
+        run: fakeTools(),
+      }),
+      /layer asset school\.zones\.geojson\.gz does not match the lock file/,
+    );
+    assert.ok(!existsSync(join(distDir, 'data-manifest.json')));
+    assert.ok(!existsSync(join(distDir, 'k')));
+  });
+
+  test('without a layer or shop lock file the manifest has no layers', async () => {
     const asset = layerGz(['00100', '40100']);
     const { root, distDir } = project(asset);
     const manifest = await buildData({

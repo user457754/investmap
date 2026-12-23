@@ -20,7 +20,7 @@ export interface Source {
 
 /** The grocery shop release the shop overlay was built from. */
 export interface ShopSource {
-  /** Release tag, e.g. `shops-2026-12-19-193c281a`. */
+  /** Release tag, e.g. `layers-2026-12-19-193c281a`, or `shops-…` for a shop-only release. */
   tag: string;
   /** OpenStreetMap replication timestamp of the extract, ISO 8601. */
   osm: string;
@@ -68,7 +68,7 @@ export function releaseDate(tag: string): string {
   return date;
 }
 
-const SHOPS_TAG = /^shops-\d{4}-\d{2}-\d{2}-[0-9a-f]{8}$/;
+const SHOPS_TAG = /^(?:shops|layers)-\d{4}-\d{2}-\d{2}-[0-9a-f]{8}$/;
 const RELEASE_PAGE = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/releases\/tag\/([\w.-]+)$/;
 
 /** The release page of an asset URL `https://github.com/<o>/<r>/releases/download/<tag>/<file>`. */
