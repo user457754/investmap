@@ -183,6 +183,7 @@ test('a full read selects the daycares, and the layer fills them and sums them u
   assert.deepEqual(summary.noPtv, ['091', '892']);
   assert.deepEqual(summary.osm, { seen: 3, closed: 1, duplicates: 1, added: 1 });
   assert.equal(summary.ptv.preschoolOnly, 1);
+  assert.equal(summary.ptv.byName, 0);
   assert.equal(summary.ptv.missing, 1);
   assert.equal(summary.total, 2);
 });
@@ -201,7 +202,7 @@ test('the summary counts OpenStreetMap kindergartens with no municipality, and c
   const ptv = {
     read: { listed: 1, missing: [], channels: [] },
     services: 0,
-    selection: { notDaycares: 0, preschoolOnly: 0, offices: [], noAddress: [] },
+    selection: { byName: 0, notDaycares: 0, preschoolOnly: 0, offices: [], noAddress: [] },
   } as unknown as PtvDaycares;
   const summary = daycareLayerSummary({
     label: 'Päiväkodit',

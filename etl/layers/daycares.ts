@@ -1,7 +1,10 @@
 // Which PTV service locations are daycares, and where they are. A channel is a daycare when one of
 // its linked services carries the ontology term "päiväkotihoito". The service class P3.4
 // (Varhaiskasvatus) alone is not enough: the meal service shared by daycares and schools carries
-// it too. Pre-school services carry the term as well, so a location counts only when one of its
+// it too. Some municipalities, Espoo among them, never use the term, so a location that is named
+// a daycare (päiväkoti, daghem) also counts with a service of that class; the name alone does not,
+// and a kitchen, a playground or an open daycare, where parents stay with the child, is not one.
+// Pre-school services carry the term and the class as well, so a location counts only when one of its
 // daycare services is not a pre-school service: a school that teaches the pre-school year is not a
 // daycare for younger children. Early childhood education offices are linked to the daycare
 // service for their contact details; they are left out by name. The point is the first visiting
@@ -15,6 +18,9 @@ export const DAYCARE_TERM = 'http://www.yso.fi/onto/koko/p69116';
 /** Its Finnish label, for a term that PTV gives without a URI. */
 export const DAYCARE_TERM_LABEL = 'päiväkotihoito';
 
+/** The service class of early childhood education (Varhaiskasvatus). */
+export const DAYCARE_CLASS = 'P3.4';
+
 const SERVICE_BATCH = 100;
 
 /** A service for the pre-school year only, by its name in Finnish or Swedish. */
@@ -22,6 +28,8 @@ export const PRESCHOOL_SERVICE = /esiopetu|esikoulu|förskol/i;
 /** An office rather than a daycare, by the location's name, unless it also names a daycare. */
 export const OFFICE_NAME = /toimisto|virasto|kaupungintalo|kunnantalo|kontor|stadshus|kommunhus/i;
 const DAYCARE_NAME = /päiväkoti|daghem/i;
+/** Named after a daycare, but a kitchen, a playground or an open daycare for families. */
+const NOT_CARE_NAME = /keittiö|ravintola|leikkikenttä|avoin päiväkoti|öpp(et|en|na) daghem/i;
 /** Coordinate states with a usable point: found from the address, or placed by hand. */
 const USABLE_COORDINATES = new Set(['ok', 'enteredbyuser']);
 
@@ -52,6 +60,8 @@ export interface DaycarePoint {
 
 export interface DaycareSelection {
   points: DaycarePoint[];
+  /** How many of the points no service with the daycare term backs, only their name and class. */
+  byName: number;
   /** Daycare channels without a visiting address with valid coordinates. */
   noAddress: { id: string; name: string }[];
   /** Service locations whose services include no daycare. */
@@ -155,6 +165,13 @@ export function isPreschoolService(service: PtvService): boolean {
   return service.names.some((n) => PRESCHOOL_SERVICE.test(n.value));
 }
 
+/** Whether a location is named a daycare in any of its languages, and not one of its side places. */
+export function isDaycareName(names: readonly PtvText[]): boolean {
+  return (
+    names.some((n) => DAYCARE_NAME.test(n.value)) && !names.some((n) => NOT_CARE_NAME.test(n.value))
+  );
+}
+
 /** Whether a location's name is an office's, and not also a daycare's. */
 export function isOfficeName(name: string): boolean {
   return OFFICE_NAME.test(name) && !DAYCARE_NAME.test(name);
@@ -186,6 +203,7 @@ export function selectDaycares(
 ): DaycareSelection {
   const selection: DaycareSelection = {
     points: [],
+    byName: 0,
     noAddress: [],
     notDaycares: 0,
     preschoolOnly: 0,
@@ -194,14 +212,20 @@ export function selectDaycares(
   };
   const unknown = new Set<string>();
   for (const channel of [...channels].sort((a, b) => (a.id < b.id ? -1 : 1))) {
+    const named = isDaycareName(channel.names);
     let daycare = false;
     let beyondPreschool = false;
+    let byTerm = false;
     for (const id of channel.serviceIds) {
       const service = services.get(id);
       if (service === undefined) unknown.add(id);
-      else if (isDaycareService(service)) {
+      else {
+        const term = isDaycareService(service);
+        if (!term && !(named && service.classes.includes(DAYCARE_CLASS))) continue;
         daycare = true;
-        if (!isPreschoolService(service)) beyondPreschool = true;
+        if (isPreschoolService(service)) continue;
+        beyondPreschool = true;
+        if (term) byTerm = true;
       }
     }
     if (!daycare) {
@@ -222,6 +246,7 @@ export function selectDaycares(
       selection.noAddress.push({ id: channel.id, name });
       continue;
     }
+    if (!byTerm) selection.byName += 1;
     selection.points.push({
       id: channel.id,
       name,

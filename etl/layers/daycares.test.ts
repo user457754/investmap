@@ -77,7 +77,12 @@ test('Vesanka: the point from the TM35FIN easting and northing', () => {
 });
 
 test('a location linked only to the meal service is left out', () => {
-  const mealsOnly = { ...VESANKA, id: 'meals', serviceIds: [MEALS] };
+  const mealsOnly = {
+    ...VESANKA,
+    id: 'meals',
+    names: [{ language: 'fi', value: 'Vesangan koulu' }],
+    serviceIds: [MEALS],
+  };
   const selection = selectDaycares([mealsOnly], SERVICES);
   assert.deepEqual(selection.points, []);
   assert.equal(selection.notDaycares, 1);
@@ -259,4 +264,52 @@ test('early childhood education offices are left out by name, daycares in such b
     selection.points.map((p) => p.name),
     ['Kunnantalon päiväkoti', 'Daghemmet Stadshuset'],
   );
+});
+
+// Espoo's daycare services carry the class P3.4 but never the daycare term.
+const AREA_DAYCARES = 'n0000000-0000-4000-8000-000000000001';
+const PRIVATE_SUPPORT = 'n0000000-0000-4000-8000-000000000002';
+const untermed = (id: string, name: string, classes: string[]): [string, PtvService] => [
+  id,
+  { id, names: [{ language: 'fi', value: name }], terms: [], classes },
+];
+const WITH_UNTERMED = new Map<string, PtvService>([
+  ...WITH_PRESCHOOL,
+  untermed(AREA_DAYCARES, 'Leppävaaran päiväkodit', ['P6.1', 'P3.4']),
+  untermed(PRIVATE_SUPPORT, 'Esiopetuksen opiskeluhuollon palvelut', ['P5.1']),
+]);
+
+test('without the term, a daycare needs both its name and an early childhood education service', () => {
+  const at = (id: string, names: [string, string][], serviceIds: string[]) =>
+    channel({
+      id,
+      names: names.map(([language, value]) => ({ language, value })),
+      serviceIds,
+      addresses: VESANKA_POINT,
+    });
+  const selection = selectDaycares(
+    [
+      at('a', [['fi', 'Jupperin päiväkoti']], [AREA_DAYCARES]),
+      at('b', [['sv', 'Alberga daghem och förskola']], [AREA_DAYCARES]),
+      at('c', [['fi', 'Testin päiväkoti']], [AREA_DAYCARES, ORDINARY]),
+      // Named a daycare, but no such service; such a service, but not named a daycare.
+      at('d', [['fi', 'Nimen päiväkoti']], [PRIVATE_SUPPORT]),
+      at('e', [['fi', 'Jupperin koulu']], [AREA_DAYCARES]),
+      // Named a daycare with pre-school services of the class only.
+      at('f', [['fi', 'Eskarin päiväkoti']], [MEALS]),
+      // Kitchens, playgrounds and open daycares.
+      at('g', [['fi', 'Veikkolan päiväkoti, keittiö']], [AREA_DAYCARES]),
+      at('h', [['fi', 'Ylikylän avoin päiväkoti']], [AREA_DAYCARES]),
+      at('i', [['fi', 'Päiväkoti Touhulan leikkikenttä']], [AREA_DAYCARES]),
+      at('j', [['sv', 'Öppna daghemmet']], [AREA_DAYCARES]),
+    ],
+    WITH_UNTERMED,
+  );
+  assert.deepEqual(
+    selection.points.map((p) => p.id),
+    ['a', 'b', 'c'],
+  );
+  assert.equal(selection.byName, 2);
+  assert.equal(selection.preschoolOnly, 1);
+  assert.equal(selection.notDaycares, 6);
 });

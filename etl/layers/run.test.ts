@@ -139,6 +139,7 @@ test('the report gives the school and daycare layers with their changes and gaps
             listed: 37400,
             missing: 3,
             serviceLocations: 36000,
+            byName: 560,
             notDaycares: 33000,
             preschoolOnly: 150,
             offices: [{ id: 'a', name: 'Varhaiskasvatustoimisto' }],
@@ -171,6 +172,7 @@ test('the report gives the school and daycare layers with their changes and gaps
     lines,
     /Daycares: 3200 \(\+100 since layers-2026-11-19-0123abcd\): 2900 from PTV \(read on 2026-12-23\), 300 OpenStreetMap kindergartens added\./,
   );
+  assert.match(lines, /3 unreadable; 560 found by name and service class; left out:/);
   assert.match(lines, /pre-school only 150, office 1, no usable address 0/);
   assert.match(lines, /within 75 m of a PTV daycare 2296, without a municipality 2/);
   assert.match(lines, /municipalities with no PTV daycare: 2 \(035, 043\)/);
