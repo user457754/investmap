@@ -213,5 +213,166 @@
       }
     ],
     "publishingStatus": "Published"
+  },
+  {
+    "id": "8f841e0a-1c3b-4ba8-a86e-ec002699ce39",
+    "serviceNames": [
+      {
+        "language": "fi",
+        "value": "Kunnallinen päiväkotihoito",
+        "type": "Name"
+      },
+      {
+        "language": "fi",
+        "value": "Päiväkoti",
+        "type": "AlternativeName"
+      }
+    ],
+    "ontologyTerms": [
+      {
+        "name": [
+          {
+            "value": "kommunala daghem",
+            "language": "sv"
+          },
+          {
+            "value": "municipal nursery schools",
+            "language": "en"
+          },
+          {
+            "value": "kunnalliset päiväkodit",
+            "language": "fi"
+          }
+        ],
+        "code": null,
+        "ontologyType": "JUPO",
+        "uri": "http://www.yso.fi/onto/koko/p69458",
+        "parentId": null,
+        "parentUri": "http://www.yso.fi/onto/koko/p34607"
+      },
+      {
+        "name": [
+          {
+            "value": "dagvård",
+            "language": "sv"
+          },
+          {
+            "value": "nursery school care",
+            "language": "en"
+          },
+          {
+            "value": "päiväkotihoito",
+            "language": "fi"
+          }
+        ],
+        "code": null,
+        "ontologyType": "JUPO",
+        "uri": "http://www.yso.fi/onto/koko/p69116",
+        "parentId": null,
+        "parentUri": "http://www.yso.fi/onto/koko/p9399"
+      },
+      {
+        "name": [
+          {
+            "value": "småbarnspedagogik",
+            "language": "sv"
+          },
+          {
+            "value": "early childhood education and care",
+            "language": "en"
+          },
+          {
+            "value": "varhaiskasvatus",
+            "language": "fi"
+          }
+        ],
+        "code": null,
+        "ontologyType": "JUPO",
+        "uri": "http://www.yso.fi/onto/koko/p9399",
+        "parentId": null,
+        "parentUri": "http://www.yso.fi/onto/koko/p30840"
+      },
+      {
+        "name": [
+          {
+            "value": "child day care",
+            "language": "en"
+          },
+          {
+            "value": "lasten päivähoito",
+            "language": "fi"
+          },
+          {
+            "value": "barndagvård",
+            "language": "sv"
+          }
+        ],
+        "code": null,
+        "ontologyType": "JUHO",
+        "uri": "http://www.yso.fi/onto/koko/p58117",
+        "parentId": null,
+        "parentUri": "http://www.yso.fi/onto/koko/p3474"
+      },
+      {
+        "name": [
+          {
+            "value": "päiväkodit",
+            "language": "fi"
+          },
+          {
+            "value": "daghem",
+            "language": "sv"
+          },
+          {
+            "value": "day care centres",
+            "language": "en"
+          }
+        ],
+        "code": null,
+        "ontologyType": "JUPO",
+        "uri": "http://www.yso.fi/onto/koko/p34607",
+        "parentId": null,
+        "parentUri": "http://www.yso.fi/onto/koko/p68313"
+      }
+    ],
+    "serviceClasses": [
+      {
+        "name": [
+          {
+            "value": "Småbarnspedagogik",
+            "language": "sv"
+          },
+          {
+            "value": "Day care",
+            "language": "en"
+          },
+          {
+            "value": "Varhaiskasvatus",
+            "language": "fi"
+          }
+        ],
+        "description": [
+          {
+            "value": "Denna underservicegrupp omfattar tjänster i anslutning till småbarnspedagogik. Tjänsterna kan produceras av den offentliga, privata och tredje sektorn.",
+            "language": "sv"
+          },
+          {
+            "value": "This service subclass contains services related to early childhood education and care. The services can be provided by the public, private and third sectors.",
+            "language": "en"
+          },
+          {
+            "value": "Tähän alapalveluluokkaan kuuluvat varhaiskasvatukseen liittyvät palvelut. Palveluita voivat tuottaa julkinen, yksityinen ja kolmas sektori.",
+            "language": "fi"
+          }
+        ],
+        "code": "P3.4",
+        "ontologyType": "ptvserclass",
+        "uri": "http://urn.fi/URN:NBN:fi:au:ptvl:v1017",
+        "parentId": "77af99fa-93eb-4de6-ac83-1b161a961263",
+        "parentUri": "http://urn.fi/URN:NBN:fi:au:ptvl:v1013",
+        "newUri": "http://uri.suomi.fi/codelist/ptv/ptvserclass2/code/P3.4",
+        "newParentUri": "http://uri.suomi.fi/codelist/ptv/ptvserclass2/code/P3"
+      }
+    ]
   }
 ]

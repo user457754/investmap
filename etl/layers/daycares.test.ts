@@ -27,6 +27,8 @@ const SERVICES = new Map(
   }),
 );
 const DAYCARE = '69cd72de-f9cc-4cf7-9b4e-e51c4b2d9f5f';
+// "Kunnallinen päiväkotihoito": ordinary daycare, not for the pre-school year only.
+const ORDINARY = '8f841e0a-1c3b-4ba8-a86e-ec002699ce39';
 const MEALS = 'c395191f-8f20-4cbb-be9b-143c48a7caee';
 
 const CHANNELS = (fixture('channels') as unknown[]).flatMap((item) => trimChannel(item) ?? []);
@@ -36,7 +38,7 @@ const channel = (over: Partial<PtvChannel>): PtvChannel => ({
   id: 'c0000000-0000-4000-8000-000000000000',
   organizationId: null,
   names: [{ language: 'fi', value: 'Testin päiväkoti' }],
-  serviceIds: [DAYCARE],
+  serviceIds: [ORDINARY],
   addresses: [],
   municipality: '179',
   ...over,
@@ -56,8 +58,14 @@ test('the daycare term is found by URI; P3.4 alone is not a daycare', () => {
   assert.equal(isDaycareService(noUri), true);
 });
 
-test('Vesanka: a daycare, its point from the TM35FIN easting and northing', () => {
-  const { points } = selectDaycares([VESANKA], SERVICES);
+test('Vesanka: its only daycare service is for the pre-school year, so it is left out', () => {
+  const selection = selectDaycares([VESANKA], SERVICES);
+  assert.deepEqual(selection.points, []);
+  assert.equal(selection.preschoolOnly, 1);
+});
+
+test('Vesanka: the point from the TM35FIN easting and northing', () => {
+  const { points } = selectDaycares([{ ...VESANKA, serviceIds: [ORDINARY] }], SERVICES);
   assert.equal(points.length, 1);
   const [vesanka] = points;
   assert.equal(vesanka?.name, 'Vesangan päiväkotikoulu');
@@ -160,5 +168,95 @@ test('a service answer that is not a list fails', async () => {
   await assert.rejects(
     readServices([VESANKA], { fetch, sleep: () => Promise.resolve() }),
     /service batch from .*: not a list/,
+  );
+});
+
+test('a point placed by its keeper (EnteredByUser) is used like a found one', () => {
+  const placed = channel({
+    id: 'u',
+    addresses: [
+      {
+        type: 'Location',
+        latitude: '6902048',
+        longitude: '434970',
+        coordinateState: 'EnteredByUser',
+        postalCode: '40100',
+        municipality: '179',
+      },
+    ],
+  });
+  const { points, noAddress } = selectDaycares([placed], SERVICES);
+  assert.deepEqual(noAddress, []);
+  assert.equal(points.length, 1);
+  // 434970 E, 6902048 N is central Jyväskylä.
+  assert.ok(Math.abs((points[0]?.lon ?? 0) - 25.748) < 0.001, String(points[0]?.lon));
+  assert.ok(Math.abs((points[0]?.lat ?? 0) - 62.2446) < 0.001, String(points[0]?.lat));
+});
+
+// Two pre-school services with the daycare term, as PTV names them.
+const daycareService = SERVICES.get(DAYCARE)!;
+const PRESCHOOL = 'p0000000-0000-4000-8000-000000000001';
+const PRESCHOOL_DAYCARE = 'p0000000-0000-4000-8000-000000000002';
+const WITH_PRESCHOOL = new Map([
+  ...SERVICES,
+  [PRESCHOOL, { ...daycareService, id: PRESCHOOL, names: [{ language: 'fi', value: 'Esikoulu' }] }],
+  [
+    PRESCHOOL_DAYCARE,
+    {
+      ...daycareService,
+      id: PRESCHOOL_DAYCARE,
+      names: [{ language: 'fi', value: 'Varhaiskasvatus esiopetusikäisille päiväkodissa' }],
+    },
+  ],
+]);
+const VESANKA_POINT = VESANKA.addresses;
+
+test('a school with only pre-school services is not a daycare; a daycare with one is', () => {
+  const school = channel({
+    id: 's',
+    names: [{ language: 'fi', value: 'Katajan koulu' }],
+    serviceIds: [PRESCHOOL],
+    addresses: VESANKA_POINT,
+  });
+  const preschoolUnit = channel({
+    id: 't',
+    names: [{ language: 'fi', value: 'Kirkkokedon esiopetuspäiväkoti' }],
+    serviceIds: [PRESCHOOL_DAYCARE],
+    addresses: VESANKA_POINT,
+  });
+  const daycare = channel({
+    id: 'v',
+    names: [{ language: 'fi', value: 'Hulmin päiväkoti ja esiopetusyksikkö' }],
+    serviceIds: [PRESCHOOL_DAYCARE, ORDINARY],
+    addresses: VESANKA_POINT,
+  });
+  const selection = selectDaycares([school, preschoolUnit, daycare], WITH_PRESCHOOL);
+  assert.deepEqual(
+    selection.points.map((p) => p.name),
+    ['Hulmin päiväkoti ja esiopetusyksikkö'],
+  );
+  assert.equal(selection.preschoolOnly, 2);
+});
+
+test('early childhood education offices are left out by name, daycares in such buildings are not', () => {
+  const named = (id: string, name: string) =>
+    channel({ id, names: [{ language: 'fi', value: name }], addresses: VESANKA_POINT });
+  const selection = selectDaycares(
+    [
+      named('o1', 'Varhaiskasvatustoimisto'),
+      named('o2', 'Forssan kaupungintalo'),
+      named('o3', 'Kuusamon kaupungin päivähoitotoimisto'),
+      named('o4', 'Kunnantalon päiväkoti'),
+      named('o5', 'Daghemmet Stadshuset'),
+    ],
+    SERVICES,
+  );
+  assert.deepEqual(
+    selection.offices.map((o) => o.name),
+    ['Varhaiskasvatustoimisto', 'Forssan kaupungintalo', 'Kuusamon kaupungin päivähoitotoimisto'],
+  );
+  assert.deepEqual(
+    selection.points.map((p) => p.name),
+    ['Kunnantalon päiväkoti', 'Daghemmet Stadshuset'],
   );
 });

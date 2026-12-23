@@ -1,7 +1,12 @@
 // Which PTV service locations are daycares, and where they are. A channel is a daycare when one of
 // its linked services carries the ontology term "päiväkotihoito". The service class P3.4
 // (Varhaiskasvatus) alone is not enough: the meal service shared by daycares and schools carries
-// it too. The point is the first visiting address with valid coordinates.
+// it too. Pre-school services carry the term as well, so a location counts only when one of its
+// daycare services is not a pre-school service: a school that teaches the pre-school year is not a
+// daycare for younger children. Early childhood education offices are linked to the daycare
+// service for their contact details; they are left out by name. The point is the first visiting
+// address with coordinates, found from the address (`Ok`) or placed by its keeper
+// (`EnteredByUser`).
 import { pacedJson, PTV_API, type PtvChannel, type PtvOptions, type PtvText } from './ptv.ts';
 import { fromTm35 } from './tm35fin.ts';
 
@@ -11,6 +16,14 @@ export const DAYCARE_TERM = 'http://www.yso.fi/onto/koko/p69116';
 export const DAYCARE_TERM_LABEL = 'päiväkotihoito';
 
 const SERVICE_BATCH = 100;
+
+/** A service for the pre-school year only, by its name in Finnish or Swedish. */
+export const PRESCHOOL_SERVICE = /esiopetu|esikoulu|förskol/i;
+/** An office rather than a daycare, by the location's name, unless it also names a daycare. */
+export const OFFICE_NAME = /toimisto|virasto|kaupungintalo|kunnantalo|kontor|stadshus|kommunhus/i;
+const DAYCARE_NAME = /päiväkoti|daghem/i;
+/** Coordinate states with a usable point: found from the address, or placed by hand. */
+const USABLE_COORDINATES = new Set(['ok', 'enteredbyuser']);
 
 export interface PtvTerm {
   uri: string | null;
@@ -43,6 +56,10 @@ export interface DaycareSelection {
   noAddress: { id: string; name: string }[];
   /** Service locations whose services include no daycare. */
   notDaycares: number;
+  /** Locations whose only daycare services are pre-school services. */
+  preschoolOnly: number;
+  /** Locations left out as offices by their name. */
+  offices: { id: string; name: string }[];
   /** Linked service ids that the service read did not return. */
   unknownServices: number;
 }
@@ -133,13 +150,25 @@ export function channelName(names: readonly PtvText[]): string {
   return names[0]?.value ?? '';
 }
 
+/** Whether a daycare service is for the pre-school year only, by any of its names. */
+export function isPreschoolService(service: PtvService): boolean {
+  return service.names.some((n) => PRESCHOOL_SERVICE.test(n.value));
+}
+
+/** Whether a location's name is an office's, and not also a daycare's. */
+export function isOfficeName(name: string): boolean {
+  return OFFICE_NAME.test(name) && !DAYCARE_NAME.test(name);
+}
+
 /**
  * The point of a channel: its first visiting (`Location`) address whose coordinate state is
- * `Ok`. PTV writes EPSG:3067 with the northing in `latitude` and the easting in `longitude`.
+ * `Ok` or `EnteredByUser`. PTV writes EPSG:3067 with the northing in `latitude` and the easting
+ * in `longitude`.
  */
 export function channelPoint(channel: PtvChannel): { lon: number; lat: number } | undefined {
   for (const a of channel.addresses) {
-    if (a.type !== 'Location' || a.coordinateState?.toLowerCase() !== 'ok') continue;
+    if (a.type !== 'Location') continue;
+    if (!USABLE_COORDINATES.has(a.coordinateState?.toLowerCase() ?? '')) continue;
     const easting = Number(a.longitude);
     const northing = Number(a.latitude);
     if (a.longitude === null || a.latitude === null || !Number.isFinite(easting)) continue;
@@ -159,21 +188,35 @@ export function selectDaycares(
     points: [],
     noAddress: [],
     notDaycares: 0,
+    preschoolOnly: 0,
+    offices: [],
     unknownServices: 0,
   };
   const unknown = new Set<string>();
   for (const channel of [...channels].sort((a, b) => (a.id < b.id ? -1 : 1))) {
     let daycare = false;
+    let beyondPreschool = false;
     for (const id of channel.serviceIds) {
       const service = services.get(id);
       if (service === undefined) unknown.add(id);
-      else if (isDaycareService(service)) daycare = true;
+      else if (isDaycareService(service)) {
+        daycare = true;
+        if (!isPreschoolService(service)) beyondPreschool = true;
+      }
     }
     if (!daycare) {
       selection.notDaycares += 1;
       continue;
     }
+    if (!beyondPreschool) {
+      selection.preschoolOnly += 1;
+      continue;
+    }
     const name = channelName(channel.names);
+    if (isOfficeName(name)) {
+      selection.offices.push({ id: channel.id, name });
+      continue;
+    }
     const point = channelPoint(channel);
     if (point === undefined) {
       selection.noAddress.push({ id: channel.id, name });
