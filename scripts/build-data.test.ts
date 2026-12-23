@@ -27,6 +27,7 @@ import type { StatsLock } from '../etl/normalise/lock.ts';
 import { parseManifest, parseSearchData } from '../src/core/data-manifest.ts';
 import { parseSources } from '../src/core/sources.ts';
 import { buildData, checkStatistics, checkTippecanoe, listFiles, type Run } from './build-data.ts';
+import { buildingBundleOf, buildingRelease, twoAreas } from './test-buildings.ts';
 import { DERIVED, inputsOf } from './derive.ts';
 import { MERGE_SQL } from './kunta-tiles.ts';
 import { writeValueFiles } from './value-files.ts';
@@ -360,6 +361,46 @@ const LOCK_SOURCES: StatsLock['sources'] = [
 ];
 
 describe('build-data', () => {
+  test('a building release is verified and joins the bundle; no map metric names its series yet', async () => {
+    const asset = layerGz(['00100', '40100']);
+    const relative = (dir: string) => listFiles(dir).map((f) => f.slice(dir.length));
+    const now = () => new Date('2026-12-23T12:00:00Z');
+
+    const without = project(asset);
+    await buildData({
+      catalogue: STATS_CATALOGUE,
+      ...without,
+      fetch: serving(asset),
+      run: fakeTools(),
+      now,
+    });
+
+    const withBuildings = project(asset);
+    const building = buildingRelease(withBuildings.root, buildingBundleOf());
+    const statistics = serving(asset);
+    const both: typeof fetch = (input, init) => {
+      const url = input instanceof Request ? input.url : input.toString();
+      return url.includes('/buildings-') ? building.doFetch(input, init) : statistics(input, init);
+    };
+    await buildData({
+      catalogue: STATS_CATALOGUE,
+      ...withBuildings,
+      fetch: both,
+      run: fakeTools(),
+      now,
+      buildingSeries: twoAreas,
+    });
+    assert.equal(building.calls.length, 1);
+    assert.deepEqual(relative(withBuildings.distDir), relative(without.distDir));
+    for (const file of relative(without.distDir)) {
+      assert.deepEqual(
+        readFileSync(join(withBuildings.distDir, file)),
+        readFileSync(join(without.distDir, file)),
+        file,
+      );
+    }
+  });
+
   test('Sources match the lock file', async () => {
     const asset = layerGz(['00100', '40100']);
     const build = async () => {

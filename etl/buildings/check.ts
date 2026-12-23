@@ -43,6 +43,23 @@ export function checkBuildings(
     );
   }
 
+  problems.push(...checkBuildingSeries(bundle, specs));
+  return problems;
+}
+
+/**
+ * The problems of the bundle's series alone, which the site build also runs: series missing or
+ * not defined, values outside their bounds and coverage outside its range. Empty when all pass.
+ */
+export function checkBuildingSeries(
+  bundle: Bundle,
+  specs: readonly BuildingSeriesSpec[],
+): string[] {
+  const problems: string[] = [];
+  const defined = new Set(specs.map((spec) => spec.id));
+  for (const s of bundle.series) {
+    if (!defined.has(s.id)) problems.push(`${s.id}: not a building series`);
+  }
   const A = bundle.areas.length;
   for (const spec of specs) {
     const s = bundle.series.find((series) => series.id === spec.id);

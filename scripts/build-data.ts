@@ -46,6 +46,16 @@ import { join, relative, sep } from 'node:path';
 import { promisify } from 'node:util';
 import { gunzipSync } from 'node:zlib';
 
+import { checkBuildingSeries } from '../etl/buildings/check.ts';
+import { packageDateOf } from '../etl/buildings/figures.ts';
+import {
+  BUILDINGS_LOCK,
+  bundleAssetName,
+  lockSeriesProblems,
+  parseBuildingsLock,
+  type BuildingsLock,
+} from '../etl/buildings/lock.ts';
+import { buildingSeries, type BuildingSeriesSpec } from '../etl/buildings/series.ts';
 import { parseAreasCsv } from '../etl/geometry/areas-csv.ts';
 import { ensureLockedAsset } from '../etl/locked-asset.ts';
 import { parseBundle, type Bundle } from '../etl/normalise/bundle.ts';
@@ -207,6 +217,8 @@ export interface BuildOptions {
   now?: () => Date;
   /** The statistics catalogue the bundle is checked against. */
   catalogue?: Catalogue;
+  /** The building series definitions the building bundle is checked against. */
+  buildingSeries?: (snapshotYear: number) => readonly BuildingSeriesSpec[];
   /** The map metrics that get value files; all of them by default. */
   mapMetrics?: readonly MapMetric[];
 }
@@ -281,6 +293,71 @@ export async function checkStatistics(
   return { lock, bundle };
 }
 
+/**
+ * Downloads the building bundle named in data/buildings.lock.json and verifies it like the
+ * statistics bundle: size, SHA-256 and content SHA-256 against the lock file, the geometry
+ * vintage, the area order and the building data tests. A building series must not share an id
+ * with a statistics series. Without a lock file there is no building release yet: returns null.
+ */
+export async function checkBuildings(
+  root: string,
+  geometryVintage: number,
+  areas: readonly string[],
+  statisticsSeries: readonly string[],
+  doFetch?: typeof fetch,
+  seriesOf: (snapshotYear: number) => readonly BuildingSeriesSpec[] = buildingSeries,
+): Promise<{ lock: BuildingsLock; bundle: Bundle } | null> {
+  const lockPath = join(root, BUILDINGS_LOCK);
+  if (!existsSync(lockPath)) return null;
+  const lock = parseBuildingsLock(JSON.parse(readFileSync(lockPath, 'utf8')), BUILDINGS_LOCK);
+  if (lock.vintage !== geometryVintage) {
+    throw new Error(
+      `building release ${lock.tag} has the postal code areas of ${lock.vintage}, the geometry is of ${geometryVintage}: rerun the building update (npm run etl:buildings) and publish its release`,
+    );
+  }
+  const name = bundleAssetName(lock.contentSha256);
+  const asset = lock.assets.find((a) => a.name === name);
+  if (asset === undefined) throw new Error(`${BUILDINGS_LOCK}: no asset ${name}`);
+  const path = await ensureLockedAsset(
+    asset,
+    join(root, '.cache', 'buildings'),
+    'building bundle',
+    doFetch,
+  );
+  const content = gunzipSync(readFileSync(path));
+  const contentSha = sha256(content);
+  if (contentSha !== lock.contentSha256) {
+    throw new Error(
+      `building bundle content does not match the lock file: expected sha256 ${lock.contentSha256}, got ${contentSha}`,
+    );
+  }
+  const bundle = parseBundle(content.toString('utf8'));
+  if (bundle.vintage !== lock.vintage) {
+    throw new Error(
+      `building bundle vintage ${bundle.vintage} differs from its lock file's ${lock.vintage}`,
+    );
+  }
+  checkAreaOrder(bundle.areas, areas);
+  const specs = seriesOf(Number(packageDateOf(lock.package.lastModified).slice(0, 4)));
+  const problems = [
+    ...lockSeriesProblems(
+      lock,
+      specs.map((spec) => spec.id),
+    ),
+    ...checkBuildingSeries(bundle, specs),
+  ];
+  const taken = new Set(statisticsSeries);
+  for (const s of bundle.series) {
+    if (taken.has(s.id)) problems.push(`${s.id}: also a statistics series`);
+  }
+  if (problems.length > 0) {
+    throw new Error(
+      `building bundle ${lock.tag} fails ${problems.length} data tests:\n- ${problems.join('\n- ')}`,
+    );
+  }
+  return { lock, bundle };
+}
+
 /** The written manifest, with the Kunta section as the build made it. */
 export interface BuiltManifest extends DataManifest {
   kunta?: KuntaManifest;
@@ -308,13 +385,26 @@ export async function buildData(options: BuildOptions): Promise<BuiltManifest> {
     areas,
   );
   const codes = areas.map((a) => a.code);
-  const { lock: statsLock, bundle } = await checkStatistics(
+  const { lock: statsLock, bundle: statistics } = await checkStatistics(
     root,
     lock.vintage,
     codes,
     options.catalogue ?? CATALOGUE,
     options.fetch,
   );
+  const buildings = await checkBuildings(
+    root,
+    lock.vintage,
+    codes,
+    statistics.series.map((s) => s.id),
+    options.fetch,
+    options.buildingSeries,
+  );
+  // The building series join the statistics as ordinary area series, before the derived figures.
+  const bundle: Bundle =
+    buildings === null
+      ? statistics
+      : { ...statistics, series: [...statistics.series, ...buildings.bundle.series] };
   const metrics = options.mapMetrics ?? MAP_METRICS;
   const municipalityOf = areas.map((a) => a.municipalityCode);
   const figures = deriveForMap(bundle, metrics, codes, municipalityOf);
