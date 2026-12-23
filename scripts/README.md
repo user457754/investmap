@@ -3,13 +3,28 @@
 Project tooling run through npm scripts, not part of the ETL or the app.
 
 - `test.ts` – runs every `*.test.ts` under `etl/`, `scripts/` and `src/` with the Node test runner, and fails when it finds none (`npm test`).
-- `build-data.ts` – run by `npm run build` after `vite build`. Checks the geometry and statistics assets against their lock files, runs the data tests on the statistics, and writes the published map data into `dist/` (below).
+- `build-data.ts` – run by `npm run build` after `vite build`. Checks the geometry, statistics and building assets against their lock files, runs the data tests on the statistics and the building figures, and writes the published map data into `dist/` (below).
 - `derive.ts` – calculates the derived figures (below) from the checked statistics bundle and runs their data tests; used by `build-data.ts`.
 - `search-data.ts` – makes the search file (Swedish names and bounding boxes of the areas); used by `build-data.ts`.
 - `value-files.ts` – writes the value, reference and percentile files of the map metrics; used by `build-data.ts`.
 - `kunta-files.ts`, `kunta-tiles.ts` – write the Kunta level's municipality index, value files and tiles; used by `build-data.ts`.
 - `check-sizes.ts` – checks `dist/` against the size budgets and hosting limits (`npm run check:sizes`).
 - `headers.ts`, `csp.ts` – the security headers of the site and of the local preview server.
+
+## Inputs
+
+The build reads only published releases, each named by a lock file in `data/` and checked against
+its size and SHA-256:
+
+- `data/geometry.lock.json` – the postal code areas.
+- `data/stats.lock.json` – the statistics bundle.
+- `data/buildings.lock.json` (optional) – the building bundle: figures of the building stock and
+  building permits per postal code area, made by `npm run etl:buildings`. Its areas must be of the
+  geometry's year, and it must pass its own checks. Its series join the statistics before the map
+  files are made, so the ones that `src/core/map-metrics.ts` names get the same files as any other
+  series, in `data/m/`, `data/r/` and `data/p/`, and `data/sources.<hash>.json` names the release.
+  It adds no tiles. Without the lock file the build succeeds without these figures.
+- `data/shops.lock.json` (optional) – the grocery shops and their distance zones.
 
 ## Published map data
 
@@ -62,7 +77,10 @@ served with immutable caching.
   sources, from `data/stats.lock.json`:
   `{ "release": { "tag", "date" }, "sources": [{ "id", "kind", "updated"?, "fetchedAt" }] }`. The
   release date is the date in the tag; `kind` is `table` or `classification`, and only tables have
-  Statistics Finland's `updated` time. The app loads it when the view is first opened, not at
+  Statistics Finland's `updated` time. With a grocery shop release it also has
+  `"shops": { "tag", "osm", "count", "url" }`, and with a building release
+  `"buildings": { "tag", "date", "url" }`, where `date` is the building package's date, not the
+  release's. The app loads it when the view is first opened, not at
   start-up. Every source needs a Finnish name in `src/i18n/fi.ts` (`source.<id>`, a
   classification without its date suffix); a unit test fails naming any source without one.
 - `data-manifest.json` – version 3. Names the area index and the tiles, lists each map metric with

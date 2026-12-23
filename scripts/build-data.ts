@@ -10,7 +10,8 @@
 //   dist/data/s/<prefix>.<hash>.json  per two-digit postal code prefix, everything the area panel
 //                                      shows for its areas (chart series, latest figures, context)
 //   dist/data/search.<hash>.json       Swedish names and bounding boxes of the areas, for search
-//   dist/data/sources.<hash>.json      the statistics release and its sources, for the about view
+//   dist/data/sources.<hash>.json      the statistics release and its sources, and the shop and
+//                                      building releases when there are any, for the about view
 //   dist/k/<hash>/{z}/{x}/{y}.pbf      grocery shop overlay tiles (layers `zones` and `shops`),
 //                                      when data/shops.lock.json names a shop release
 //   dist/data/kunta.<hash8>.json       the municipality index, when the release has municipality series
@@ -25,9 +26,12 @@
 // against its SHA-256 and size. The statistics bundle named in data/stats.lock.json is downloaded
 // and checked the same way, and must pass the data tests before its map metrics are published.
 // The derived figures (change % and shares) are then calculated from that bundle and must pass
-// their own data tests before anything is written. The grocery shop release named in
+// their own data tests before anything is written. The building bundle named in
+// data/buildings.lock.json, when that file exists, is downloaded and checked the same way, must
+// have the areas of the geometry's year, and must pass its own checks; its series then join the
+// statistics. Without the file the build goes on without them. The grocery shop release named in
 // data/shops.lock.json is downloaded and checked the same way before its tiles are made. The build
-// never contacts Statistics Finland or OpenStreetMap.
+// never contacts Statistics Finland, the building register or OpenStreetMap.
 
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
