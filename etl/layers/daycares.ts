@@ -9,7 +9,8 @@
 // daycare for younger children. Early childhood education offices are linked to the daycare
 // service for their contact details; they are left out by name. The point is the first visiting
 // address with coordinates, found from the address (`Ok`) or placed by its keeper
-// (`EnteredByUser`).
+// (`EnteredByUser`), that lies in Finland.
+import { inFinland } from './check.ts';
 import { pacedJson, PTV_API, type PtvChannel, type PtvOptions, type PtvText } from './ptv.ts';
 import { fromTm35 } from './tm35fin.ts';
 
@@ -62,7 +63,7 @@ export interface DaycareSelection {
   points: DaycarePoint[];
   /** How many of the points no service with the daycare term backs, only their name and class. */
   byName: number;
-  /** Daycare channels without a visiting address with valid coordinates. */
+  /** Daycare channels without a visiting address with valid coordinates in Finland. */
   noAddress: { id: string; name: string }[];
   /** Service locations whose services include no daycare. */
   notDaycares: number;
@@ -179,7 +180,8 @@ export function isOfficeName(name: string): boolean {
 
 /**
  * The point of a channel: its first visiting (`Location`) address whose coordinate state is
- * `Ok` or `EnteredByUser`. PTV writes EPSG:3067 with the northing in `latitude` and the easting
+ * `Ok` or `EnteredByUser` and whose point is in Finland: a few in PTV are mistyped and lie
+ * abroad. PTV writes EPSG:3067 with the northing in `latitude` and the easting
  * in `longitude`.
  */
 export function channelPoint(channel: PtvChannel): { lon: number; lat: number } | undefined {
@@ -191,7 +193,7 @@ export function channelPoint(channel: PtvChannel): { lon: number; lat: number } 
     if (a.longitude === null || a.latitude === null || !Number.isFinite(easting)) continue;
     if (!Number.isFinite(northing)) continue;
     const [lon, lat] = fromTm35(easting, northing);
-    return { lon, lat };
+    if (inFinland({ lon, lat })) return { lon, lat };
   }
   return undefined;
 }

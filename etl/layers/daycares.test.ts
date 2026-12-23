@@ -118,6 +118,34 @@ test('a daycare without a usable visiting address is reported, not placed', () =
   );
 });
 
+test('an address with coordinates outside Finland is not used', () => {
+  const at = (latitude: string, longitude: string) => ({
+    type: 'Location',
+    latitude,
+    longitude,
+    coordinateState: 'Ok',
+    postalCode: '41940',
+    municipality: '179',
+  });
+  // A real mistake in PTV: a northing about 900 km too small, south of Lithuania.
+  const abroad = at('6043000', '222500');
+  const { points, noAddress } = selectDaycares(
+    [
+      channel({ id: 'a', addresses: [abroad] }),
+      channel({ id: 'b', addresses: [abroad, at('6905009.209', '425919.062')] }),
+    ],
+    SERVICES,
+  );
+  assert.deepEqual(
+    noAddress.map((n) => n.id),
+    ['a'],
+  );
+  assert.deepEqual(
+    points.map((p) => [p.id, Math.round(p.lat)]),
+    [['b', 62]],
+  );
+});
+
 test('names: Finnish, then Swedish, then English', () => {
   assert.equal(
     channelName([

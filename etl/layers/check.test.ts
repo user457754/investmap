@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import {
+  checkPlaces,
   checkReferences,
   checkShopData,
   referenceLayer,
@@ -157,4 +158,12 @@ test('a reference point belongs to its layer, the shop layer when it names none'
       'reference point Kuokkala: road distance 4.0 km, recorded 1.1 km (nearest place now Muu koulu, when recorded Kuokkalan koulu)',
     ],
   );
+});
+
+test('places outside Finland are counted, with where the first one is', () => {
+  const helsinki = { lon: 24.94, lat: 60.17 };
+  assert.deepEqual(checkPlaces([helsinki]), []);
+  assert.deepEqual(checkPlaces([helsinki, { lon: 22.718, lat: 54.496 }]), [
+    '1 places outside Finland, the first at 22.718, 54.496',
+  ]);
 });

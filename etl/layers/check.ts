@@ -56,6 +56,19 @@ function outside(bounds: [number, number, number, number]): boolean {
   return w < LON_RANGE[0] || e > LON_RANGE[1] || s < LAT_RANGE[0] || n > LAT_RANGE[1];
 }
 
+/** Whether a WGS84 point is within Finland's bounds. */
+export function inFinland({ lon, lat }: { lon: number; lat: number }): boolean {
+  return !outside([lon, lat, lon, lat]);
+}
+
+/** A layer's places outside Finland: the site build refuses a release that has any. */
+export function checkPlaces(places: readonly { lon: number; lat: number }[]): string[] {
+  const out = places.filter((p) => !inFinland(p));
+  const [first] = out;
+  if (first === undefined) return [];
+  return [`${out.length} places outside Finland, the first at ${fmt([first.lon, first.lat])}`];
+}
+
 const fmt = (b: readonly number[]): string => b.map((v) => v.toFixed(3)).join(', ');
 
 /**

@@ -23,6 +23,7 @@ import { join } from 'node:path';
 
 import {
   checkNetwork,
+  checkPlaces,
   checkReferences,
   checkZones,
   referenceLayer,
@@ -298,6 +299,7 @@ async function runLayer<P extends LayerPoint>(
   // Each problem names its layer, since every layer has the same zone and reference checks.
   const problems = [
     ...layer.check(points, options.previousCount),
+    ...checkPlaces(points),
     ...checkZones({ zoneBounds: zones.bounds, bands }),
     ...checkReferences(references),
   ].map((problem) => `${layer.id}: ${problem}`);
