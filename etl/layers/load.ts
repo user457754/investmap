@@ -1,5 +1,6 @@
 // Reads the filtered extract as OPL lines (nodes, then ways, then relations, each sorted by id, as
-// `osmium cat` writes them) into the node table, the road graph and the list of grocery shops.
+// `osmium cat` writes them) into the node table, the road graph, the list of grocery shops and the
+// list of kindergartens. A kindergarten is never a shop: the two lists are read independently.
 
 import { GraphBuilder, NodeTable, wayRole, type Graph, type NetworkCounts } from './graph.ts';
 import { parseOplLine } from './opl.ts';
@@ -13,7 +14,22 @@ export interface Loaded {
   excluded: Record<Exclusion, number>;
   /** Shops whose way or relation had none of its nodes or member ways in the file. */
   withoutGeometry: number;
+  /**
+   * Every object tagged `amenity=kindergarten` with a location, in file order, with its tags so
+   * that the daycare rules can be applied later. Ways and relations are placed at their centre.
+   */
+  kindergartens: Kindergarten[];
 }
+
+export interface Kindergarten {
+  type: OsmType;
+  id: number;
+  tags: Record<string, string>;
+  lon: number;
+  lat: number;
+}
+
+const isKindergarten = (tags: Record<string, string>): boolean => tags.amenity === 'kindergarten';
 
 interface Sum {
   lon: number;
@@ -25,11 +41,21 @@ export async function loadOpl(lines: AsyncIterable<string> | Iterable<string>): 
   const nodes = new NodeTable();
   let builder: GraphBuilder | undefined;
   const shops: Shop[] = [];
+  const kindergartens: Kindergarten[] = [];
   const excluded: Record<Exclusion, number> = { closed: 0, fuel: 0, brand: 0, kiosk: 0 };
   let withoutGeometry = 0;
   // Node sums of ways outside the network, for the centres of shop relations' member ways.
   const wayNodes = new Map<number, Sum>();
   let phase = 0;
+
+  const placeKindergarten = (
+    type: OsmType,
+    id: number,
+    tags: Record<string, string>,
+    point: [number, number] | undefined,
+  ): void => {
+    if (point) kindergartens.push({ type, id, tags, lon: point[0], lat: point[1] });
+  };
 
   const consider = (
     type: OsmType,
@@ -67,13 +93,17 @@ export async function loadOpl(lines: AsyncIterable<string> | Iterable<string>): 
       nodes.add(object.id, object.lon!, object.lat!);
       if (object.tags.shop !== undefined)
         consider('node', object.id, object.tags, [object.lon!, object.lat!]);
+      if (isKindergarten(object.tags))
+        placeKindergarten('node', object.id, object.tags, [object.lon!, object.lat!]);
       continue;
     }
     builder ??= new GraphBuilder(nodes);
     if (object.type === 'w') {
       const refs = object.refs ?? [];
       builder.addWay(object.tags, refs);
-      if (wayRole(object.tags) !== undefined && object.tags.shop === undefined) continue;
+      const kindergarten = isKindergarten(object.tags);
+      if (wayRole(object.tags) !== undefined && object.tags.shop === undefined && !kindergarten)
+        continue;
       const points: [number, number][] = [];
       for (const ref of refs) {
         const i = nodes.index(ref);
@@ -81,6 +111,14 @@ export async function loadOpl(lines: AsyncIterable<string> | Iterable<string>): 
       }
       if (object.tags.shop !== undefined) {
         consider('way', object.id, object.tags, points.length > 0 ? ringCentre(points) : undefined);
+      }
+      if (kindergarten) {
+        placeKindergarten(
+          'way',
+          object.id,
+          object.tags,
+          points.length > 0 ? ringCentre(points) : undefined,
+        );
       }
       if (points.length > 0) {
         const sum: Sum = { lon: 0, lat: 0, n: points.length };
@@ -92,7 +130,8 @@ export async function loadOpl(lines: AsyncIterable<string> | Iterable<string>): 
       }
       continue;
     }
-    if (object.tags.shop === undefined) continue;
+    const kindergarten = isKindergarten(object.tags);
+    if (object.tags.shop === undefined && !kindergarten) continue;
     let lon = 0;
     let lat = 0;
     let n = 0;
@@ -104,8 +143,17 @@ export async function loadOpl(lines: AsyncIterable<string> | Iterable<string>): 
       lat += sum.lat;
       n += sum.n;
     }
-    consider('relation', object.id, object.tags, n > 0 ? [lon / n, lat / n] : undefined);
+    const centre: [number, number] | undefined = n > 0 ? [lon / n, lat / n] : undefined;
+    if (object.tags.shop !== undefined) consider('relation', object.id, object.tags, centre);
+    if (kindergarten) placeKindergarten('relation', object.id, object.tags, centre);
   }
   builder ??= new GraphBuilder(nodes);
-  return { graph: builder.build(), network: builder.counts, shops, excluded, withoutGeometry };
+  return {
+    graph: builder.build(),
+    network: builder.counts,
+    shops,
+    excluded,
+    withoutGeometry,
+    kindergartens,
+  };
 }

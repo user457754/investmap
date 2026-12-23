@@ -26,6 +26,7 @@ n102 v1 dV c1 t2026-12-01T00:00:00Z i1 ufixture Tshop=convenience,amenity=fuel,n
 n103 v1 dV c1 t2026-12-01T00:00:00Z i1 ufixture Tshop=convenience,name=Kyläkauppa%20%Ruuhimäki x25.1338948 y62.2375370
 n104 v1 dV c1 t2026-12-01T00:00:00Z i1 ufixture Tshop=supermarket,name=Saaren%20%kauppa x25.0470910 y62.2314936
 n105 v1 dV c1 t2026-12-01T00:00:00Z i1 ufixture Tshop=convenience,brand=K-Market,brand:wikidata=Q11868562,name=K-Market%20%Itä x25.1884109 y62.2207508
+n106 v1 dV c1 t2026-12-01T00:00:00Z i1 ufixture Tamenity=kindergarten,name=Päiväkoti%20%Tähti x25.1360000 y62.2290000
 n201 v1 dV c1 t2026-12-01T00:00:00Z i1 ufixture T x25.1882240 y62.2206585
 n202 v1 dV c1 t2026-12-01T00:00:00Z i1 ufixture T x25.1886085 y62.2206636
 n203 v1 dV c1 t2026-12-01T00:00:00Z i1 ufixture T x25.1885977 y62.2208430

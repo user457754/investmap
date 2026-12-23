@@ -112,6 +112,12 @@ async function main(): Promise<void> {
       s.unsnapped.map((u) => u.name),
       ['Saaren kauppa'],
     );
+    // The kindergarten survives the filter and the clip, and is never counted as a shop.
+    assert.deepEqual(
+      first.kindergartens.map((k) => `${k.type}/${k.id} ${k.tags.name}`),
+      ['node/106 Päiväkoti Tähti'],
+    );
+    assert.ok(!first.shops.some((shop) => shop.id === 106), 'the kindergarten became a shop');
     assert.equal(first.summary.network.ferries, 1);
     assert.equal(first.summary.network.footFerries, 1);
     assert.equal(first.summary.network.excludedRoads, 1);

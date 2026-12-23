@@ -11,7 +11,7 @@ const lines = readFileSync(join(import.meta.dirname, 'fixtures', 'smoke.opl'), '
 
 test('the fixture loads into a network, shops and the shops left out', async () => {
   const loaded = await loadOpl(lines);
-  assert.equal(loaded.graph.nodes.count, 36);
+  assert.equal(loaded.graph.nodes.count, 37);
   assert.deepEqual(
     {
       ...loaded.network,
@@ -67,6 +67,36 @@ test('the summary counts the deduplicated shops by kind and chain', async () => 
   assert.deepEqual(summary.shops.unsnapped, [{ type: 'node', id: 104, name: 'Saaren kauppa' }]);
   assert.equal(summary.licence, 'ODbL-1.0');
   assert.equal(summary.network.ferryKm, 1.5);
+});
+
+test('the fixture has one kindergarten, kept apart from the shops', async () => {
+  const loaded = await loadOpl(lines);
+  assert.deepEqual(
+    loaded.kindergartens.map((k) => `${k.type}/${k.id} ${k.tags.name}`),
+    ['node/106 Päiväkoti Tähti'],
+  );
+  assert.ok(!loaded.shops.some((s) => s.id === 106));
+});
+
+test('kindergartens as a node, a way and a multipolygon, placed at their centres', async () => {
+  const loaded = await loadOpl([
+    'n1 v1 dV c1 t i1 u T x25.0 y62.0',
+    'n2 v1 dV c1 t i1 u T x25.2 y62.0',
+    'n3 v1 dV c1 t i1 u T x25.2 y62.2',
+    'n4 v1 dV c1 t i1 u Tamenity=kindergarten,name=A x25.1 y62.1',
+    'w10 v1 dV c1 t i1 u Tamenity=kindergarten,name=B,building=yes Nn1,n2,n3,n1',
+    'w11 v1 dV c1 t i1 u T Nn1,n2,n3,n1',
+    'r20 v1 dV c1 t i1 u Ttype=multipolygon,amenity=kindergarten,name=C Mw11@outer',
+    'r21 v1 dV c1 t i1 u Ttype=multipolygon,amenity=kindergarten,name=D Mw99@outer',
+  ]);
+  assert.deepEqual(
+    loaded.kindergartens.map((k) => `${k.type}/${k.id} ${k.tags.name}`),
+    ['node/4 A', 'way/10 B', 'relation/20 C'],
+  );
+  const relation = loaded.kindergartens[2]!;
+  assert.ok(Math.abs(relation.lon - 25.1) < 0.01 && Math.abs(relation.lat - 62.05) < 0.01);
+  assert.deepEqual(loaded.shops, []);
+  assert.equal(loaded.withoutGeometry, 0);
 });
 
 test('objects out of order are rejected', async () => {

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { parseToolVersions } from './pipeline.ts';
+import { OSMIUM_FILTER, parseToolVersions } from './pipeline.ts';
 
 test('tool versions: GDAL before and from 3.12, and osmium', () => {
   assert.deepEqual(
@@ -16,4 +16,13 @@ test('tool versions: GDAL before and from 3.12, and osmium', () => {
     { osmium: '1.19.0', gdal: '3.12.2' },
   );
   assert.throws(() => parseToolVersions('', 'GDAL 3.12.2'), /osmium or GDAL version/);
+});
+
+test('the osmium filter keeps roads, ferries, the three shop kinds and kindergartens', () => {
+  assert.deepEqual(OSMIUM_FILTER, [
+    'w/highway=motorway,motorway_link,trunk,trunk_link,primary,primary_link,secondary,secondary_link,tertiary,tertiary_link,unclassified,residential,living_street,service,road',
+    'w/route=ferry',
+    'nwr/shop=supermarket,grocery,convenience',
+    'nwr/amenity=kindergarten',
+  ]);
 });

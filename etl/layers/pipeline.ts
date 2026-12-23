@@ -28,7 +28,7 @@ import {
 import { distanceAt, SegmentIndex, shopDistances } from './distance.ts';
 import type { Graph } from './graph.ts';
 import type { Layer, LayerContext, LayerPoint } from './layer.ts';
-import { loadOpl } from './load.ts';
+import { loadOpl, type Kindergarten } from './load.ts';
 import {
   contentSha256,
   polygonize,
@@ -56,11 +56,15 @@ import { toTm35 } from './tm35fin.ts';
 /** Finland's boundary polygon in osmium's poly format, from Geofabrik's extract definitions. */
 export const FINLAND_POLY = join(import.meta.dirname, 'finland.poly');
 
-/** The road types, ferries and shop kinds osmium keeps; everything else is dropped. */
+/**
+ * The road types, ferries, shop kinds and kindergartens osmium keeps; everything else is dropped.
+ * Kindergartens are kept as nodes, ways and multipolygons, like shops.
+ */
 export const OSMIUM_FILTER = [
   'w/highway=motorway,motorway_link,trunk,trunk_link,primary,primary_link,secondary,secondary_link,tertiary,tertiary_link,unclassified,residential,living_street,service,road',
   'w/route=ferry',
   'nwr/shop=supermarket,grocery,convenience',
+  'nwr/amenity=kindergarten',
 ];
 
 const OSMIUM = 'osmium-tool (the osmium-tool package)';
@@ -88,6 +92,8 @@ export interface PipelineResult {
   contentSha256: string;
   summary: ShopSummary;
   shops: Shop[];
+  /** Kindergartens in the filtered extract, for the daycare layer. */
+  kindergartens: Kindergarten[];
   references: ReferenceResult[];
   problems: string[];
 }
@@ -305,7 +311,7 @@ export async function runPipeline(options: PipelineOptions): Promise<PipelineRes
   rmSync(filtered, { force: true });
   runTool('osmium', ['cat', '--overwrite', '-f', 'opl', '-o', opl, clipped], OSMIUM);
   rmSync(clipped, { force: true });
-  step('filtered to roads, ferries and shops, clipped to the Finland boundary');
+  step('filtered to roads, ferries, shops and kindergartens, clipped to the Finland boundary');
 
   const loaded = await loadOpl(
     createInterface({ input: createReadStream(opl), crlfDelay: Infinity }),
@@ -313,7 +319,7 @@ export async function runPipeline(options: PipelineOptions): Promise<PipelineRes
   rmSync(opl, { force: true });
   const { graph } = loaded;
   step(
-    `loaded ${graph.nodes.count} nodes, ${graph.segCount} segments, ${loaded.shops.length} shops`,
+    `loaded ${graph.nodes.count} nodes, ${graph.segCount} segments, ${loaded.shops.length} shops, ${loaded.kindergartens.length} kindergartens`,
   );
 
   // Shared by every layer: the segment index for joining places to roads, the raster grid and
@@ -365,6 +371,7 @@ export async function runPipeline(options: PipelineOptions): Promise<PipelineRes
     contentSha256: contentSha256(assets),
     summary,
     shops,
+    kindergartens: loaded.kindergartens,
     references: shop.references,
     problems,
   };
