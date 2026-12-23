@@ -1,0 +1,27 @@
+{
+  "pageNumber": 2,
+  "pageSize": 1000,
+  "pageCount": 2,
+  "itemList": [
+    {
+      "id": "e27f767a-3c62-4260-9463-84121bd6713a",
+      "name": "Höytiän koulu"
+    },
+    {
+      "id": "f6e4fd9e-0482-4278-96f0-1eb124a05850",
+      "name": "Uuraisten apteekki"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "name": "Uuraisten apteekki"
+    },
+    {
+      "id": "cd8b380d-6a5d-411e-bfca-4907e38453f7",
+      "name": "Palvelupyyntö, Vaalijala"
+    },
+    {
+      "id": "0f0f0f0f-0000-4000-8000-00000000dead",
+      "name": "Puuttuva"
+    }
+  ]
+}

@@ -1,7 +1,7 @@
 // Reads service locations from the Finnish Service Catalogue (Suomi.fi-palvelutietovaranto, PTV),
-// open API v11, municipality by municipality. Only published `ServiceLocation` channels are kept,
-// each once (a channel can serve several municipalities), trimmed to the fields that decide
-// whether it is a daycare and where it is.
+// open API v11. The national listing of service locations gives their ids, 1,000 a page; the
+// channels themselves are then read 100 at a time by id. Only published `ServiceLocation` channels
+// are kept, each once, trimmed to the fields that decide whether it is a daycare and where it is.
 //
 // The API is shared by every PTV user, so the reader is polite: at most 4 requests a second, and
 // a busy or failing answer (429 or 5xx) or a network error waits 30 s before each of up to 4
@@ -44,20 +44,27 @@ export interface PtvChannel {
   /** The ids of the services the channel is linked to, in PTV's order. */
   serviceIds: string[];
   addresses: PtvAddress[];
-  /** The municipality whose listing gave the channel first. */
-  listedIn: string;
-}
-
-export interface MunicipalityRead {
-  code: string;
-  pages: number;
-  /** Published service locations in the listing, repeats from other municipalities included. */
-  locations: number;
+  /**
+   * The municipality code of the first visiting (`Location`) address, else of the first address,
+   * else empty.
+   */
+  municipality: string;
 }
 
 export interface PtvRead {
   channels: PtvChannel[];
-  municipalities: MunicipalityRead[];
+  /** Distinct ids in the national listing. */
+  listed: number;
+  listingPages: number;
+  /** Batch reads of channels by id, retries of missing ids included. */
+  batches: number;
+  /** Listed ids that no batch returned, even after one retry. */
+  missing: string[];
+  /** Channels read but left out: not published, or not a service location. */
+  unpublished: number;
+  otherType: number;
+  /** Published service locations per municipality code; `''` for those without one. */
+  byMunicipality: Record<string, number>;
   requests: number;
 }
 
@@ -69,8 +76,10 @@ export interface PtvOptions {
   /** Milliseconds, for pacing; injected so that tests control time. */
   now?: () => number;
   base?: string;
-  /** Called after each municipality, for progress lines. */
-  onMunicipality?: (read: MunicipalityRead, done: number, total: number) => void;
+  /** The share of listed ids that may stay unread; default 1 %. */
+  maxMissingShare?: number;
+  /** Called after each batch, for progress lines. */
+  onBatch?: (done: number, total: number) => void;
 }
 
 const defaultSleep = (ms: number): Promise<void> =>
@@ -170,14 +179,20 @@ function address(value: unknown): PtvAddress | undefined {
   };
 }
 
-/** Trims one listed channel, or returns undefined when it is not a published service location. */
-export function trimChannel(item: unknown, listedIn: string): PtvChannel | undefined {
-  if (!isRecord(item)) throw new Error(`municipality ${listedIn}: a channel is not an object`);
+/** The municipality of a channel's first visiting address, else of its first address. */
+function municipalityOf(addresses: readonly PtvAddress[]): string {
+  const visiting = addresses.find((a) => a.type === 'Location');
+  return (visiting ?? addresses[0])?.municipality ?? '';
+}
+
+/** Trims one channel, or returns undefined when it is not a published service location. */
+export function trimChannel(item: unknown): PtvChannel | undefined {
+  if (!isRecord(item)) throw new Error('PTV: a channel is not an object');
   if (item.serviceChannelType !== 'ServiceLocation' || item.publishingStatus !== 'Published') {
     return undefined;
   }
   if (typeof item.id !== 'string' || item.id === '') {
-    throw new Error(`municipality ${listedIn}: a service location without an id`);
+    throw new Error('PTV: a service location without an id');
   }
   const serviceIds: string[] = [];
   for (const link of Array.isArray(item.services) ? (item.services as unknown[]) : []) {
@@ -195,57 +210,127 @@ export function trimChannel(item: unknown, listedIn: string): PtvChannel | undef
     names: texts(item.serviceChannelNames),
     serviceIds,
     addresses,
-    listedIn,
+    municipality: municipalityOf(addresses),
   };
 }
 
 /**
- * The municipalities to read: those of the current geometry, from `data/areas.csv`, in code order.
- * The geometry snapshot took them from Statistics Finland's municipality classification of its
- * year, so this is the classification the statistics already use, without a download.
+ * The municipalities of the current geometry, from `data/areas.csv`, in code order, so the summary
+ * can name those without a PTV daycare. The geometry snapshot took them from Statistics Finland's
+ * municipality classification of its year, the classification the statistics already use.
  */
 export function municipalityCodes(areasCsv: string): string[] {
   return municipalityList(parseAreasCsv(areasCsv)).map((m) => m.code);
 }
 
-/** The URL of one page (from 1) of a municipality's channel listing. */
-export function listingUrl(code: string, page: number, base = PTV_API): string {
-  return `${base}/ServiceChannel/list/area/Municipality/code/${encodeURIComponent(code)}?page=${page}`;
+/** Channels read per request; the API takes at most 100 ids. */
+export const BATCH_SIZE = 100;
+/** The run fails when more than this share of the listed ids cannot be read. */
+export const MAX_MISSING_SHARE = 0.01;
+
+/** The URL of one page (from 1) of the national listing of service locations. */
+export function listingUrl(page: number, base = PTV_API): string {
+  return `${base}/ServiceChannel/type/ServiceLocation?page=${page}`;
+}
+
+/** The URL that reads the channels of up to 100 ids. */
+export function batchUrl(ids: readonly string[], base = PTV_API): string {
+  return `${base}/ServiceChannel/list?guids=${ids.map(encodeURIComponent).join(',')}`;
+}
+
+/** The ids of one listing page; fails on a page that is not a listing. */
+function listingIds(body: unknown, page: number): { ids: string[]; pageCount: number } {
+  if (!isRecord(body) || typeof body.pageCount !== 'number') {
+    throw new Error(`PTV listing page ${page}: not a channel listing`);
+  }
+  const items = body.itemList === null || body.itemList === undefined ? [] : body.itemList;
+  if (!Array.isArray(items)) throw new Error(`PTV listing page ${page}: itemList is not a list`);
+  const ids: string[] = [];
+  for (const item of items as unknown[]) {
+    if (!isRecord(item) || typeof item.id !== 'string' || item.id === '') {
+      throw new Error(`PTV listing page ${page}: an entry without an id`);
+    }
+    ids.push(item.id);
+  }
+  return { ids, pageCount: body.pageCount };
+}
+
+/** The channels of a batch answer: a list, or a listing object with `itemList`. */
+function batchItems(body: unknown, first: string): unknown[] {
+  const items = isRecord(body) ? body.itemList : body;
+  if (!Array.isArray(items)) throw new Error(`PTV batch from ${first}: not a list of channels`);
+  return items as unknown[];
 }
 
 /**
- * Reads every page of every municipality's channel listing, in the given order, and keeps each
- * published service location once. Fails on a page that is not a listing, naming the municipality.
+ * Reads the national listing of service locations, then the channels in batches of 100, and keeps
+ * each published service location once. Ids that a batch leaves out are asked once more; those
+ * still missing are reported, and more than 1 % of the listed ids missing fails the run.
  */
-export async function readServiceLocations(
-  municipalities: readonly string[],
-  options: PtvOptions,
-): Promise<PtvRead> {
+export async function readServiceLocations(options: PtvOptions): Promise<PtvRead> {
   const http = pacedJson(options);
-  const byId = new Map<string, PtvChannel>();
-  const reads: MunicipalityRead[] = [];
-  for (const code of municipalities) {
-    const read: MunicipalityRead = { code, pages: 0, locations: 0 };
-    for (let page = 1; ; page++) {
-      const body = await http.get(listingUrl(code, page, options.base));
-      if (!isRecord(body) || typeof body.pageCount !== 'number') {
-        throw new Error(`municipality ${code}, page ${page}: not a channel listing`);
-      }
-      const items = body.itemList === null || body.itemList === undefined ? [] : body.itemList;
-      if (!Array.isArray(items)) {
-        throw new Error(`municipality ${code}, page ${page}: itemList is not a list`);
-      }
-      read.pages = page;
-      for (const item of items as unknown[]) {
-        const channel = trimChannel(item, code);
-        if (channel === undefined) continue;
-        read.locations += 1;
-        if (!byId.has(channel.id)) byId.set(channel.id, channel);
-      }
-      if (page >= body.pageCount) break;
+  const listed: string[] = [];
+  const seen = new Set<string>();
+  let listingPages: number;
+  for (let page = 1; ; page++) {
+    const { ids, pageCount } = listingIds(await http.get(listingUrl(page, options.base)), page);
+    listingPages = page;
+    for (const id of ids) {
+      if (seen.has(id)) continue;
+      seen.add(id);
+      listed.push(id);
     }
-    reads.push(read);
-    options.onMunicipality?.(read, reads.length, municipalities.length);
+    if (page >= pageCount) break;
   }
-  return { channels: [...byId.values()], municipalities: reads, requests: http.count() };
+
+  const read: PtvRead = {
+    channels: [],
+    listed: listed.length,
+    listingPages,
+    batches: 0,
+    missing: [],
+    unpublished: 0,
+    otherType: 0,
+    byMunicipality: {},
+    requests: 0,
+  };
+  const returned = new Set<string>();
+  const readBatches = async (ids: readonly string[]): Promise<void> => {
+    const total = Math.ceil(ids.length / BATCH_SIZE);
+    for (let start = 0; start < ids.length; start += BATCH_SIZE) {
+      const asked = ids.slice(start, start + BATCH_SIZE);
+      const wanted = new Set(asked);
+      read.batches += 1;
+      for (const item of batchItems(
+        await http.get(batchUrl(asked, options.base)),
+        asked[0] ?? '',
+      )) {
+        const id = isRecord(item) && typeof item.id === 'string' ? item.id : undefined;
+        if (id === undefined || !wanted.has(id) || returned.has(id)) continue;
+        returned.add(id);
+        if (!isRecord(item)) continue;
+        if (item.serviceChannelType !== 'ServiceLocation') read.otherType += 1;
+        else if (item.publishingStatus !== 'Published') read.unpublished += 1;
+        const channel = trimChannel(item);
+        if (channel === undefined) continue;
+        read.channels.push(channel);
+        read.byMunicipality[channel.municipality] =
+          (read.byMunicipality[channel.municipality] ?? 0) + 1;
+      }
+      options.onBatch?.(start / BATCH_SIZE + 1, total);
+    }
+  };
+  await readBatches(listed);
+  const retry = listed.filter((id) => !returned.has(id));
+  if (retry.length > 0) await readBatches(retry);
+  read.missing = listed.filter((id) => !returned.has(id));
+  const maxMissing = options.maxMissingShare ?? MAX_MISSING_SHARE;
+  if (read.missing.length > read.listed * maxMissing) {
+    throw new Error(
+      `PTV: ${read.missing.length} of ${read.listed} listed service locations could not be read ` +
+        `(more than ${maxMissing * 100} %), e.g. ${read.missing.slice(0, 3).join(', ')}`,
+    );
+  }
+  read.requests = http.count();
+  return read;
 }
