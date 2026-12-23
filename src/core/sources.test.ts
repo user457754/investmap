@@ -95,6 +95,29 @@ describe('sources file', () => {
     fails({ ...FILE, shops: 'shops' });
   });
 
+  test('a building release is accepted and checked', () => {
+    const buildings = {
+      tag: 'buildings-2026-12-23-45cab80c',
+      date: '2026-12-22',
+      url: 'https://github.com/o/r/releases/tag/buildings-2026-12-23-45cab80c',
+    };
+    assert.deepEqual(parseSources({ ...FILE, buildings }), { ...FILE, buildings });
+    for (const bad of [
+      { tag: 'shops-2026-12-23-45cab80c' },
+      { tag: undefined },
+      { date: '2026-02-30' },
+      { date: 'Tue, 22 Dec 2026 05:01:39 GMT' },
+      { date: undefined },
+      { url: 'https://example.com/releases/tag/buildings-2026-12-23-45cab80c' },
+      { url: 'https://github.com/o/r/releases/tag/buildings-2026-12-22-45cab80c' },
+      { url: undefined },
+    ]) {
+      fails({ ...FILE, buildings: { ...buildings, ...bad } });
+    }
+    fails({ ...FILE, buildings: 'buildings' });
+    fails({ ...FILE, buildings: null });
+  });
+
   test('the newest table update is the latest date', () => {
     assert.equal(latestUpdated(parseSources(FILE)), '2026-11-03');
     assert.equal(latestUpdated({ release: FILE.release, sources: [] }), undefined);

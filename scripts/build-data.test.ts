@@ -361,13 +361,17 @@ const LOCK_SOURCES: StatsLock['sources'] = [
 ];
 
 describe('build-data', () => {
-  test('a building release is verified and joins the bundle; no map metric names its series yet', async () => {
+  test('a building release is verified and is named in the sources; no map metric names its series yet', async () => {
     const asset = layerGz(['00100', '40100']);
-    const relative = (dir: string) => listFiles(dir).map((f) => f.slice(dir.length));
+    // Only the sources file, and the manifest that names it, may differ.
+    const others = (dir: string) =>
+      listFiles(dir)
+        .map((f) => f.slice(dir.length))
+        .filter((f) => !/sources\.[0-9a-f]{8}\.json$|data-manifest\.json$/.test(f));
     const now = () => new Date('2026-12-23T12:00:00Z');
 
     const without = project(asset);
-    await buildData({
+    const plain = await buildData({
       catalogue: STATS_CATALOGUE,
       ...without,
       fetch: serving(asset),
@@ -382,7 +386,7 @@ describe('build-data', () => {
       const url = input instanceof Request ? input.url : input.toString();
       return url.includes('/buildings-') ? building.doFetch(input, init) : statistics(input, init);
     };
-    await buildData({
+    const manifest = await buildData({
       catalogue: STATS_CATALOGUE,
       ...withBuildings,
       fetch: both,
@@ -391,8 +395,20 @@ describe('build-data', () => {
       buildingSeries: twoAreas,
     });
     assert.equal(building.calls.length, 1);
-    assert.deepEqual(relative(withBuildings.distDir), relative(without.distDir));
-    for (const file of relative(without.distDir)) {
+    assert.deepEqual({ ...manifest, sources: plain.sources }, plain);
+    const sourcesOf = (dir: string, name = '') => parseSources(readJson(join(dir, name)));
+    const plainSources = sourcesOf(without.distDir, plain.sources);
+    assert.equal(plainSources.buildings, undefined);
+    assert.deepEqual(sourcesOf(withBuildings.distDir, manifest.sources), {
+      ...plainSources,
+      buildings: {
+        tag: building.lock.tag,
+        date: '2026-12-23',
+        url: `https://github.com/o/r/releases/tag/${building.lock.tag}`,
+      },
+    });
+    assert.deepEqual(others(withBuildings.distDir), others(without.distDir));
+    for (const file of others(without.distDir)) {
       assert.deepEqual(
         readFileSync(join(withBuildings.distDir, file)),
         readFileSync(join(without.distDir, file)),

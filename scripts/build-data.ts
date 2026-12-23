@@ -469,8 +469,16 @@ export async function buildData(options: BuildOptions): Promise<BuiltManifest> {
       count: shopLock.shops,
       url: releasePage(shopLock.assets[0]?.url ?? ''),
     };
+    const buildingSource = buildings && {
+      tag: buildings.lock.tag,
+      date: packageDateOf(buildings.lock.package.lastModified),
+      url: releasePage(buildings.lock.assets[0]?.url ?? ''),
+    };
     const sourcesJson = JSON.stringify(
-      sourcesFile(statsLock.tag, statsLock.sources, shopSource ?? undefined),
+      sourcesFile(statsLock.tag, statsLock.sources, {
+        ...(shopSource ? { shops: shopSource } : {}),
+        ...(buildingSource ? { buildings: buildingSource } : {}),
+      }),
     );
     const sourcesName = `data/sources.${sha256(Buffer.from(sourcesJson)).slice(0, 8)}.json`;
     writeFileSync(join(distDir, sourcesName), sourcesJson);
