@@ -116,4 +116,5 @@ Definitions are in `derive.ts` and the map metrics in `src/core/map-metrics.ts`.
 
 Start-up data is the manifest, the area index and the default metric's value file; together they
 must stay under 150 KB gzipped. The search file is measured on its own, under 80 KB gzipped
-(about 42 KB now). The other budgets are listed in `check-sizes.ts`.
+(about 42 KB now). For each distance layer the check prints the number of tiles, the largest tile and
+their total size; no tile of any layer may be over 100 KB gzipped. The other budgets are listed in `check-sizes.ts`.

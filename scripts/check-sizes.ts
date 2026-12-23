@@ -9,6 +9,7 @@ import { join, relative, sep } from 'node:path';
 import { gzipSync } from 'node:zlib';
 
 import { parseManifest, valueFilePath } from '../src/core/data-manifest.ts';
+import { LAYER_IDS, type LayerId } from '../src/core/distance-layers.ts';
 import { parseKuntaManifest } from '../src/core/kunta-manifest.ts';
 
 export const BUDGETS = {
@@ -34,8 +35,8 @@ export const BUDGETS = {
   /** The grocery shop layer's code and CSS (the distance layer overlay and the shop layer's
    * definition), loaded when the layer is first turned on. */
   shops: 25_000,
-  /** Any single shop overlay tile; measured when the data manifest names the shop tiles. */
-  shopTile: 100_000,
+  /** Any single tile of a distance layer; measured for each layer the data manifest names. */
+  layerTile: 100_000,
   /** Any single municipality tile; measured when the data manifest names the Kunta level. */
   kuntaTile: 100_000,
 } as const;
@@ -58,8 +59,19 @@ export interface Measurement {
   files: string[];
 }
 
+/** One distance layer's tiles. */
+export interface LayerSizes {
+  id: LayerId;
+  tiles: number;
+  /** gzip bytes of all its tiles together. */
+  totalBytes: number;
+  largest: { path: string; bytes: number };
+}
+
 export interface SizeReport {
   measurements: Measurement[];
+  /** The distance layers of the data manifest, in the order of the switches. */
+  layers: LayerSizes[];
   fileCount: number;
   largestFile: { path: string; bytes: number };
   problems: string[];
@@ -82,9 +94,9 @@ export const SHOPS_ENTRIES = ['src/distance-layers/overlay.ts', 'src/distance-la
 /** The Kunta level's code, loaded when the level is first chosen. */
 export const KUNTA_ENTRY = 'src/kunta/level.ts';
 /** Budgets measured as their largest file rather than as a sum. */
-const LARGEST: readonly BudgetName[] = ['tile', 'areaSeries', 'shopTile', 'kuntaTile'];
+const LARGEST: readonly BudgetName[] = ['tile', 'areaSeries', 'layerTile', 'kuntaTile'];
 /** Budgets that are skipped, not failed, when the build has no such files. */
-const OPTIONAL: readonly BudgetName[] = ['shopTile', 'kuntaTile'];
+const OPTIONAL: readonly BudgetName[] = ['layerTile', 'kuntaTile'];
 
 function listFiles(dir: string): string[] {
   return readdirSync(dir, { recursive: true, encoding: 'utf8' })
@@ -149,14 +161,18 @@ export function measure(dir: string): SizeReport {
   const chunks = startupChunks(viteManifest);
   const tilePrefix = dataManifest.tiles.slice(0, dataManifest.tiles.indexOf('{'));
   const defaultValues = valueFilePath(dataManifest, dataManifest.default);
-  const shopTiles = dataManifest.shops?.tiles;
-  const shopPrefix = shopTiles?.slice(0, shopTiles.indexOf('{'));
+  const layerFiles = LAYER_IDS.flatMap((id) => {
+    const template = dataManifest[id]?.tiles;
+    if (template === undefined) return [];
+    const prefix = template.slice(0, template.indexOf('{'));
+    return [{ id, files: files.filter((f) => f.startsWith(prefix) && f.endsWith('.pbf')) }];
+  });
   const kunta = dataManifest.kunta && parseKuntaManifest(dataManifest.kunta);
   const kuntaTiles = kunta?.tiles;
   const kuntaPrefix = kuntaTiles?.slice(0, kuntaTiles.indexOf('{'));
-  const named: Partial<Record<BudgetName, string | undefined>> = {
-    shopTile: shopTiles,
-    kuntaTile: kuntaTiles,
+  const named: Partial<Record<BudgetName, boolean>> = {
+    layerTile: layerFiles.length > 0,
+    kuntaTile: kuntaTiles !== undefined,
   };
   const startup = [...chunks.app, ...chunks.engine];
 
@@ -178,7 +194,8 @@ export function measure(dir: string): SizeReport {
       ...Object.values(kunta?.series ?? {}),
     ],
     shops: lazyChunks(viteManifest, SHOPS_ENTRIES, startup),
-    shopTile: shopPrefix ? files.filter((f) => f.startsWith(shopPrefix) && f.endsWith('.pbf')) : [],
+    // Two layers with the same tiles share them.
+    layerTile: [...new Set(layerFiles.flatMap((l) => l.files))],
     kuntaTile: kuntaPrefix
       ? files.filter((f) => f.startsWith(kuntaPrefix) && f.endsWith('.pbf'))
       : [],
@@ -221,6 +238,17 @@ export function measure(dir: string): SizeReport {
     }
   }
 
+  const layers = layerFiles.map(({ id, files: tiles }): LayerSizes => {
+    const sizes = tiles.map((path) => ({ path, bytes: gzipSize(dir, path) }));
+    if (sizes.length === 0) problems.push(`layer ${id}: no tiles found`);
+    return {
+      id,
+      tiles: sizes.length,
+      totalBytes: sizes.reduce((sum, s) => sum + s.bytes, 0),
+      largest: sizes.reduce((a, b) => (b.bytes > a.bytes ? b : a), { path: '', bytes: 0 }),
+    };
+  });
+
   const largestFile = files
     .map((path) => ({ path, bytes: statSync(join(dir, path)).size }))
     .reduce((a, b) => (b.bytes > a.bytes ? b : a), { path: '', bytes: 0 });
@@ -230,7 +258,7 @@ export function measure(dir: string): SizeReport {
   if (largestFile.bytes >= LIMITS.fileBytes) {
     problems.push(`${largestFile.path} is ${largestFile.bytes} bytes, the limit is under 25 MiB`);
   }
-  return { measurements, fileCount: files.length, largestFile, problems };
+  return { measurements, layers, fileCount: files.length, largestFile, problems };
 }
 
 const kb = (bytes: number) => `${(bytes / 1000).toFixed(2)} KB`;
@@ -243,6 +271,15 @@ export function formatReport(report: SizeReport): string {
     m.bytes <= m.budget && m.files.length > 0 ? 'ok' : 'OVER',
     LARGEST.includes(m.name) ? `largest: ${m.files[0] ?? '-'}` : `${m.files.length} file(s)`,
   ]);
+  for (const { id, tiles, totalBytes, largest } of report.layers) {
+    rows.push([
+      `layer ${id}`,
+      kb(largest.bytes),
+      kb(BUDGETS.layerTile),
+      tiles > 0 && largest.bytes <= BUDGETS.layerTile ? 'ok' : 'OVER',
+      `${tiles} tiles, ${(totalBytes / 1_000_000).toFixed(1)} MB in all, largest: ${largest.path || '-'}`,
+    ]);
+  }
   rows.push(
     [
       'files',
