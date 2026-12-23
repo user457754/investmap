@@ -3,6 +3,8 @@
 // Everything in it follows from the extract and the tool versions, so the same extract gives the
 // same summary.
 
+import type { DaycareFill } from './daycare-fill.ts';
+import type { PtvDaycares } from './daycare-layer.ts';
 import type { NetworkCounts } from './graph.ts';
 import type { Exclusion, Shop, ShopKind } from './select.ts';
 
@@ -80,6 +82,106 @@ export function schoolLayerSummary(input: SchoolLayerInput): SchoolLayerSummary 
     year: input.year,
     byKind: sortedCounts(byKind),
     leftOutByStatus: sortedCounts(input.leftOutByStatus),
+  };
+}
+
+/** A municipality's daycares by source. */
+export interface MunicipalityDaycares {
+  code: string;
+  ptv: number;
+  osm: number;
+}
+
+/** The daycare layer's entry: the common fields, the counts by source and what was left out. */
+export interface DaycareLayerSummary extends LayerSummary {
+  bySource: { ptv: number; osm: number };
+  /**
+   * Every municipality of the area list in code order, then any other code PTV gave; a list,
+   * because object keys such as "091" and "445" would not keep their order.
+   */
+  byMunicipality: MunicipalityDaycares[];
+  /** Municipalities of the area list with no PTV daycare. */
+  noPtv: string[];
+  /** OpenStreetMap kindergartens that no municipality could be found for. */
+  osmUnplaced: number;
+  ptv: {
+    listed: number;
+    missing: number;
+    serviceLocations: number;
+    services: number;
+    notDaycares: number;
+    preschoolOnly: number;
+    offices: { id: string; name: string }[];
+    noAddress: { id: string; name: string }[];
+  };
+  osm: { seen: number; closed: number; duplicates: number; added: number };
+}
+
+export interface DaycareLayerInput {
+  label: string;
+  fill: DaycareFill;
+  ptv: PtvDaycares;
+  /** The municipality codes of the area list, in code order. */
+  municipalities: readonly string[];
+  /** The municipality of an OpenStreetMap kindergarten; without it, all are unplaced. */
+  municipalityOf?: (lon: number, lat: number) => string | null;
+  unsnapped: readonly UnsnappedPlace[];
+  zones: { bands: number[]; features: number };
+}
+
+export function daycareLayerSummary(input: DaycareLayerInput): DaycareLayerSummary {
+  const counts = new Map<string, MunicipalityDaycares>(
+    input.municipalities.map((code) => [code, { code, ptv: 0, osm: 0 }]),
+  );
+  const entry = (code: string): MunicipalityDaycares => {
+    let found = counts.get(code);
+    if (found === undefined) {
+      found = { code, ptv: 0, osm: 0 };
+      counts.set(code, found);
+    }
+    return found;
+  };
+  let osmUnplaced = 0;
+  for (const d of input.fill.daycares) {
+    const code = d.municipality ?? input.municipalityOf?.(d.lon, d.lat) ?? null;
+    if (code === null) {
+      osmUnplaced += 1;
+      continue;
+    }
+    entry(code)[d.source] += 1;
+  }
+  const listed = new Set(input.municipalities);
+  const extra = [...counts.values()]
+    .filter((m) => !listed.has(m.code))
+    .sort((a, b) => (a.code < b.code ? -1 : a.code > b.code ? 1 : 0));
+  const byMunicipality = [...input.municipalities.map((code) => entry(code)), ...extra];
+  const { read, selection } = input.ptv;
+  const fromPtv = input.fill.daycares.length - input.fill.added;
+  return {
+    label: input.label,
+    total: input.fill.daycares.length,
+    unsnapped: [...input.unsnapped],
+    zones: input.zones,
+    bySource: { ptv: fromPtv, osm: input.fill.added },
+    byMunicipality,
+    noPtv: byMunicipality.filter((m) => listed.has(m.code) && m.ptv === 0).map((m) => m.code),
+    osmUnplaced,
+    ptv: {
+      listed: read.listed,
+      missing: read.missing.length,
+      serviceLocations: read.channels.length,
+      services: input.ptv.services,
+      notDaycares: selection.notDaycares,
+      preschoolOnly: selection.preschoolOnly,
+      offices: [...selection.offices],
+      noAddress: [...selection.noAddress],
+    },
+    osm: {
+      seen: input.fill.seen,
+      closed: input.fill.closed,
+      duplicates: input.fill.duplicates,
+      added: input.fill.added,
+    },
   };
 }
 
