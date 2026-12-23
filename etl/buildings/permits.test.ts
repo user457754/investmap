@@ -41,6 +41,7 @@ test('follows the next link over two pages and trims each feature', async () => 
   assert.deepEqual(read.permits[0], {
     buildingKey: '00074194-2c55-443c-b7cd-6d69eb91b09e',
     permit: '302412177H',
+    municipality: '049',
     lon: 24.60037,
     lat: 60.16773999,
     status: '2',

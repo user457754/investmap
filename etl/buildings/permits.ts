@@ -33,6 +33,8 @@ export interface PermitBuilding {
   buildingKey: string;
   /** The permanent permit identifier, for tracing a figure back. */
   permit: string | null;
+  /** The three-digit municipality code, for the summary. */
+  municipality: string | null;
   /** WGS84. */
   lon: number;
   lat: number;
@@ -160,9 +162,11 @@ function trimFeature(feature: unknown, page: number): PermitBuilding {
     throw new Error(`${where}: bad apartment_count ${JSON.stringify(apartments)}`);
   }
   const permit = props.permanent_permit_identifier;
+  const municipality = props.municipality_number;
   return {
     buildingKey: key,
     permit: typeof permit === 'string' ? permit : null,
+    municipality: typeof municipality === 'string' ? municipality : null,
     lon,
     lat,
     status,
