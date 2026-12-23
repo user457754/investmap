@@ -10,9 +10,14 @@ import './overlay.css';
 
 import type { Map as MapLibreMap } from 'maplibre-gl';
 
-import type { CountMode, DistanceLayerInfo } from '../core/distance-layers.ts';
+import {
+  DISTANCE_LAYERS,
+  type CountMode,
+  type DistanceLayerInfo,
+} from '../core/distance-layers.ts';
 import { t, type MessageId } from '../i18n/index.ts';
 import { levelLayers } from '../map/style.ts';
+import { legendLine } from './legend.ts';
 import { placeEntry, placeList, type PlaceEntry, type PlaceFields } from './list.ts';
 import {
   COUNT_COLOUR,
@@ -79,6 +84,48 @@ function el<K extends keyof HTMLElementTagNameMap>(
   return node;
 }
 
+/** A legend line: the swatch and an empty text. */
+function legendElement(id: string) {
+  const box = el('p', undefined, 'dlayer-legend');
+  box.id = id;
+  const swatch = el('span', undefined, 'dlayer-swatch');
+  swatch.setAttribute('aria-hidden', 'true');
+  const text = el('span');
+  box.append(swatch, text);
+  return { box, swatch, text };
+}
+
+type Legend = ReturnType<typeof legendElement>;
+
+/** The layers that dim the map now, by id: their legend line and their part of the sentence. */
+const dimming = new Map<string, { legend: Legend; within: string }>();
+/** The line below the switches that replaces the layers' own lines while several are on. */
+let joined: Legend | null = null;
+
+/** One layer has its own line; with several on, one sentence says what is within all of them. */
+function renderLegends(): void {
+  const on = DISTANCE_LAYERS.flatMap(({ id }) => dimming.get(id) ?? []);
+  const several = on.length > 1;
+  for (const { legend, within } of on) {
+    legend.box.hidden = several;
+    legend.text.textContent = legendLine([within]);
+  }
+  if (several && !joined) {
+    joined = legendElement('layers-legend');
+    joined.box.classList.add('dlayer');
+    // Within every distance, beyond one, and beyond two.
+    joined.swatch.style.background =
+      'linear-gradient(90deg, #41b6c4 34%, #5d9ea5 34% 67%, #6d9095 67%)';
+    document.getElementById('distance-layers')?.append(joined.box);
+  }
+  if (!joined) return;
+  joined.box.hidden = !several;
+  joined.text.textContent = several ? legendLine(on.map((l) => l.within)) : '';
+}
+
+/** Hides the popup that is open, so that only one layer's is at a time. */
+let hideOpenPopup: (() => void) | null = null;
+
 /** Draws the layer's dot image, at twice its size for sharp screens. */
 function dotImage(layer: DistanceLayer): ImageData | null {
   if (layer.dotShape === 'circle') return null;
@@ -135,6 +182,8 @@ function createPopup(map: MapLibreMap, layer: DistanceLayer) {
 
   return {
     show(entry: PlaceEntry, { focus = false } = {}): void {
+      if (hideOpenPopup !== hide) hideOpenPopup?.();
+      hideOpenPopup = hide;
       const name = el('strong', entry.title);
       name.id = `${layer.id}-popup-name`;
       body.replaceChildren(name);
@@ -177,12 +226,7 @@ export function createDistanceOverlay(options: DistanceOverlayOptions): Distance
   range.max = String(steps.length - 1);
   range.step = '1';
   range.value = String(Math.max(0, steps.indexOf(info.defaultKm)));
-  const legend = el('p', undefined, 'dlayer-legend');
-  legend.id = `${id}-legend`;
-  const swatch = el('span', undefined, 'dlayer-swatch');
-  swatch.setAttribute('aria-hidden', 'true');
-  const legendText = el('span');
-  legend.append(swatch, legendText);
+  const legend = legendElement(`${id}-legend`);
   const details = el('details', undefined, 'dlayer-list');
   details.id = `${id}-list`;
   const summary = el('summary', texts.list);
@@ -194,7 +238,7 @@ export function createDistanceOverlay(options: DistanceOverlayOptions): Distance
   count.id = `${id}-count`;
   count.setAttribute('aria-live', 'polite');
   count.setAttribute('aria-atomic', 'true');
-  controls.replaceChildren(head, range, legend, details, count);
+  controls.replaceChildren(head, range, legend.box, details, count);
 
   const popup = createPopup(map, layer);
   let shown = false;
@@ -213,7 +257,13 @@ export function createDistanceOverlay(options: DistanceOverlayOptions): Distance
     map.setFilter(fill, counting ? countFilter(km) : dimFilter(km));
     map.setPaintProperty(fill, 'fill-color', counting ? COUNT_COLOUR : DIM_COLOUR);
     map.setPaintProperty(fill, 'fill-opacity', counting ? counting.opacity : DIM_OPACITY);
-    legend.hidden = counting !== null;
+    if (counting) {
+      dimming.delete(id);
+      legend.box.hidden = true;
+    } else {
+      dimming.set(id, { legend, within: texts.within(km) });
+    }
+    renderLegends();
     // A condition layer goes with the others, under the level's hatching and area outlines; the
     // dimming goes over the areas.
     const noData = counting && levelLayers(counting.level).noData;
@@ -236,7 +286,6 @@ export function createDistanceOverlay(options: DistanceOverlayOptions): Distance
     const value = texts.km(km);
     output.textContent = value;
     range.setAttribute('aria-valuetext', value);
-    legendText.textContent = texts.legend(km);
   }
 
   range.addEventListener('input', () => {
@@ -358,6 +407,8 @@ export function createDistanceOverlay(options: DistanceOverlayOptions): Distance
 
   function hide(): void {
     shown = false;
+    dimming.delete(id);
+    renderLegends();
     clearTimeout(timer);
     options.setClickFilter(null);
     popup.hide();

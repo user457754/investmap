@@ -2,6 +2,7 @@
 // skipped when the site was built from a release without that layer; without its data the layer's
 // switch is hidden, which a test of its own checks. Every request to another host is aborted.
 
+import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 
 /** Kuokkala in Jyväskylä, with schools and daycares in view. */
@@ -163,6 +164,71 @@ test.describe('school and daycare layers', () => {
       expect(session.errors).toEqual([]);
     });
   }
+
+  test('Overlap: two layers at once, one sentence for both, a list for each, without axe violations', async ({
+    page,
+  }) => {
+    test.skip(!('daycare' in (await builtLayers(page))), 'the release has no daycares');
+    // Two layers are drawn, and the page is scanned.
+    test.setTimeout(90_000);
+    const session = await openMap(page, KUOKKALA);
+    const shops = page.getByRole('switch', { name: 'Ruokakaupat' });
+    const daycares = page.getByRole('switch', { name: 'Päiväkodit' });
+    for (const toggle of [daycares, shops]) {
+      await toggle.focus();
+      await page.keyboard.press('Space');
+      await expect(toggle).not.toHaveAttribute('aria-busy', 'true', { timeout: 30_000 });
+    }
+    await page.locator('#daycare-km').focus();
+    await page.keyboard.press('ArrowLeft');
+
+    // Shops come first whichever was turned on first, and no layer keeps a sentence of its own.
+    const sentence = page.locator('#layers-legend');
+    await expect(sentence).toHaveText(
+      'Kirkas alue: ruokakauppa alle 5 km ja päiväkoti alle 2 km tietä pitkin',
+    );
+    await expect(page.locator('#shops-legend')).toBeHidden();
+    await expect(page.locator('#daycare-legend')).toBeHidden();
+    const ids = await layerIds(page);
+    expect(ids).toContain('shops-dim');
+    expect(ids).toContain('daycare-dim');
+
+    for (const id of ['shops', 'daycare']) {
+      await page.locator(`#${id}-list summary`).focus();
+      await page.keyboard.press('Enter');
+      const places = page.locator(`#${id}-list li button`);
+      await expect(places.first()).toBeVisible({ timeout: 20_000 });
+      expect(await places.count()).toBeLessThanOrEqual(50);
+    }
+    const scan = await new AxeBuilder({ page }).analyze();
+    expect(scan.violations.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
+
+    // A place of the other layer replaces the open popup.
+    const popup = page.locator('.place-popup:visible');
+    await page.locator('#daycare-list li button').first().press('Enter');
+    await expect(popup.locator('span')).toHaveText('päiväkoti');
+    await waitForIdle(page);
+    await page.locator('#shops-list li button').first().press('Enter');
+    await expect(popup).toHaveCount(1);
+    await expect(popup).toHaveAttribute('aria-labelledby', 'shops-popup-name');
+
+    // With a statistic ticked the zones are conditions: nothing is dimmed, so no sentence.
+    await page.locator('#g-prices-on').check();
+    await expect(page.locator('#legend-heading')).toHaveText('3 ehtoa');
+    await expect(page.locator('#legend-note')).toContainText(
+      /Ruokakauppa alle 5 km tietä pitkin\s+Päiväkoti alle 2 km tietä pitkin/,
+    );
+    await expect(sentence).toBeHidden();
+    await page.locator('#g-prices-on').uncheck();
+    await expect(sentence).toBeVisible();
+
+    await shops.uncheck();
+    await expect(sentence).toBeHidden();
+    await expect(page.locator('#daycare-legend')).toHaveText(
+      'Kirkas alue: päiväkoti alle 2 km tietä pitkin',
+    );
+    expect(session.errors).toEqual([]);
+  });
 
   test('Build without a layer: its switch is not shown and the others work', async ({ page }) => {
     await page.route('**/data-manifest.json', async (route) => {

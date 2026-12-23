@@ -38,9 +38,9 @@ describe('the school and daycare layers', () => {
   });
 
   test('the legend and the list name what the layer shows', () => {
-    assert.equal(schoolLayer.texts.legend(3), 'Kirkas alue: peruskoulu alle 3 km tietä pitkin');
-    assert.equal(upperLayer.texts.legend(10), 'Kirkas alue: lukio alle 10 km tietä pitkin');
-    assert.equal(daycareLayer.texts.legend(0.5), 'Kirkas alue: päiväkoti alle 500 m tietä pitkin');
+    assert.equal(schoolLayer.texts.within(3), 'peruskoulu alle 3 km');
+    assert.equal(upperLayer.texts.within(10), 'lukio alle 10 km');
+    assert.equal(daycareLayer.texts.within(0.5), 'päiväkoti alle 500 m');
     assert.equal(upperLayer.texts.listCount(4), 'Näkyvät lukiot (4)');
   });
 

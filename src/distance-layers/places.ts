@@ -13,7 +13,7 @@ export function placeTexts(
     loading: ts('shops.loading'),
     distance: ts('shops.distance'),
     km: distanceText,
-    legend: (km) => tp(`${id}.legend`, { distance: distanceText(km) }),
+    within: (km) => tp(`${id}.within`, { distance: distanceText(km) }),
     list: tp(`${id}.list`),
     listCount: (count) => tp(`${id}.listCount`, { count }),
     listMore: (shown, total) => tp(`${id}.listMore`, { shown, total }),

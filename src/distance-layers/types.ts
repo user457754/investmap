@@ -10,8 +10,8 @@ export interface DistanceLayerTexts {
   distance: string;
   /** The distance as the control's value text, e.g. "7 km". */
   km(km: number): string;
-  /** The legend line: what the bright area means at this distance. */
-  legend(km: number): string;
+  /** The layer's part of the legend line, e.g. "ruokakauppa alle 5 km". */
+  within(km: number): string;
   /** Title of the list of places in view, without and with its count. */
   list: string;
   listCount(count: number): string;
