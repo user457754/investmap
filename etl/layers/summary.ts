@@ -41,6 +41,48 @@ export interface ShopLayerSummary extends LayerSummary {
   duplicatesRemoved: number;
 }
 
+/** A school layer's entry: the common fields, the register year and what the register left out. */
+export interface SchoolLayerSummary extends LayerSummary {
+  /** The register's statistics year. */
+  year: number;
+  /** Places by kind label, sorted by kind. */
+  byKind: Record<string, number>;
+  /**
+   * Institutions of the register left out of both school layers, by `olo` code (1 closed,
+   * 2 merged, 3 removed, 6 no activity, 7 technical removal), sorted by code.
+   */
+  leftOutByStatus: Record<string, number>;
+}
+
+export interface SchoolLayerInput {
+  label: string;
+  year: number;
+  schools: readonly { kind: string }[];
+  unsnapped: readonly UnsnappedPlace[];
+  zones: { bands: number[]; features: number };
+  leftOutByStatus: Readonly<Record<string, number>>;
+}
+
+const sortedCounts = (counts: Readonly<Record<string, number>>): Record<string, number> => {
+  const sorted: Record<string, number> = {};
+  for (const key of Object.keys(counts).sort()) sorted[key] = counts[key] ?? 0;
+  return sorted;
+};
+
+export function schoolLayerSummary(input: SchoolLayerInput): SchoolLayerSummary {
+  const byKind: Record<string, number> = {};
+  for (const school of input.schools) byKind[school.kind] = (byKind[school.kind] ?? 0) + 1;
+  return {
+    label: input.label,
+    total: input.schools.length,
+    unsnapped: [...input.unsnapped],
+    zones: input.zones,
+    year: input.year,
+    byKind: sortedCounts(byKind),
+    leftOutByStatus: sortedCounts(input.leftOutByStatus),
+  };
+}
+
 export interface LayersSummary {
   source: SourceInfo;
   licence: 'ODbL-1.0';

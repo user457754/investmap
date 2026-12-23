@@ -54,21 +54,35 @@ function outside(bounds: [number, number, number, number]): boolean {
 
 const fmt = (b: readonly number[]): string => b.map((v) => v.toFixed(3)).join(', ');
 
+/**
+ * A layer's place count against its bounds, and its drop from the locked release. `noun` names
+ * the places in the messages ("comprehensive schools"). Without a locked count there is no drop
+ * check.
+ */
+export function checkCount(
+  noun: string,
+  count: number,
+  previous: number | undefined,
+  [low, high]: readonly [number, number],
+): string[] {
+  const problems: string[] = [];
+  if (count < low || count > high) {
+    problems.push(`${count} ${noun}; expected between ${low} and ${high}`);
+  }
+  if (previous !== undefined && count < previous * (1 - MAX_DROP)) {
+    const drop = ((1 - count / previous) * 100).toFixed(1);
+    problems.push(
+      `${count} ${noun} is ${drop} % fewer than the ${previous} of the locked release; at most ${MAX_DROP * 100} % is allowed`,
+    );
+  }
+  return problems;
+}
+
 /** The shop count, its drop from the locked release, and the shops' bounds. */
 export function checkShopPoints(
   input: Pick<CheckInput, 'shopCount' | 'previousCount' | 'shopBounds'>,
 ): string[] {
-  const problems: string[] = [];
-  const [low, high] = SHOP_RANGE;
-  if (input.shopCount < low || input.shopCount > high) {
-    problems.push(`${input.shopCount} grocery shops; expected between ${low} and ${high}`);
-  }
-  if (input.previousCount !== undefined && input.shopCount < input.previousCount * (1 - MAX_DROP)) {
-    const drop = ((1 - input.shopCount / input.previousCount) * 100).toFixed(1);
-    problems.push(
-      `${input.shopCount} grocery shops is ${drop} % fewer than the ${input.previousCount} of the locked release; at most ${MAX_DROP * 100} % is allowed`,
-    );
-  }
+  const problems = checkCount('grocery shops', input.shopCount, input.previousCount, SHOP_RANGE);
   if (input.shopBounds && outside(input.shopBounds)) {
     problems.push(`shops reach outside Finland: bounds ${fmt(input.shopBounds)}`);
   }

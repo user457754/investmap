@@ -15,6 +15,7 @@ import {
   SCHOOL_REGISTER_URL,
   schoolLayers,
 } from './schools.ts';
+import { schoolLayerSummary } from './summary.ts';
 
 type Body = {
   crs: { properties: { name: string } };
@@ -145,4 +146,72 @@ test('the layer writes its points with code, name, kind, year and source', () =>
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+// A layer's check sees only the count, so any list of the right length stands in for the places.
+const places = (n: number) => Array.from({ length: n }, () => SAMPLE);
+const SAMPLE = schoolLayers(parseSchoolRegister(FIXTURE())).school.points({} as LayerContext)[0]!;
+
+test('the school layer: counts inside 1,700–2,600 pass, outside fail naming the count', () => {
+  const { school } = schoolLayers(parseSchoolRegister(FIXTURE()));
+  assert.deepEqual(school.check(places(1965), undefined), []);
+  assert.deepEqual(school.check(places(1700), undefined), []);
+  assert.deepEqual(school.check(places(2600), undefined), []);
+  assert.deepEqual(school.check(places(1699), undefined), [
+    '1699 comprehensive schools; expected between 1700 and 2600',
+  ]);
+  assert.deepEqual(school.check(places(2601), undefined), [
+    '2601 comprehensive schools; expected between 1700 and 2600',
+  ]);
+});
+
+test('the upper layer: counts inside 280–480 pass, outside fail naming the count', () => {
+  const { upper } = schoolLayers(parseSchoolRegister(FIXTURE()));
+  assert.deepEqual(upper.check(places(373), undefined), []);
+  assert.deepEqual(upper.check(places(279), undefined), [
+    '279 upper secondary schools; expected between 280 and 480',
+  ]);
+  assert.deepEqual(upper.check(places(481), undefined), [
+    '481 upper secondary schools; expected between 280 and 480',
+  ]);
+});
+
+test('a drop of more than 10 % from the locked release fails; exactly 10 % passes', () => {
+  const { school, upper } = schoolLayers(parseSchoolRegister(FIXTURE()));
+  assert.deepEqual(school.check(places(1800), 2000), []);
+  assert.deepEqual(school.check(places(1799), 2000), [
+    '1799 comprehensive schools is 10.1 % fewer than the 2000 of the locked release; at most 10 % is allowed',
+  ]);
+  assert.deepEqual(upper.check(places(300), 400), [
+    '300 upper secondary schools is 25.0 % fewer than the 400 of the locked release; at most 10 % is allowed',
+  ]);
+});
+
+test('without a locked count there is no drop check', () => {
+  const { school } = schoolLayers(parseSchoolRegister(FIXTURE()));
+  assert.deepEqual(school.check(places(1700), undefined), []);
+});
+
+test('the summary entry counts kinds and the left-out institutions by validity code', () => {
+  const register = parseSchoolRegister(FIXTURE());
+  const { school } = schoolLayers(register);
+  const schools = school.points({} as LayerContext);
+  const entry = schoolLayerSummary({
+    label: school.label,
+    year: register.year,
+    schools,
+    unsnapped: [],
+    zones: { bands: [0.5, 1], features: 2 },
+    leftOutByStatus: { '7': 5, '1': 73, '2': 62, '6': 7 },
+  });
+  assert.deepEqual(entry, {
+    label: 'Peruskoulut',
+    total: schools.length,
+    unsnapped: [],
+    zones: { bands: [0.5, 1], features: 2 },
+    year: 2025,
+    byKind: { 'perus- ja lukioasteen koulu': 1, peruskoulu: 2 },
+    leftOutByStatus: { '1': 73, '2': 62, '6': 7, '7': 5 },
+  });
+  assert.deepEqual(Object.keys(entry.leftOutByStatus), ['1', '2', '6', '7']);
 });

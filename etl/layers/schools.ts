@@ -9,6 +9,7 @@
 // Special schools (12) are in neither layer.
 
 import { request, type RequestOptions } from '../http.ts';
+import { checkCount } from './check.ts';
 import type { Layer, LayerPoint } from './layer.ts';
 import { type Asset, writePoints } from './polygons.ts';
 import { fromTm35 } from './tm35fin.ts';
@@ -165,6 +166,10 @@ export const COMPREHENSIVE_TYPES: ReadonlySet<string> = new Set(['11', '19']);
 /** Upper secondary schools (15) and comprehensive and upper secondary schools (19). */
 export const UPPER_SECONDARY_TYPES: ReadonlySet<string> = new Set(['15', '19']);
 
+/** Bounds of the two layers' counts; the 2025 register has 1,965 and 373. */
+export const SCHOOL_RANGE: readonly [number, number] = [1700, 2600];
+export const UPPER_RANGE: readonly [number, number] = [280, 480];
+
 /** Writes the schools gzipped as GeoJSON points with code, name, kind, year and source. */
 export function writeSchools(dir: string, name: string, schools: readonly School[]): Asset {
   return writePoints(dir, name, schools, (s) => ({
@@ -178,23 +183,35 @@ export function writeSchools(dir: string, name: string, schools: readonly School
 
 /**
  * The two school layers over a fetched register. Their places come from the register, not from
- * the OpenStreetMap extract. The count and drop checks are added with the layers' bounds; until
- * then `check` reports no problems.
+ * the OpenStreetMap extract. Each checks its count against its bounds and its drop from the
+ * locked release.
  */
 export function schoolLayers(register: SchoolRegister): {
   school: Layer<School>;
   upper: Layer<School>;
 } {
-  const layer = (id: string, label: string, types: ReadonlySet<string>): Layer<School> => ({
+  const layer = (
+    id: string,
+    label: string,
+    types: ReadonlySet<string>,
+    noun: string,
+    range: readonly [number, number],
+  ): Layer<School> => ({
     id,
     label,
     points: () => selectSchools(register, types),
-    check: () => [],
+    check: (points, previous) => checkCount(noun, points.length, previous, range),
     nameOf: (s) => s.name,
     write: writeSchools,
   });
   return {
-    school: layer('school', 'Peruskoulut', COMPREHENSIVE_TYPES),
-    upper: layer('upper', 'Lukiot', UPPER_SECONDARY_TYPES),
+    school: layer(
+      'school',
+      'Peruskoulut',
+      COMPREHENSIVE_TYPES,
+      'comprehensive schools',
+      SCHOOL_RANGE,
+    ),
+    upper: layer('upper', 'Lukiot', UPPER_SECONDARY_TYPES, 'upper secondary schools', UPPER_RANGE),
   };
 }
