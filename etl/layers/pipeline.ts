@@ -1,7 +1,9 @@
-// The whole shop pipeline on one OpenStreetMap extract: osmium filters it to roads, ferries and
-// shops and writes it as OPL; Node loads it, picks the grocery shops, joins them to the roads and
-// computes the road distances and the zone raster; GDAL turns the raster into polygons; the
-// release assets, the summary and the checks follow.
+// The whole distance layer pipeline on one OpenStreetMap extract. Done once for every layer:
+// osmium filters the extract to roads, ferries and the layers' places and writes it as OPL, and
+// Node loads it into the road graph. Then, one layer at a time so peak memory stays around one
+// layer's: the layer's places are joined to the roads, the road distances and the zone raster
+// are computed, and GDAL turns the raster into polygons. The release assets, the summary and the
+// checks follow. The grocery shops are the only layer so far.
 
 import { createHash } from 'node:crypto';
 import {
@@ -16,14 +18,21 @@ import {
 import { createInterface } from 'node:readline';
 import { join } from 'node:path';
 
-import { checkShopData, type ReferencePoint, type ReferenceResult } from './check.ts';
+import {
+  checkNetwork,
+  checkReferences,
+  checkZones,
+  type ReferencePoint,
+  type ReferenceResult,
+} from './check.ts';
 import { distanceAt, SegmentIndex, shopDistances } from './distance.ts';
+import type { Graph } from './graph.ts';
+import type { Layer, LayerContext, LayerPoint } from './layer.ts';
 import { loadOpl } from './load.ts';
 import {
   contentSha256,
   polygonize,
   runTool,
-  writeShops,
   writeSummary,
   writeZones,
   type Asset,
@@ -39,14 +48,15 @@ import {
   insideMask,
   parsePoly,
 } from './raster.ts';
-import { removeDuplicates, type Shop } from './select.ts';
+import type { Shop } from './select.ts';
+import { shopLayer } from './shops.ts';
 import { buildSummary, type ShopSummary } from './summary.ts';
 import { toTm35 } from './tm35fin.ts';
 
-/** The road types, ferries and shop kinds osmium keeps; everything else is dropped. */
 /** Finland's boundary polygon in osmium's poly format, from Geofabrik's extract definitions. */
 export const FINLAND_POLY = join(import.meta.dirname, 'finland.poly');
 
+/** The road types, ferries and shop kinds osmium keeps; everything else is dropped. */
 export const OSMIUM_FILTER = [
   'w/highway=motorway,motorway_link,trunk,trunk_link,primary,primary_link,secondary,secondary_link,tertiary,tertiary_link,unclassified,residential,living_street,service,road',
   'w/route=ferry',
@@ -165,16 +175,91 @@ export function gridAround(
   return { x0: west, y1: north, cell, cols: (east - west) / cell, rows: (north - south) / cell };
 }
 
-function shopBounds(shops: readonly Shop[]): [number, number, number, number] | undefined {
-  if (shops.length === 0) return undefined;
-  const box: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];
-  for (const s of shops) {
-    box[0] = Math.min(box[0], s.lon);
-    box[1] = Math.min(box[1], s.lat);
-    box[2] = Math.max(box[2], s.lon);
-    box[3] = Math.max(box[3], s.lat);
-  }
-  return box;
+/** The work every layer shares: the road graph, its segment index and the raster grid. */
+interface Shared {
+  graph: Graph;
+  index: SegmentIndex;
+  grid: Grid;
+  /** Which grid cells lie inside the Finland boundary. */
+  inside: Uint8Array;
+}
+
+interface LayerOptions {
+  references: readonly ReferencePoint[];
+  previousCount: number | undefined;
+  work: string;
+  out: string;
+  step: (text: string) => void;
+}
+
+export interface LayerRun<P extends LayerPoint> {
+  points: P[];
+  /** The places with no road within 500 m: shown, but with no zone. */
+  unsnapped: P[];
+  references: ReferenceResult[];
+  /** The bands the zones have. */
+  bands: number[];
+  pointsAsset: Asset;
+  zones: Awaited<ReturnType<typeof writeZones>>;
+  problems: string[];
+}
+
+/** One layer: its places joined to the roads, the search, the zone raster and its polygons. */
+async function runLayer<P extends LayerPoint>(
+  layer: Layer<P>,
+  ctx: LayerContext,
+  shared: Shared,
+  options: LayerOptions,
+): Promise<LayerRun<P>> {
+  const { graph, index, grid } = shared;
+  const { step } = options;
+  const points = layer.points(ctx);
+  const projected = points.map((p) => {
+    const [x, y] = toTm35(p.lon, p.lat);
+    return { x, y };
+  });
+  const distances = shopDistances(graph, index, projected);
+  step(`road distances from ${points.length - distances.unsnapped.length} joined ${layer.id}`);
+
+  const references: ReferenceResult[] = options.references.map((point) => {
+    const [x, y] = toTm35(point.lon, point.lat);
+    const found = distanceAt(graph, index, distances, x, y);
+    const nearest = found && found.shop >= 0 ? points[found.shop] : undefined;
+    return {
+      point,
+      km: found ? Math.round(found.metres / 100) / 10 : null,
+      shop: nearest ? layer.nameOf(nearest) : undefined,
+    };
+  });
+
+  const bandGrid = fillOutside(bandRaster(distanceRaster(grid, graph, distances)), shared.inside);
+  const bands = bandsPresent(bandGrid);
+  const vrtPath = writeBands(grid, bandGrid, join(options.work, 'bands'));
+  step(
+    `zone raster ${grid.cols} x ${grid.rows} cells of ${grid.cell} m, bands ${bands.join(', ') || 'none'}`,
+  );
+
+  const geojsonl = polygonize(vrtPath, options.work);
+  rmSync(join(options.work, 'bands.bin'), { force: true });
+  const zones = await writeZones(options.out, geojsonl);
+  rmSync(geojsonl, { force: true });
+  step(`${zones.features} zone polygons, ${zones.bytes} bytes gzipped`);
+
+  const pointsAsset = layer.write(options.out, points);
+  const problems = [
+    ...layer.check(points, options.previousCount),
+    ...checkZones({ zoneBounds: zones.bounds, bands }),
+    ...checkReferences(references),
+  ];
+  return {
+    points,
+    unsnapped: distances.unsnapped.map((i) => points[i]!),
+    references,
+    bands,
+    pointsAsset,
+    zones,
+    problems,
+  };
 }
 
 export async function runPipeline(options: PipelineOptions): Promise<PipelineResult> {
@@ -231,50 +316,24 @@ export async function runPipeline(options: PipelineOptions): Promise<PipelineRes
     `loaded ${graph.nodes.count} nodes, ${graph.segCount} segments, ${loaded.shops.length} shops`,
   );
 
-  const deduplicated = removeDuplicates(loaded.shops);
-  const shops = deduplicated.shops;
+  // Shared by every layer: the segment index for joining places to roads, the raster grid and
+  // which of its cells lie inside the Finland boundary.
   const index = new SegmentIndex(graph);
-  const projected = shops.map((s) => {
-    const [x, y] = toTm35(s.lon, s.lat);
-    return { x, y };
-  });
-  const distances = shopDistances(graph, index, projected);
-  step(`road distances from ${shops.length - distances.unsnapped.length} joined shops`);
-
-  const references: ReferenceResult[] = options.references.map((point) => {
-    const [x, y] = toTm35(point.lon, point.lat);
-    const found = distanceAt(graph, index, distances, x, y);
-    return {
-      point,
-      km: found ? Math.round(found.metres / 100) / 10 : null,
-      shop:
-        found && found.shop >= 0
-          ? (shops[found.shop]?.name ?? shops[found.shop]?.chain)
-          : undefined,
-    };
-  });
-
   const grid = gridAround(graph.nodes.x, graph.nodes.y, graph.nodes.count);
   const boundary = parsePoly(readFileSync(FINLAND_POLY, 'utf8')).map((ring) =>
     ring.map(([lon, lat]) => toTm35(lon, lat)),
   );
-  const bands = fillOutside(
-    bandRaster(distanceRaster(grid, graph, distances)),
-    insideMask(grid, boundary),
-  );
-  const present = bandsPresent(bands);
-  const vrtPath = writeBands(grid, bands, join(options.work, 'bands'));
-  step(
-    `zone raster ${grid.cols} x ${grid.rows} cells of ${grid.cell} m, bands ${present.join(', ') || 'none'}`,
-  );
+  const shared: Shared = { graph, index, grid, inside: insideMask(grid, boundary) };
 
-  const geojsonl = polygonize(vrtPath, options.work);
-  rmSync(join(options.work, 'bands.bin'), { force: true });
-  const zones = await writeZones(options.out, geojsonl);
-  rmSync(geojsonl, { force: true });
-  step(`${zones.features} zone polygons, ${zones.bytes} bytes gzipped`);
+  const shop = await runLayer(shopLayer, { loaded }, shared, {
+    references: options.references,
+    previousCount: options.previousCount,
+    work: options.work,
+    out: options.out,
+    step,
+  });
+  const { points: shops, zones } = shop;
 
-  const shopsAsset = writeShops(options.out, shops);
   const summary = buildSummary({
     source: {
       url: options.sourceUrl,
@@ -286,28 +345,27 @@ export async function runPipeline(options: PipelineOptions): Promise<PipelineRes
     tools,
     shops,
     excluded: loaded.excluded,
-    duplicatesRemoved: deduplicated.removed,
-    unsnapped: distances.unsnapped.map((i) => shops[i]!),
+    duplicatesRemoved: loaded.shops.length - shops.length,
+    unsnapped: shop.unsnapped,
     network: loaded.network,
     zones: {
       cellMetres: grid.cell,
       bufferMetres: BUFFER_METRES,
-      bands: present,
+      bands: shop.bands,
       features: zones.features,
     },
   });
   const summaryAsset = writeSummary(options.out, summary);
-  const assets: Asset[] = [shopsAsset, zones, summaryAsset];
+  const assets: Asset[] = [shop.pointsAsset, zones, summaryAsset];
 
-  const problems = checkShopData({
-    shopCount: shops.length,
-    previousCount: options.previousCount,
-    shopBounds: shopBounds(shops),
-    zoneBounds: zones.bounds,
-    bands: present,
-    ferries: loaded.network.ferries,
-    references,
-  });
+  const problems = [...shop.problems, ...checkNetwork({ ferries: loaded.network.ferries })];
   step(`checked: ${problems.length === 0 ? 'all passed' : `${problems.length} problems`}`);
-  return { assets, contentSha256: contentSha256(assets), summary, shops, references, problems };
+  return {
+    assets,
+    contentSha256: contentSha256(assets),
+    summary,
+    shops,
+    references: shop.references,
+    problems,
+  };
 }

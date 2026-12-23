@@ -310,7 +310,7 @@ jobs:
     env:
       PBF_URL: https://download.geofabrik.de/europe/finland-latest.osm.pbf
       # The same daily Finland extract from OpenStreetMap France, used when Geofabrik refuses or
-      # fails. Its wider boundary does not matter: the pipeline clips to etl/shops/finland.poly.
+      # fails. Its wider boundary does not matter: the pipeline clips to etl/layers/finland.poly.
       PBF_MIRROR_URL: https://download.openstreetmap.fr/extracts/europe/finland.osm.pbf
     outputs:
       changed: ${{ steps.process.outputs.changed }}

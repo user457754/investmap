@@ -18,7 +18,7 @@ import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 
 import { ensureLockedAsset } from '../etl/locked-asset.ts';
-import { parseShopsLock, SHOPS_LOCK, type ShopsLock } from '../etl/shops/lock.ts';
+import { parseShopsLock, SHOPS_LOCK, type ShopsLock } from '../etl/layers/lock.ts';
 import type { Run } from './build-data.ts';
 import type { ShopsManifest } from '../src/core/data-manifest.ts';
 import { distanceLayer } from '../src/core/distance-layers.ts';

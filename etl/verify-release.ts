@@ -13,7 +13,7 @@ import { parseArgs } from 'node:util';
 
 import { ensureLockedAsset, type LockedAsset } from './locked-asset.ts';
 import { parseLock, type StatsLock } from './normalise/lock.ts';
-import { parseShopsLock, SHOPS_LOCK, type ShopsLock } from './shops/lock.ts';
+import { parseShopsLock, SHOPS_LOCK, type ShopsLock } from './layers/lock.ts';
 
 export interface VerifyResult {
   ok: boolean;

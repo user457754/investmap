@@ -1,9 +1,10 @@
-// Smoke test of the whole shop pipeline, including osmium and GDAL, on a hand-made network of a
-// few square kilometres (fixtures/smoke.opl): a main road, a side road, a private road, an island
-// reached by a car ferry and one reached only by a foot ferry, and shops that count, are left out,
-// are mapped twice or are far from any road. Runs the pipeline twice and checks that both runs
-// give byte-identical assets, that the bands do not overlap, that the rest of the fixture inside
-// the Finland boundary is in the band beyond 20 km, and the expected distances.
+// Smoke test of the whole layer pipeline with its shop layer, including osmium and GDAL, on a
+// hand-made network of a few square kilometres (fixtures/smoke.opl): a main road, a side road, a
+// private road, an island reached by a car ferry and one reached only by a foot ferry, and shops
+// that count, are left out, are mapped twice or are far from any road. Runs the pipeline twice
+// and checks that both runs give byte-identical assets, that the bands do not overlap, that the
+// rest of the fixture inside the Finland boundary is in the band beyond 20 km, and the expected
+// distances.
 //
 // Usage: npm run etl:shops:smoke   (needs osmium-tool and GDAL; not part of npm run check)
 

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, test } from 'node:test';
 
-import type { ShopsLock } from '../etl/shops/lock.ts';
+import type { ShopsLock } from '../etl/layers/lock.ts';
 import { runProcess } from './build-data.ts';
 import {
   SHOP_TILE_ARGS,

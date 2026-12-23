@@ -5,7 +5,7 @@ The data pipeline. TypeScript scripts, run by Node directly, that:
 1. **fetch** the Paavo geometry (WFS) and the statistics tables (PxWeb file interface, `.px`);
 2. **normalise** the postal code level tables into series joined to the current postal code areas, check them with data tests (area counts, coverage, value ranges, no suppression markers as values, leading zeros kept) and package them as a GitHub Release asset;
 3. compute **derived figures** (change percentages, percentiles, reference values, rent areas);
-4. build the **grocery shops** and their road distance zones from OpenStreetMap (`shops/`).
+4. build the **grocery shops** and their road distance zones from OpenStreetMap (`layers/`).
 
 A monthly workflow keeps the statistics current (see *Monthly update workflow* below). Derived figures arrive in a later change.
 
@@ -179,9 +179,9 @@ Paavo tables must have exactly the geometry areas; their whole-country row (`SSS
 
 Paavo tables of a new publication year use the new postal code division. Update the geometry first (below), then fetch and normalise: the run fails if the Paavo classification year does not match the geometry vintage, or if Paavo and geometry areas differ. The new vintage also selects the new municipality → region correspondence, and the price and rent area lists are checked against the new areas, so expect to review their acknowledged codes as well.
 
-## Grocery shops and road distance zones (`shops/`)
+## Grocery shops and road distance zones (`layers/`)
 
-The map can show Finland's grocery shops and, for 500 m and any whole distance from 1 to 20 km, where a shop is within that distance by road. The data comes from OpenStreetMap through Geofabrik's daily Finland extract (`finland-latest.osm.pbf`, about 0.8 GB), or, when Geofabrik refuses or fails, the same daily extract from the OpenStreetMap France mirror. The pipeline clips either to the committed boundary `etl/shops/finland.poly` (Geofabrik's Finland polygon), so both give the same area.
+The map can show Finland's grocery shops and, for 500 m and any whole distance from 1 to 20 km, where a shop is within that distance by road. The data comes from OpenStreetMap through Geofabrik's daily Finland extract (`finland-latest.osm.pbf`, about 0.8 GB), or, when Geofabrik refuses or fails, the same daily extract from the OpenStreetMap France mirror. The pipeline clips either to the committed boundary `etl/layers/finland.poly` (Geofabrik's Finland polygon), so both give the same area.
 
 **Tools:** `osmium-tool` (1.18 or later) and GDAL (`gdal-bin`, 3.8 or later), installed from the Ubuntu packages in the update job; locally `apt install osmium-tool gdal-bin`. No npm dependency processes the data.
 
@@ -201,9 +201,9 @@ The map can show Finland's grocery shops and, for 500 m and any whole distance f
 
 **Monthly update:** the jobs `shops-update`, `shops-publish` and `shops-report` of the monthly workflow do the same as the statistics jobs, with the branch `etl/shops-update`, the pull request *Update grocery shops to &lt;tag&gt;* and the issue label `shops-update`. They run on their own: a statistics failure does not stop them, and a shop failure does not stop the statistics. The update job retries each source, also on refused connections, falls back to the mirror, checks the extract against its source's MD5 and runs `npm run etl:shops:smoke` before the real data.
 
-**Smoke test** (`npm run etl:shops:smoke`, needs the tools; not part of `npm run check`): runs the whole pipeline twice on the hand-made network in `shops/fixtures/smoke.opl` and checks byte-identical assets, non-overlapping bands 0.5 and 1…N, band 21 for the rest of the fixture, the shop rules and the expected road distances, including across a car ferry.
+**Smoke test** (`npm run etl:shops:smoke`, needs the tools; not part of `npm run check`): runs the whole pipeline twice on the hand-made network in `layers/fixtures/smoke.opl` and checks byte-identical assets, non-overlapping bands 0.5 and 1…N, band 21 for the rest of the fixture, the shop rules and the expected road distances, including across a car ferry.
 
-**Reference points:** `shops/reference.json` holds about 20 places with the road distance to their nearest shop, measured once with a public road router when the list was made. When a point fails, the run names both distances and both shops: a closed or new shop is fixed by a reviewed edit of the file, anything else is a bug.
+**Reference points:** `layers/reference.json` holds about 20 places with the road distance to their nearest shop, measured once with a public road router when the list was made. When a point fails, the run names both distances and both shops: a closed or new shop is fixed by a reviewed edit of the file, anything else is a bug.
 
 ## Postal code area geometry (`geometry/`)
 

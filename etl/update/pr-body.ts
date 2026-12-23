@@ -10,7 +10,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 
 import type { ResultFile } from '../normalise-data.ts';
-import type { ShopsResultFile } from '../shops/run.ts';
+import type { ShopsResultFile } from '../layers/run.ts';
 
 /** GitHub rejects pull request bodies longer than this many characters. */
 export const BODY_LIMIT = 65_536;

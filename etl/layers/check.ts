@@ -54,7 +54,10 @@ function outside(bounds: [number, number, number, number]): boolean {
 
 const fmt = (b: readonly number[]): string => b.map((v) => v.toFixed(3)).join(', ');
 
-export function checkShopData(input: CheckInput): string[] {
+/** The shop count, its drop from the locked release, and the shops' bounds. */
+export function checkShopPoints(
+  input: Pick<CheckInput, 'shopCount' | 'previousCount' | 'shopBounds'>,
+): string[] {
   const problems: string[] = [];
   const [low, high] = SHOP_RANGE;
   if (input.shopCount < low || input.shopCount > high) {
@@ -69,6 +72,12 @@ export function checkShopData(input: CheckInput): string[] {
   if (input.shopBounds && outside(input.shopBounds)) {
     problems.push(`shops reach outside Finland: bounds ${fmt(input.shopBounds)}`);
   }
+  return problems;
+}
+
+/** A layer's zones: inside Finland, the 500 m band, all 20 whole km bands and the band beyond. */
+export function checkZones(input: Pick<CheckInput, 'zoneBounds' | 'bands'>): string[] {
+  const problems: string[] = [];
   if (input.zoneBounds && outside(input.zoneBounds)) {
     problems.push(`zones reach outside Finland: bounds ${fmt(input.zoneBounds)}`);
   }
@@ -80,10 +89,20 @@ export function checkShopData(input: CheckInput): string[] {
   if (!input.bands.includes(OUTSIDE_BAND)) {
     problems.push(`no zone beyond ${BANDS} km (band ${OUTSIDE_BAND})`);
   }
-  if (input.ferries < MIN_FERRIES) {
-    problems.push(`${input.ferries} car ferries; expected at least ${MIN_FERRIES}`);
-  }
-  for (const r of input.references) {
+  return problems;
+}
+
+/** The road network shared by every layer: enough car ferries. */
+export function checkNetwork(input: Pick<CheckInput, 'ferries'>): string[] {
+  return input.ferries < MIN_FERRIES
+    ? [`${input.ferries} car ferries; expected at least ${MIN_FERRIES}`]
+    : [];
+}
+
+/** A layer's reference points: each road distance near the recorded one. */
+export function checkReferences(references: readonly ReferenceResult[]): string[] {
+  const problems: string[] = [];
+  for (const r of references) {
     const expected = r.point.km;
     const found = r.km;
     const ok =
@@ -96,4 +115,14 @@ export function checkShopData(input: CheckInput): string[] {
     );
   }
   return problems;
+}
+
+/** Every check of a shop release, in the order the report lists them. */
+export function checkShopData(input: CheckInput): string[] {
+  return [
+    ...checkShopPoints(input),
+    ...checkZones(input),
+    ...checkNetwork(input),
+    ...checkReferences(input.references),
+  ];
 }
