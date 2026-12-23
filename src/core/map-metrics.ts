@@ -25,6 +25,7 @@ export const UNITS = [
   'count',
   '%',
   'per_1000',
+  'year',
 ] as const;
 export type Unit = (typeof UNITS)[number];
 
@@ -53,6 +54,14 @@ export const METRIC_IDS = [
   'households_rented_share',
   'dwellings',
   'dwellings_blocks_share',
+  'building_year_median',
+  'dwellings_built_2000_share',
+  'dwellings_built_pre1970_share',
+  'district_heating_share',
+  'dwellings_completed',
+  'dwellings_under_construction',
+  'dwellings_permitted',
+  'supply_share',
 ] as const;
 /** Statistics published only for municipalities: see kunta-metrics.ts. */
 export type KuntaOnlyId =
@@ -71,6 +80,8 @@ export const METRIC_GROUPS = [
   'income',
   'households',
   'dwellings',
+  'buildings',
+  'supply',
   'migration',
   'jobs',
   'safety',
@@ -83,7 +94,10 @@ export type SeriesMap = string | Readonly<Partial<Record<DwellingType, string>>>
 export interface MapMetric {
   id: MetricId;
   unit: Unit;
-  /** Statistics Finland table id per frequency; a metric has one or both frequencies. */
+  /**
+   * Statistics Finland table id per frequency, or `ryhti` for the building register; a metric has
+   * one or both frequencies.
+   */
   sources: Readonly<Partial<Record<Frequency, string>>>;
   /** Yearly series; absent for quarterly-only metrics (rents). */
   series?: SeriesMap;
@@ -156,6 +170,15 @@ const price = (
   ...(isDerived ? { derived: true as const } : {}),
 });
 
+/** The source of the building figures, in place of a table id: the building register Ryhti. */
+export const BUILDING_SOURCE = 'ryhti';
+
+/** A share counted from the building register's records, not derived from published figures. */
+const buildingShare = (id: MetricId, group: MetricGroup): MapMetric => ({
+  ...level(id, '%', BUILDING_SOURCE, group),
+  kind: 'share',
+});
+
 export const MAP_METRICS: readonly MapMetric[] = [
   price('price_m2', 'EUR/m2', 'level', 'price_m2', 'price_m2_q'),
   // Yearly: calculated from the yearly prices. Quarterly: the published annual index change.
@@ -198,6 +221,15 @@ export const MAP_METRICS: readonly MapMetric[] = [
   derived('households_rented_share', 'share', '12f2', 'households'),
   level('dwellings', 'dwellings', '12f4', 'dwellings'),
   derived('dwellings_blocks_share', 'share', '12f4', 'dwellings'),
+  // Only in a build with a building release; see scripts/build-data.ts.
+  level('building_year_median', 'year', BUILDING_SOURCE, 'buildings'),
+  buildingShare('dwellings_built_2000_share', 'buildings'),
+  buildingShare('dwellings_built_pre1970_share', 'buildings'),
+  buildingShare('district_heating_share', 'buildings'),
+  level('dwellings_completed', 'dwellings', BUILDING_SOURCE, 'supply'),
+  level('dwellings_under_construction', 'dwellings', BUILDING_SOURCE, 'supply'),
+  level('dwellings_permitted', 'dwellings', BUILDING_SOURCE, 'supply'),
+  buildingShare('supply_share', 'supply'),
 ];
 
 /** The metric and dwelling type the map opens with. */

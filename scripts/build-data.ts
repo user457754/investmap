@@ -70,7 +70,7 @@ import { parseLock, type StatsLock } from '../etl/normalise/lock.ts';
 import type { AreaIndex } from '../src/core/area-index.ts';
 import { MANIFEST_VERSION, type DataManifest } from '../src/core/data-manifest.ts';
 import type { KuntaManifest } from '../src/core/kunta-manifest.ts';
-import { MAP_METRICS, type MapMetric } from '../src/core/map-metrics.ts';
+import { BUILDING_SOURCE, MAP_METRICS, type MapMetric } from '../src/core/map-metrics.ts';
 import { releasePage, sourcesFile } from '../src/core/sources.ts';
 import { deriveForMap } from './derive.ts';
 import { writeKuntaFiles } from './kunta-files.ts';
@@ -223,7 +223,7 @@ export interface BuildOptions {
   catalogue?: Catalogue;
   /** The building series definitions the building bundle is checked against. */
   buildingSeries?: (snapshotYear: number) => readonly BuildingSeriesSpec[];
-  /** The map metrics that get value files; all of them by default. */
+  /** The map metrics that get value files; by default all, the building ones only with a release. */
   mapMetrics?: readonly MapMetric[];
 }
 
@@ -409,7 +409,10 @@ export async function buildData(options: BuildOptions): Promise<BuiltManifest> {
     buildings === null
       ? statistics
       : { ...statistics, series: [...statistics.series, ...buildings.bundle.series] };
-  const metrics = options.mapMetrics ?? MAP_METRICS;
+  // Without a building release its metrics have no series; the app offers only what the manifest has.
+  const metrics = (options.mapMetrics ?? MAP_METRICS).filter(
+    (m) => buildings !== null || m.sources.year !== BUILDING_SOURCE,
+  );
   const municipalityOf = areas.map((a) => a.municipalityCode);
   const figures = deriveForMap(bundle, metrics, codes, municipalityOf);
 

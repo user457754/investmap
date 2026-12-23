@@ -118,6 +118,8 @@ describe('statistics by level', () => {
       'Tulot',
       'Kotitaloudet',
       'Asunnot',
+      'Rakennukset',
+      'Uudistuotanto',
     ]);
     useMetrics(KUNTA_METRICS);
     assert.deepEqual(groups(VIEW), [

@@ -21,7 +21,7 @@ import type { DataManifest } from '../src/core/data-manifest.ts';
 import { encodeBundle, type Bundle, type EncodedBundle } from '../etl/normalise/bundle.ts';
 import type { SeriesData } from '../etl/normalise/select.ts';
 import { KUNTA_METRICS } from '../src/core/kunta-metrics.ts';
-import { FREQUENCIES, MAP_METRICS, allSeries } from '../src/core/map-metrics.ts';
+import { BUILDING_SOURCE, FREQUENCIES, MAP_METRICS, allSeries } from '../src/core/map-metrics.ts';
 import type { Catalogue } from '../etl/normalise/catalogue.ts';
 import type { StatsLock } from '../etl/normalise/lock.ts';
 import { parseManifest, parseSearchData } from '../src/core/data-manifest.ts';
@@ -76,9 +76,12 @@ const ASSET_URL = 'https://github.com/o/r/releases/download/geometry-2026/pno_20
 // preliminary; 00100 lies in a price or rent area and 40100 in none.
 const STATS_URL =
   'https://github.com/o/r/releases/download/stats-2026-12-13-00000000/stats.00000000.json.gz';
-const PUBLISHED_METRICS = MAP_METRICS.filter((m) => !m.derived);
+// The building metrics come from their own release, not from the statistics.
+const STATISTICS_METRICS = MAP_METRICS.filter((m) => m.sources.year !== BUILDING_SOURCE);
+const BUILDING_METRICS = MAP_METRICS.filter((m) => m.sources.year === BUILDING_SOURCE);
+const PUBLISHED_METRICS = STATISTICS_METRICS.filter((m) => !m.derived);
 // Every quarterly series is published, also that of the derived yearly price change.
-const PUBLISHED_SERIES = MAP_METRICS.flatMap((m) =>
+const PUBLISHED_SERIES = STATISTICS_METRICS.flatMap((m) =>
   FREQUENCIES.filter((f) => f === 'quarter' || !m.derived).flatMap((f) =>
     allSeries(m, f).map((id) => ({ id, unit: m.unit, table: m.sources[f] ?? '' })),
   ),
@@ -361,13 +364,9 @@ const LOCK_SOURCES: StatsLock['sources'] = [
 ];
 
 describe('build-data', () => {
-  test('a building release is verified and is named in the sources; no map metric names its series yet', async () => {
+  test('a building release is verified, named in the sources and published as map metrics; without one they are left out', async () => {
     const asset = layerGz(['00100', '40100']);
-    // Only the sources file, and the manifest that names it, may differ.
-    const others = (dir: string) =>
-      listFiles(dir)
-        .map((f) => f.slice(dir.length))
-        .filter((f) => !/sources\.[0-9a-f]{8}\.json$|data-manifest\.json$/.test(f));
+    const relative = (dir: string) => listFiles(dir).map((f) => f.slice(dir.length));
     const now = () => new Date('2026-12-23T12:00:00Z');
 
     const without = project(asset);
@@ -395,7 +394,34 @@ describe('build-data', () => {
       buildingSeries: twoAreas,
     });
     assert.equal(building.calls.length, 1);
-    assert.deepEqual({ ...manifest, sources: plain.sources }, plain);
+    const ids = BUILDING_METRICS.map((m) => m.id);
+    assert.equal(ids.length, 8);
+    assert.ok(ids.every((id) => plain.metrics[id] === undefined));
+    // The statistics are published as before, with the building metrics after them.
+    const { metrics } = manifest;
+    assert.deepEqual(
+      Object.fromEntries(Object.entries(metrics).filter(([id]) => !ids.some((b) => b === id))),
+      plain.metrics,
+    );
+    const median = metrics.building_year_median;
+    assert.equal(median?.unit, 'year');
+    assert.equal(median?.kind, 'level');
+    assert.deepEqual(median?.sources, { year: 'ryhti' });
+    const files = median?.series['building_year_median'];
+    assert.deepEqual(files?.periods, ['2026']);
+    const path = files?.files['2026'] ?? '';
+    assert.match(path, /^data\/m\/building_year_median-2026\.[0-9a-f]{8}\.json$/);
+    assert.deepEqual(readJson(join(withBuildings.distDir, path)), { v: [1990, 1990], s: [0, 0] });
+    assert.ok(files?.reference && files.percentiles?.['2026']);
+    assert.equal(metrics.supply_share?.kind, 'share');
+    assert.equal(metrics.supply_share?.derived, undefined);
+    // The app reads the manifest, and the area panel's files have the figures.
+    const read = parseManifest(readJson(join(withBuildings.distDir, 'data-manifest.json')));
+    assert.ok(ids.every((id) => read.metrics[id] !== undefined));
+    const prefix = JSON.stringify(
+      readJson(join(withBuildings.distDir, manifest.series?.['00'] ?? '')),
+    );
+    assert.ok(ids.every((id) => prefix.includes(`"${id}"`)));
     const sourcesOf = (dir: string, name = '') => parseSources(readJson(join(dir, name)));
     const plainSources = sourcesOf(without.distDir, plain.sources);
     assert.equal(plainSources.buildings, undefined);
@@ -407,14 +433,16 @@ describe('build-data', () => {
         url: `https://github.com/o/r/releases/tag/${building.lock.tag}`,
       },
     });
-    assert.deepEqual(others(withBuildings.distDir), others(without.distDir));
-    for (const file of others(without.distDir)) {
-      assert.deepEqual(
-        readFileSync(join(withBuildings.distDir, file)),
-        readFileSync(join(without.distDir, file)),
-        file,
-      );
-    }
+    // The value files of the statistics are the same files.
+    const values = (dir: string) =>
+      relative(dir).filter((f) => /[\\/]data[\\/][mrpz][\\/]/.test(f));
+    const own = values(without.distDir);
+    assert.ok(own.length > 0);
+    const all = new Set(values(withBuildings.distDir));
+    assert.ok(own.every((f) => all.has(f)));
+    assert.ok(
+      [...all].filter((f) => !own.includes(f)).every((f) => ids.some((id) => f.includes(id))),
+    );
   });
 
   test('Sources match the lock file', async () => {
