@@ -355,9 +355,14 @@ async function start(): Promise<void> {
     const distances = layers.distances();
     let model: LegendModel | null = null;
     if (isConditions(choices, Object.keys(distances).length)) {
-      conditionsCode ??= import('../conditions/conditions.ts').then((m) =>
-        m.createConditions({ map: areaMap.map, manifest: levelManifest, ids, level }),
-      );
+      conditionsCode ??= Promise.all([
+        import('../conditions/conditions.ts'),
+        import('../conditions/outline.ts'),
+      ]).then(([{ createConditions }, { createOutline }]) => {
+        const { map } = areaMap;
+        const zoneOutline = createOutline(map);
+        return createConditions({ map, manifest: levelManifest, ids, level, zoneOutline });
+      });
       const code = await conditionsCode;
       if (seq !== drawSeq) return;
       conditions = code;
