@@ -435,6 +435,8 @@ const DEFINITIONS: Record<string, () => Promise<DistanceLayer>> = {
   school: () => import('./schools.ts').then((m) => m.schoolLayer),
   upper: () => import('./schools.ts').then((m) => m.upperLayer),
   daycare: () => import('./daycares.ts').then((m) => m.daycareLayer),
+  rail: () => import('./rail.ts').then((m) => m.railLayer),
+  tram: () => import('./rail.ts').then((m) => m.tramLayer),
 };
 
 export interface ConnectOptions {

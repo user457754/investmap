@@ -351,7 +351,7 @@ function layerRelease(root: string, ids: readonly string[]) {
   ids.forEach((id, n) => {
     const point = { type: 'Point', coordinates: [25.7, 62.2] };
     // The identifying property differs by layer, as in the release.
-    const key = { shops: 'id', daycare: 'source_id' }[id] ?? 'code';
+    const key = { shops: 'id', daycare: 'source_id', rail: 'id', tram: 'id' }[id] ?? 'code';
     const places = [{ type: 'Feature', properties: { [key]: `${id}-1` }, geometry: point }];
     const zones = Array.from({ length: 20 }, (_, i) => ({
       type: 'Feature',
@@ -369,6 +369,7 @@ function layerRelease(root: string, ids: readonly string[]) {
     layers: Object.fromEntries(ids.map((id) => [id, 1])),
     ...(ids.includes('school') || ids.includes('upper') ? { schoolYear: 2025 } : {}),
     ...(ids.includes('daycare') ? { ptvRead: '2027-01-03' } : {}),
+    ...(ids.includes('rail') || ids.includes('tram') ? { transitRead: '2027-01-03' } : {}),
     contentSha256: '0'.repeat(64),
     assets: Object.entries(files).map(([name, bytes]) => ({
       name,
@@ -1559,6 +1560,10 @@ describe('build-data', () => {
       schools: { year: 2025, school: 1, upper: 0 },
       daycares: { read: '2027-01-03', count: 1 },
     });
+    // A release without stations and stops says nothing of them.
+    assert.equal(sources.transit, undefined);
+    assert.equal(parsed.rail, undefined);
+    assert.equal(parsed.tram, undefined);
 
     // Every layer's cut zones are kept for the next build; those of a dropped layer are removed.
     assert.equal(cuts, 3);
@@ -1569,6 +1574,31 @@ describe('build-data', () => {
     assert.equal(fewer.daycare, undefined);
     assert.equal(readdirSync(join(distDir, 'k')).length, 2);
     assert.equal(readdirSync(join(root, '.cache', 'shop-split')).length, 2);
+  });
+
+  test('Release with stations and stops: their tiles, and their read date and counts', async () => {
+    const asset = layerGz(['00100', '40100']);
+    const { root, distDir } = project(asset);
+    const release = layerRelease(root, ['shops', 'rail', 'tram']);
+    const manifest = await buildData({
+      catalogue: STATS_CATALOGUE,
+      root,
+      distDir,
+      fetch: release.serving(serving(asset)),
+      run: fakeTools(),
+    });
+    const parsed = parseManifest(readJson(join(distDir, 'data-manifest.json')));
+    assert.ok(parsed.rail && parsed.tram);
+    const sources = parseSources(readJson(join(distDir, manifest.sources ?? '')));
+    assert.deepEqual(sources.transit, {
+      tag: LAYERS_TAG,
+      osm: '2027-01-02T21:21:19Z',
+      url: `https://github.com/o/r/releases/tag/${LAYERS_TAG}`,
+      read: '2027-01-03',
+      rail: 1,
+      tram: 1,
+    });
+    assert.equal(sources.places, undefined);
   });
 
   test('Tampered layer asset: the build fails naming it and writes no manifest', async () => {

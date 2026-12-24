@@ -20,7 +20,8 @@ export const daycareLayer: DistanceLayer = {
   idField: 'source_id',
   titleField: 'name',
   kind: tp('daycare.kind'),
-  texts: placeTexts('daycare', (source) =>
-    source === 'osm' ? ts('shops.credit') : tp('places.ptv'),
+  texts: placeTexts(
+    (key, params) => tp(`daycare.${key}`, params),
+    (source) => (source === 'osm' ? ts('shops.credit') : tp('places.ptv')),
   ),
 };

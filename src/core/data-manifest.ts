@@ -102,7 +102,7 @@ export interface DataManifest extends Partial<Record<LayerId, LayerTiles>> {
 }
 
 /**
- * The tiles of a distance layer (grocery shops, schools, daycares), under the layer's id in the
+ * The tiles of a distance layer (grocery shops, schools, daycares, stations, stops), under the layer's id in the
  * manifest when the build's layer release has it. The release (tag, extract time, count) is named
  * in the sources file, which only the "About the data" view loads.
  */

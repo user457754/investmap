@@ -273,6 +273,21 @@ describe('link state', () => {
       }
     });
 
+    test('Stations and tram stops: their keys come after the daycares, and a bad value is dropped', () => {
+      const view = { zoom: 11, lat: 62.242, lon: 25.747 };
+      const layers = { tram: 0.5, rail: 5, daycare: 3 };
+      const hash = serialiseLink({ ...DEFAULT_STATE, layers, view });
+      assert.equal(hash, 'v=2&s=price_m2.flat2&daycare=3&rail=5&tram=0.5&map=11/62.2420/25.7470');
+      assert.deepEqual(resolve(`#${hash}`), { ...DEFAULT_STATE, layers, view });
+      for (const id of ['rail', 'tram']) {
+        for (const value of ['0', '30', '1.5', 'abc', '']) {
+          const state = resolve(`#v=2&s=price_m2.flat2&shops=5&${id}=${value}`);
+          assert.equal(serialiseLink(state), 'v=2&s=price_m2.flat2&shops=5', `${id}=${value}`);
+        }
+        assert.equal(hasLinkState(parseLink(`#${id}=5`)), true);
+      }
+    });
+
     test('a layer that is off writes no key, and an unknown layer is not written', () => {
       assert.equal(
         serialiseLink({ ...DEFAULT_STATE, layers: { schools: 3 } }),

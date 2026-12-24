@@ -161,6 +161,43 @@ test.describe('about the data', () => {
     expect(scan.violations.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
   });
 
+  test('Stations and stops: sources with the read date, counts and licence, and the limitations', async ({
+    page,
+  }) => {
+    const response = await page.request.get('/data-manifest.json');
+    const manifest = (await response.json()) as Record<string, unknown>;
+    await openMap(page);
+    await openAbout(page);
+    const about = dialog(page).locator('.about-transit');
+    if (!('rail' in manifest && 'tram' in manifest)) {
+      // The sources are shown, and the part about the missing layers is not.
+      await expect(dialog(page).getByRole('listitem').filter({ hasText: '13mu' })).toBeVisible();
+      await expect(about).toBeHidden();
+      return;
+    }
+    await expect(about.getByRole('heading', { name: /^Juna-asemat sekä/ })).toBeVisible();
+    for (const text of [
+      /Fintraffic \/ digitraffic\.fi, lisenssi CC 4\.0 BY\. Aikataulut luettu \d+\.\d+\.\d{4}\. Juna-asemia on \d+\./,
+      /© HSL ja Tampereen kaupunki.*CC BY 4\.0\. Aikataulut luettu \d+\.\d+\.\d{4}/,
+      /vähintään 8 päivänä/,
+      /seuraavan kuukausittaisen päivityksen/,
+      /Bussit eivät ole mukana/,
+      /kävelyreitti voi olla lyhyempi/,
+    ]) {
+      await expect(about).toContainText(text);
+    }
+    await expect(about.getByRole('link', { name: /CC BY 4\.0/ })).toHaveAttribute(
+      'href',
+      'https://creativecommons.org/licenses/by/4.0/deed.fi',
+    );
+    await expect(about.getByRole('link', { name: /^Etäisyysaineiston julkaisu/ })).toHaveAttribute(
+      'href',
+      /\/releases\/tag\/layers-\d{4}-\d{2}-\d{2}-[0-9a-f]{8}$/,
+    );
+    const scan = await new AxeBuilder({ page }).include('#about').analyze();
+    expect(scan.violations.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
+  });
+
   test('Price table listed: 13mu with its update date, and both update dates', async ({ page }) => {
     await openMap(page);
     await openAbout(page);

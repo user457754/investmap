@@ -1,4 +1,4 @@
-// The distance layers' tiles (grocery shops, schools, daycares), one tile set per layer, built into
+// The distance layers' tiles (grocery shops, schools, daycares, stations, stops), one tile set per layer, built into
 // dist/k/<hash>/{z}/{x}/{y}.pbf (zoom 4-10, uncompressed) from the release named in
 // data/layers.lock.json:
 //   layer `zones`: non-overlapping road distance bands, property `km` 0.5 and 1-20, and 21 for the
@@ -11,7 +11,7 @@
 //                  and `chain`), from zoom 8
 // The assets are downloaded and checked against the lock file like the statistics bundle, and
 // their content is checked before tiles are made. A layer the release does not have is left out.
-// The build never contacts OpenStreetMap, the school register or PTV.
+// The build never contacts OpenStreetMap, the school register, PTV or the timetable sources.
 //
 // Every layer's zones derive from OpenStreetMap under ODbL 1.0, and so do the tiles.
 
@@ -39,7 +39,7 @@ import {
 import type { Run } from './build-data.ts';
 import type { LayerTiles } from '../src/core/data-manifest.ts';
 import { LAYER_IDS, LAYER_STEPS, type LayerId } from '../src/core/distance-layers.ts';
-import { releasePage, type PlacesSource } from '../src/core/sources.ts';
+import { releasePage, type PlacesSource, type TransitSource } from '../src/core/sources.ts';
 import { LAT_RANGE, LON_RANGE } from '../src/core/link-state.ts';
 import { shopsLayer } from '../src/distance-layers/shops.ts';
 import { TILE_ZOOM } from '../src/distance-layers/style.ts';
@@ -80,6 +80,8 @@ export interface LayerRelease {
   /** The school register's year and the PTV read date, with the layers made from them. */
   schoolYear?: number;
   ptvRead?: string;
+  /** The date the timetables were read, with the stations or stops. */
+  transitRead?: string;
   /** The layers the release has, in the order of the switches. */
   layers: LockedLayer[];
 }
@@ -89,7 +91,7 @@ export function readLayerRelease(root: string): LayerRelease | null {
   const path = join(root, LAYERS_LOCK);
   if (!existsSync(path)) return null;
   const lock = parseLayersLock(JSON.parse(readFileSync(path, 'utf8')), LAYERS_LOCK);
-  const { tag, osm, layers, assets, schoolYear, ptvRead } = lock;
+  const { tag, osm, layers, assets, schoolYear, ptvRead, transitRead } = lock;
   const asset = (name: string) => {
     const found = assets.find((a) => a.name === name);
     if (!found) throw new Error(`${LAYERS_LOCK} has no ${name}`);
@@ -100,6 +102,7 @@ export function readLayerRelease(root: string): LayerRelease | null {
     osm,
     ...(schoolYear === undefined ? {} : { schoolYear }),
     ...(ptvRead === undefined ? {} : { ptvRead }),
+    ...(transitRead === undefined ? {} : { transitRead }),
     layers: LAYER_IDS.flatMap((id) => {
       const count = layers[id];
       if (count === undefined) return [];
@@ -126,12 +129,30 @@ export function placesSource(release: LayerRelease): PlacesSource | undefined {
   };
 }
 
+/** What the about view tells of the release's stations and stops; undefined without either. */
+export function transitSource(release: LayerRelease): TransitSource | undefined {
+  const { tag, osm, layers, transitRead } = release;
+  const [rail, tram] = (['rail', 'tram'] as const).map((id) => layers.find((l) => l.id === id));
+  const first = rail ?? tram;
+  if (!first || transitRead === undefined) return undefined;
+  return {
+    tag,
+    osm,
+    url: releasePage(first.points.url),
+    read: transitRead,
+    ...(rail ? { rail: rail.count } : {}),
+    ...(tram ? { tram: tram.count } : {}),
+  };
+}
+
 /** The property that identifies a place in each layer's points asset. */
 const ID_PROPERTY: Record<LayerId, string> = {
   shops: 'id',
   school: 'code',
   upper: 'code',
   daycare: 'source_id',
+  rail: 'id',
+  tram: 'id',
 };
 
 interface PlaceFeature {

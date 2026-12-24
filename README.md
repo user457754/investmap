@@ -91,5 +91,9 @@ All rights reserved – see [LICENSE](LICENSE).
 
 - Postal code areas and statistics: Statistics Finland,
   [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- Distance layers: roads and grocery shops © OpenStreetMap contributors, ODbL 1.0; schools
+  Statistics Finland, CC BY 4.0; daycares Suomi.fi-palvelutietovaranto, CC0, and OpenStreetMap;
+  railway stations Fintraffic / digitraffic.fi, CC BY 4.0; metro and tram stops HSL and Tampereen
+  kaupunki, CC BY 4.0.
 - Basemap: [OpenFreeMap](https://openfreemap.org/), © [OpenMapTiles](https://openmaptiles.org/),
   data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors.

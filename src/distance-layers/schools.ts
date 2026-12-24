@@ -24,7 +24,7 @@ export const schoolLayer: DistanceLayer = {
   pointsLayer: 'school',
   dotShape: 'square',
   dotColour: '#b10026',
-  texts: placeTexts('school', credit),
+  texts: placeTexts((key, params) => tp(`school.${key}`, params), credit),
 };
 
 export const upperLayer: DistanceLayer = {
@@ -33,5 +33,5 @@ export const upperLayer: DistanceLayer = {
   pointsLayer: 'upper',
   dotShape: 'diamond',
   dotColour: '#1a1a1a',
-  texts: placeTexts('upper', credit),
+  texts: placeTexts((key, params) => tp(`upper.${key}`, params), credit),
 };

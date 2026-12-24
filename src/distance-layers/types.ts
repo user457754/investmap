@@ -1,7 +1,7 @@
 // What the overlay needs to know of one distance layer, besides its id and distance range
 // (src/core/distance-layers.ts): its tiles' layer names, how its places look, which properties
 // the popup and the list show, its attribution and its texts. Each layer's definition is a module
-// of its own (shops.ts, schools.ts, daycares.ts), loaded with the overlay.
+// of its own (shops.ts, schools.ts, daycares.ts, rail.ts), loaded with the overlay.
 
 export interface DistanceLayerTexts {
   /** Next to the switch while the layer's tiles load. */
@@ -30,7 +30,7 @@ export interface DistanceLayerTexts {
 }
 
 /** The shape of a layer's dots, so that layers differ by more than colour. */
-export type DotShape = 'circle' | 'square' | 'diamond' | 'triangle';
+export type DotShape = 'circle' | 'square' | 'diamond' | 'triangle' | 'plus' | 'triangle-down';
 
 export interface DistanceLayer {
   id: string;
