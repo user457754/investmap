@@ -171,8 +171,8 @@ function otherLayerLines(result: PipelineResult, previous: Previous | undefined)
         `${daycare.bySource.ptv} from PTV${sources === undefined ? '' : ` (read on ${sources.ptv.readDate})`}, ` +
         `${daycare.bySource.osm} OpenStreetMap kindergartens added.`,
       `- PTV: ${daycare.ptv.listed} listed, ${daycare.ptv.serviceLocations} service locations read, ` +
-        `${daycare.ptv.missing} unreadable; ${daycare.ptv.byName} found by name and service class; left out: not a daycare ${daycare.ptv.notDaycares}, ` +
-        `pre-school only ${daycare.ptv.preschoolOnly}, office ${daycare.ptv.offices.length}, ` +
+        `${daycare.ptv.missing} unreadable; ${daycare.ptv.byName} found by name and service class, ${daycare.ptv.byNameOnly} by name alone; left out: not a daycare ${daycare.ptv.notDaycares}, ` +
+        `pre-school only ${daycare.ptv.preschoolOnly}, office ${daycare.ptv.offices.length}, not open yet ${daycare.ptv.notOpen.length}, ` +
         `no usable address ${daycare.ptv.noAddress.length}`,
       `- OpenStreetMap kindergartens: ${daycare.osm.seen}, closed ${daycare.osm.closed}, ` +
         `within 75 m of a PTV daycare ${daycare.osm.duplicates}, without a municipality ${daycare.osmUnplaced}`,

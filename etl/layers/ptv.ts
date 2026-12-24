@@ -41,6 +41,8 @@ export interface PtvChannel {
   id: string;
   organizationId: string | null;
   names: PtvText[];
+  /** The Finnish descriptions; they can say that a place has not opened yet. */
+  descriptions: string[];
   /** The ids of the services the channel is linked to, in PTV's order. */
   serviceIds: string[];
   addresses: PtvAddress[];
@@ -208,6 +210,9 @@ export function trimChannel(item: unknown): PtvChannel | undefined {
     id: item.id,
     organizationId: text(item.organizationId),
     names: texts(item.serviceChannelNames),
+    descriptions: texts(item.serviceChannelDescriptions)
+      .filter((d) => d.language === 'fi')
+      .map((d) => d.value),
     serviceIds,
     addresses,
     municipality: municipalityOf(addresses),

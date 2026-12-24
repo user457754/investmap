@@ -7,6 +7,7 @@ import {
   channelName,
   DAYCARE_TERM,
   isDaycareService,
+  openingDay,
   type PtvService,
   readServices,
   selectDaycares,
@@ -38,6 +39,7 @@ const channel = (over: Partial<PtvChannel>): PtvChannel => ({
   id: 'c0000000-0000-4000-8000-000000000000',
   organizationId: null,
   names: [{ language: 'fi', value: 'Testin päiväkoti' }],
+  descriptions: [],
   serviceIds: [ORDINARY],
   addresses: [],
   municipality: '179',
@@ -307,7 +309,7 @@ const WITH_UNTERMED = new Map<string, PtvService>([
   untermed(PRIVATE_SUPPORT, 'Esiopetuksen opiskeluhuollon palvelut', ['P5.1']),
 ]);
 
-test('without the term, a daycare needs both its name and an early childhood education service', () => {
+test('without the term, a name with an early childhood education service is a daycare', () => {
   const at = (id: string, names: [string, string][], serviceIds: string[]) =>
     channel({
       id,
@@ -320,11 +322,8 @@ test('without the term, a daycare needs both its name and an early childhood edu
       at('a', [['fi', 'Jupperin päiväkoti']], [AREA_DAYCARES]),
       at('b', [['sv', 'Alberga daghem och förskola']], [AREA_DAYCARES]),
       at('c', [['fi', 'Testin päiväkoti']], [AREA_DAYCARES, ORDINARY]),
-      // Named a daycare, but no such service; such a service, but not named a daycare.
-      at('d', [['fi', 'Nimen päiväkoti']], [PRIVATE_SUPPORT]),
+      // Such a service, but not named a daycare.
       at('e', [['fi', 'Jupperin koulu']], [AREA_DAYCARES]),
-      // Named a daycare with pre-school services of the class only.
-      at('f', [['fi', 'Eskarin päiväkoti']], [MEALS]),
       // Kitchens, playgrounds and open daycares.
       at('g', [['fi', 'Veikkolan päiväkoti, keittiö']], [AREA_DAYCARES]),
       at('h', [['fi', 'Ylikylän avoin päiväkoti']], [AREA_DAYCARES]),
@@ -338,6 +337,97 @@ test('without the term, a daycare needs both its name and an early childhood edu
     ['a', 'b', 'c'],
   );
   assert.equal(selection.byName, 2);
-  assert.equal(selection.preschoolOnly, 1);
-  assert.equal(selection.notDaycares, 6);
+  assert.equal(selection.byNameOnly, 0);
+  assert.equal(selection.preschoolOnly, 0);
+  assert.equal(selection.notDaycares, 5);
+});
+
+/** A visiting address `east` metres east of Vesanka's point. */
+const pointAt = (east: number) => [
+  {
+    type: 'Location',
+    latitude: '6905009.209',
+    longitude: String(425919.062 + east),
+    coordinateState: 'Ok',
+    postalCode: '41940',
+    municipality: '179',
+  },
+];
+const named = (id: string, name: string, over: Partial<PtvChannel> = {}) =>
+  channel({
+    id,
+    names: [{ language: 'fi', value: name }],
+    serviceIds: [],
+    addresses: pointAt(1000 * (id.charCodeAt(0) - 96)),
+    ...over,
+  });
+
+test('without any daycare service, the name alone is enough', () => {
+  const selection = selectDaycares(
+    [
+      named('a', 'Päiväkoti Kalasatama'),
+      named('b', 'Daghemmet Landbo', { serviceIds: [PRESCHOOL] }),
+      named('c', 'Pilke Liikuntapäiväkoti Laajalahti', { serviceIds: [PRIVATE_SUPPORT] }),
+      named('d', 'Mattbergets daghem och förskola'),
+      named('e', 'Venheen päiväkoti ja esiopetus'),
+      named('f', 'Peruskoulu ja kirkonkylän päiväkoti'),
+    ],
+    WITH_UNTERMED,
+  );
+  assert.equal(selection.points.map((p) => p.id).join(''), 'abcdef');
+  assert.equal(selection.byNameOnly, 6);
+  assert.equal(selection.byName, 0);
+});
+
+test('the name alone is not enough when it names something else at a daycare', () => {
+  const others = [
+    'Esiopetuksen opiskeluhuolto, Kilon päiväkoti',
+    'Päiväkoti Jätkäsaari / Liikuntasali',
+    'Westendin päiväkoti / Lähiliikuntapaikka',
+    'Päiväkoti Ruuti / Hiekkakenttä',
+    'Kirjastoauton pysäkki: Kuus daghem',
+    'Päiväkoti Asteri, esiopetusryhmät',
+    'Tolpanniemen esiopetuspäiväkoti',
+    'Savulahden päiväkotikoulu',
+    'Veikkolan päiväkoti, keittiö',
+    'Kuokkalan koulu',
+  ];
+  const channels = others.map((name, k) => named(String.fromCharCode(97 + k), name));
+  const selection = selectDaycares(channels, WITH_UNTERMED);
+  assert.deepEqual(selection.points, []);
+  assert.equal(selection.notDaycares, others.length);
+  // With a daycare service, such a name does not matter.
+  const backed = named('a', 'Savulahden päiväkotikoulu', { serviceIds: [ORDINARY] });
+  assert.equal(selectDaycares([backed], SERVICES).points.length, 1);
+});
+
+test('a place found by its name alone is left out until it opens', () => {
+  const crusell = named('a', 'Päiväkoti Crusell', {
+    descriptions: ['Päiväkoti Crusell avataan elokuussa 2027.'],
+  });
+  const before = selectDaycares([crusell], SERVICES, '2027-07-31');
+  assert.deepEqual(before.points, []);
+  assert.deepEqual(before.notOpen, [{ id: 'a', name: 'Päiväkoti Crusell', opens: '2027-08-01' }]);
+  assert.equal(selectDaycares([crusell], SERVICES, '2027-08-01').points.length, 1);
+});
+
+test('the opening day of a description', () => {
+  assert.equal(openingDay('Kruununhaka on 1.1.2027 avautuva päiväkoti.'), '2027-01-01');
+  assert.equal(openingDay('Päiväkoti avautuu Pasilaan 15.8.2027.'), '2027-08-15');
+  assert.equal(openingDay('Unikko aukeaa Lystimäkeen elokuussa 2023.'), '2023-08-01');
+  assert.equal(openingDay('Ovet avataan klo 7.30. Perustettu 1.8.2005.'), undefined);
+  assert.equal(openingDay('Päiväkodissa on 90 lasta.'), undefined);
+});
+
+test('a name alone within 75 m of a daycare with a service is the same place', () => {
+  const selection = selectDaycares(
+    [
+      named('a', 'Pilke Laajalahti', { serviceIds: [ORDINARY], addresses: pointAt(0) }),
+      named('b', 'Pilke päiväkoti Laajalahti', { addresses: pointAt(74) }),
+      named('c', 'Päiväkoti Polku', { addresses: pointAt(76) }),
+    ],
+    SERVICES,
+  );
+  assert.equal(selection.points.map((p) => p.id).join(''), 'ac');
+  assert.equal(selection.byNameOnly, 1);
 });

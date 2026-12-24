@@ -2,8 +2,12 @@
 // its linked services carries the ontology term "päiväkotihoito". The service class P3.4
 // (Varhaiskasvatus) alone is not enough: the meal service shared by daycares and schools carries
 // it too. Some municipalities, Espoo among them, never use the term, so a location that is named
-// a daycare (päiväkoti, daghem) also counts with a service of that class; the name alone does not,
-// and a kitchen, a playground or an open daycare, where parents stay with the child, is not one.
+// a daycare (päiväkoti, daghem) also counts with a service of that class. A kitchen, a playground or
+// an open daycare, where parents stay with the child, is not one.
+// Others link their daycares to no daycare service at all: Helsinki links nearly all of them to
+// pre-school or to nothing. So the name alone counts too, but not when it names something else at
+// the daycare (student welfare, a gym, an ice rink, a mobile library stop, pre-school groups), when
+// the description says that the place opens later, or within 75 m of a daycare already found.
 // Pre-school services carry the term and the class as well, so a location counts only when one of its
 // daycare services is not a pre-school service: a school that teaches the pre-school year is not a
 // daycare for younger children. Early childhood education offices are linked to the daycare
@@ -12,7 +16,7 @@
 // (`EnteredByUser`), that lies in Finland.
 import { inFinland } from './check.ts';
 import { pacedJson, PTV_API, type PtvChannel, type PtvOptions, type PtvText } from './ptv.ts';
-import { fromTm35 } from './tm35fin.ts';
+import { fromTm35, toTm35 } from './tm35fin.ts';
 
 /** The KOKO ontology concept "päiväkotihoito" (daycare), as PTV links it. */
 export const DAYCARE_TERM = 'http://www.yso.fi/onto/koko/p69116';
@@ -31,6 +35,15 @@ export const OFFICE_NAME = /toimisto|virasto|kaupungintalo|kunnantalo|kontor|sta
 const DAYCARE_NAME = /päiväkoti|daghem/i;
 /** Named after a daycare, but a kitchen, a playground or an open daycare for families. */
 const NOT_CARE_NAME = /keittiö|ravintola|leikkikenttä|avoin päiväkoti|öpp(et|en|na) daghem/i;
+/**
+ * Something else at a daycare, or a unit for the pre-school year only, when no daycare service
+ * says otherwise. "Päiväkoti ja esiopetus" is a daycare that also has pre-school, and a
+ * "päiväkotikoulu" a school with a pre-school.
+ */
+const OTHER_NAME =
+  /(opiskelu|oppilas)huolto|kirjastoauto|liikuntasali|liikuntapaikka|kenttä|kaukalo|heittopaikka|päiväkoti-?koulu|(?<!päiväkoti ja )esiopetu/i;
+/** A place found by its name alone within this many metres of a daycare is the same place. */
+const SAME_PLACE_METRES = 75;
 /** Coordinate states with a usable point: found from the address, or placed by hand. */
 const USABLE_COORDINATES = new Set(['ok', 'enteredbyuser']);
 
@@ -63,6 +76,10 @@ export interface DaycareSelection {
   points: DaycarePoint[];
   /** How many of the points no service with the daycare term backs, only their name and class. */
   byName: number;
+  /** How many of the points only their name backs: no daycare service of either kind. */
+  byNameOnly: number;
+  /** Named daycares left out because their description says they open later. */
+  notOpen: { id: string; name: string; opens: string }[];
   /** Daycare channels without a visiting address with valid coordinates in Finland. */
   noAddress: { id: string; name: string }[];
   /** Service locations whose services include no daycare. */
@@ -198,14 +215,38 @@ export function channelPoint(channel: PtvChannel): { lon: number; lat: number } 
   return undefined;
 }
 
-/** The daycares among the service locations, sorted by channel id. */
+const MONTHS = 'tammi helmi maalis huhti touko kesä heinä elo syys loka marras joulu'.split(' ');
+const DAY = String.raw`(\d{1,2})\.(\d{1,2})\.(20\d\d)`;
+const MONTH = String.raw`(${MONTHS.join('|')})kuussa (20\d\d)`;
+/** "1.1.2027 avautuva", "avataan elokuussa 2027", "avautuu 1.8.2027". */
+const OPENING = new RegExp(
+  String.raw`${DAY} (?:ava|auke)|(?:avataan|avautu|auke)\D{0,60}?(?:${DAY}|${MONTH})`,
+  'i',
+);
+
+/** The day a description says the place opens, as `2027-08-01`, or undefined when it says none. */
+export function openingDay(description: string): string | undefined {
+  const m = OPENING.exec(description);
+  if (m === null) return undefined;
+  const month = m[7] === undefined ? (m[2] ?? m[5]) : MONTHS.indexOf(m[7].toLowerCase()) + 1;
+  const day = m[1] ?? m[4] ?? '1';
+  return [m[3] ?? m[6] ?? m[8], String(month).padStart(2, '0'), day.padStart(2, '0')].join('-');
+}
+
+/**
+ * The daycares among the service locations, sorted by channel id. `today` (`2027-01-03`) tells
+ * which of those found by their name alone have opened.
+ */
 export function selectDaycares(
   channels: readonly PtvChannel[],
   services: ReadonlyMap<string, PtvService>,
+  today = new Date().toISOString().slice(0, 10),
 ): DaycareSelection {
   const selection: DaycareSelection = {
     points: [],
     byName: 0,
+    byNameOnly: 0,
+    notOpen: [],
     noAddress: [],
     notDaycares: 0,
     preschoolOnly: 0,
@@ -213,6 +254,7 @@ export function selectDaycares(
     unknownServices: 0,
   };
   const unknown = new Set<string>();
+  const nameOnly: DaycarePoint[] = [];
   for (const channel of [...channels].sort((a, b) => (a.id < b.id ? -1 : 1))) {
     const named = isDaycareName(channel.names);
     let daycare = false;
@@ -230,15 +272,19 @@ export function selectDaycares(
         if (term) byTerm = true;
       }
     }
-    if (!daycare) {
-      selection.notDaycares += 1;
-      continue;
-    }
-    if (!beyondPreschool) {
-      selection.preschoolOnly += 1;
-      continue;
-    }
     const name = channelName(channel.names);
+    if (!beyondPreschool) {
+      if (!named || channel.names.some((n) => OTHER_NAME.test(n.value))) {
+        if (daycare) selection.preschoolOnly += 1;
+        else selection.notDaycares += 1;
+        continue;
+      }
+      const opens = channel.descriptions.map(openingDay).find((d) => d !== undefined && d > today);
+      if (opens !== undefined) {
+        selection.notOpen.push({ id: channel.id, name, opens });
+        continue;
+      }
+    }
     if (isOfficeName(name)) {
       selection.offices.push({ id: channel.id, name });
       continue;
@@ -248,15 +294,29 @@ export function selectDaycares(
       selection.noAddress.push({ id: channel.id, name });
       continue;
     }
-    if (!byTerm) selection.byName += 1;
-    selection.points.push({
+    const found: DaycarePoint = {
       id: channel.id,
       name,
       ...point,
       municipality: channel.municipality,
       source: 'ptv',
-    });
+    };
+    if (!beyondPreschool) {
+      nameOnly.push(found);
+      continue;
+    }
+    if (!byTerm) selection.byName += 1;
+    selection.points.push(found);
   }
+  // PTV lists some daycares twice, once by the municipality and once by the company that runs them.
+  const known = selection.points.map((p) => toTm35(p.lon, p.lat));
+  for (const place of nameOnly) {
+    const [x, y] = toTm35(place.lon, place.lat);
+    if (known.some(([kx, ky]) => Math.hypot(kx - x, ky - y) <= SAME_PLACE_METRES)) continue;
+    selection.points.push(place);
+    selection.byNameOnly += 1;
+  }
+  selection.points.sort((a, b) => (a.id < b.id ? -1 : 1));
   selection.unknownServices = unknown.size;
   return selection;
 }
