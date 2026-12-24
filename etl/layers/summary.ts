@@ -111,6 +111,10 @@ export interface DaycareLayerSummary extends LayerSummary {
     services: number;
     /** Daycares found by their name and service class, with no service carrying the daycare term. */
     byName: number;
+    /** Daycares that only their name shows, with no daycare service. */
+    byNameOnly: number;
+    /** Named daycares left out because they open later. */
+    notOpen: { id: string; name: string; opens: string }[];
     notDaycares: number;
     preschoolOnly: number;
     offices: { id: string; name: string }[];
@@ -174,6 +178,8 @@ export function daycareLayerSummary(input: DaycareLayerInput): DaycareLayerSumma
       serviceLocations: read.channels.length,
       services: input.ptv.services,
       byName: selection.byName,
+      byNameOnly: selection.byNameOnly,
+      notOpen: [...selection.notOpen],
       notDaycares: selection.notDaycares,
       preschoolOnly: selection.preschoolOnly,
       offices: [...selection.offices],

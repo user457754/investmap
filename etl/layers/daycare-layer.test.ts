@@ -202,7 +202,15 @@ test('the summary counts OpenStreetMap kindergartens with no municipality, and c
   const ptv = {
     read: { listed: 1, missing: [], channels: [] },
     services: 0,
-    selection: { byName: 0, notDaycares: 0, preschoolOnly: 0, offices: [], noAddress: [] },
+    selection: {
+      byName: 0,
+      byNameOnly: 0,
+      notOpen: [],
+      notDaycares: 0,
+      preschoolOnly: 0,
+      offices: [],
+      noAddress: [],
+    },
   } as unknown as PtvDaycares;
   const summary = daycareLayerSummary({
     label: 'Päiväkodit',
