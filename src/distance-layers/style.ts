@@ -14,11 +14,9 @@ import type {
   FillLayerSpecification,
   FilterSpecification,
   LayerSpecification,
-  LineLayerSpecification,
   VectorSourceSpecification,
 } from 'maplibre-gl';
 
-import type { Level } from '../core/level.ts';
 import type { DistanceLayer } from './types.ts';
 
 /** The tiles' zoom range, the same for every distance layer. */
@@ -46,7 +44,6 @@ const ROLE = 'distance-layer-role';
 export const sourceId = (layer: DistanceLayer): string => layer.id;
 export const dimLayerId = (layer: DistanceLayer): string => `${layer.id}-dim`;
 export const dotLayerId = (layer: DistanceLayer): string => `${layer.id}-dot`;
-export const outlineLayerId = (layer: DistanceLayer): string => `${layer.id}-outline`;
 
 export function layerSource(layer: DistanceLayer, tilesUrl: string): VectorSourceSpecification {
   return {
@@ -66,26 +63,6 @@ export function dimFilter(km: number): FilterSpecification {
 /** Conditions mode: the bands within `km`, where the layer's condition is met. */
 export function countFilter(km: number): ExpressionSpecification {
   return ['<=', ['get', 'km'], km];
-}
-
-/**
- * The zone's edge within `km`, inside the areas of `level` that meet every statistic condition. Each
- * zone piece names its postal code area in `pno` and its municipality in `kunta`.
- */
-export function outlineLayer(
-  layer: DistanceLayer,
-  km: number,
-  allMet: readonly number[],
-  level: Level = 'pno',
-): LineLayerSpecification {
-  return {
-    id: outlineLayerId(layer),
-    type: 'line',
-    source: sourceId(layer),
-    'source-layer': layer.zonesLayer,
-    filter: ['all', countFilter(km), ['in', ['get', level], ['literal', [...allMet]]]],
-    paint: { 'line-color': OUTLINE_COLOUR, 'line-width': OUTLINE_WIDTH },
-  };
 }
 
 export function dimLayer(layer: DistanceLayer, km: number): FillLayerSpecification {
