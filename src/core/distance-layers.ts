@@ -37,13 +37,11 @@ export const DISTANCE_LAYERS: readonly DistanceLayerInfo[] = [
 
 /**
  * Conditions mode: instead of dimming beyond its distance, each layer that is on adds one
- * translucent layer of the conditions colour within its distance, at `opacity`. `allMet` lists the
- * areas of `level` (feature ids) that meet every statistic condition, inside which the zone's edge
- * is outlined; null for no outline.
+ * translucent layer of the conditions colour within its distance, at `opacity`, among the layers of
+ * `level`.
  */
 export interface CountMode {
   opacity: number;
-  allMet: readonly number[] | null;
   level: Level;
 }
 

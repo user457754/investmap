@@ -4,15 +4,7 @@ import { describe, test } from 'node:test';
 import { daycareLayer } from './daycares.ts';
 import { schoolLayer, upperLayer } from './schools.ts';
 import { shopsLayer } from './shops.ts';
-import {
-  beforeId,
-  dimFilter,
-  dimLayer,
-  dotLayer,
-  layerSource,
-  outlineLayer,
-  shapeCorners,
-} from './style.ts';
+import { beforeId, dimFilter, dimLayer, dotLayer, layerSource, shapeCorners } from './style.ts';
 
 describe('distance layer style', () => {
   test('the dimming covers every band beyond the distance, the band beyond 20 km included', () => {
@@ -21,20 +13,6 @@ describe('distance layer style', () => {
     assert.equal(dim.id, 'shops-dim');
     assert.equal(dim['source-layer'], 'zones');
     assert.deepEqual(dim.filter, ['>', ['get', 'km'], 7]);
-  });
-
-  test('the all-met outline: zone pieces within the distance, in the areas of the level that meet everything', () => {
-    const within = ['<=', ['get', 'km'], 5];
-    assert.deepEqual(outlineLayer(shopsLayer, 5, [100, 200]).filter, [
-      'all',
-      within,
-      ['in', ['get', 'pno'], ['literal', [100, 200]]],
-    ]);
-    assert.deepEqual(outlineLayer(shopsLayer, 5, [91, 179], 'kunta').filter, [
-      'all',
-      within,
-      ['in', ['get', 'kunta'], ['literal', [91, 179]]],
-    ]);
   });
 
   test('the source carries the OpenStreetMap attribution and the zoom range of the tiles', () => {

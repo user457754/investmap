@@ -33,8 +33,6 @@ import {
   dotLayer,
   dotLayerId,
   layerSource,
-  outlineLayer,
-  outlineLayerId,
   shapeCorners,
   sourceId,
 } from './style.ts';
@@ -249,7 +247,7 @@ export function createDistanceOverlay(options: DistanceOverlayOptions): Distance
 
   /**
    * Dimming beyond the distance, or in conditions mode one layer of the conditions colour within
-   * it, with the zone's edge outlined inside the areas that meet every statistic condition.
+   * it.
    */
   function paint(km: number): void {
     const fill = dimLayerId(layer);
@@ -269,13 +267,6 @@ export function createDistanceOverlay(options: DistanceOverlayOptions): Distance
     const noData = counting && levelLayers(counting.level).noData;
     const below = noData && map.getLayer(noData) ? noData : beforeId(map.getStyle().layers, 'dim');
     map.moveLayer(fill, below);
-    if (map.getLayer(outlineLayerId(layer))) map.removeLayer(outlineLayerId(layer));
-    if (counting?.allMet) {
-      map.addLayer(
-        outlineLayer(layer, km, counting.allMet, counting.level),
-        beforeId(map.getStyle().layers, 'dim'),
-      );
-    }
   }
 
   function distance(): number {
@@ -412,7 +403,7 @@ export function createDistanceOverlay(options: DistanceOverlayOptions): Distance
     clearTimeout(timer);
     options.setClickFilter(null);
     popup.hide();
-    for (const lid of [outlineLayerId(layer), dotLayerId(layer), dimLayerId(layer)]) {
+    for (const lid of [dotLayerId(layer), dimLayerId(layer)]) {
       if (map.getLayer(lid)) map.removeLayer(lid);
     }
     if (map.getSource(sourceId(layer))) map.removeSource(sourceId(layer));
