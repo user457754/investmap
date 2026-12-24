@@ -1,0 +1,110 @@
+{
+  "tag": "buildings-2026-12-24-d887dd8f",
+  "package": {
+    "url": "https://paikkatiedot.ymparisto.fi/geoserver/www/open_building.csv.gz",
+    "lastModified": "Thu, 24 Dec 2026 05:01:45 GMT",
+    "bytes": 290973721,
+    "sha256": "876a41f21605474a5ce4a2ab8df882b502b0806694ab4a51a7655f32611234cf"
+  },
+  "permits": {
+    "url": "https://paikkatiedot.ymparisto.fi/geoserver/ryhti_permit/ogc/features/v1/collections/open_permit_building/items",
+    "filter": "construction_action_type = 'http://uri.suomi.fi/codelist/rytj/Rakentamistoimenpide/code/01' AND main_purpose IN ('http://uri.suomi.fi/codelist/rytj/avoin_rakennusluokitus/code/05','http://uri.suomi.fi/codelist/rytj/avoin_rakennusluokitus/code/06') AND status_of_construction_action IN ('http://uri.suomi.fi/codelist/rytj/rakkohteen-toimenpiteen-tila/code/1','http://uri.suomi.fi/codelist/rytj/rakkohteen-toimenpiteen-tila/code/2')",
+    "features": 14718
+  },
+  "vintage": 2026,
+  "contentSha256": "d887dd8f83eb54db558bcffb1e65b71582d433787f9d3a80c81f759347b150b4",
+  "assets": [
+    {
+      "name": "buildings.d887dd8f.json.gz",
+      "url": "https://github.com/user457754/investmap/releases/download/buildings-2026-12-24-d887dd8f/buildings.d887dd8f.json.gz",
+      "sha256": "4282e1b041c989bad772b5999e7567836706f095e238ce9e5059ad3b3cfe1e78",
+      "bytes": 56862
+    },
+    {
+      "name": "permits.geojson.gz",
+      "url": "https://github.com/user457754/investmap/releases/download/buildings-2026-12-24-d887dd8f/permits.geojson.gz",
+      "sha256": "ed9437da7a32d01906631c2f17cbe75ece9f36e59e4abee37b0f96085ffa1528",
+      "bytes": 836573
+    },
+    {
+      "name": "summary.json",
+      "url": "https://github.com/user457754/investmap/releases/download/buildings-2026-12-24-d887dd8f/summary.json",
+      "sha256": "7809217b32090955949c4555cc9b123a436bf32dce61c93b614860bc8f102d1a",
+      "bytes": 51491
+    }
+  ],
+  "series": [
+    {
+      "id": "building_year_median",
+      "periods": [
+        "2026",
+        "2026"
+      ],
+      "latestOk": 2985,
+      "sha256": "42ea2fa1bea139913885fbf1db678d4bd493185187c951649e2103b90e0fee74"
+    },
+    {
+      "id": "dwellings_built_2000_share",
+      "periods": [
+        "2026",
+        "2026"
+      ],
+      "latestOk": 2985,
+      "sha256": "a8da389eb918a505f83a354687e701d4f1026ebe191e84ab5efa2187e430a0a7"
+    },
+    {
+      "id": "dwellings_built_pre1970_share",
+      "periods": [
+        "2026",
+        "2026"
+      ],
+      "latestOk": 2985,
+      "sha256": "3acf5901fdc178477c3f92a3b42b02ad61aa85ef89f2a80e48db04ed14b818ee"
+    },
+    {
+      "id": "district_heating_share",
+      "periods": [
+        "2026",
+        "2026"
+      ],
+      "latestOk": 2967,
+      "sha256": "4b707048c32768694922d3befac3906b32841dc84f5597b9c59dce4d63225a61"
+    },
+    {
+      "id": "dwellings_completed",
+      "periods": [
+        "2010",
+        "2025"
+      ],
+      "latestOk": 3004,
+      "sha256": "2dc91430d61e7f27922e74e3b931cf4a9cab429bd41ebb1e67d8dfec4bd4f25a"
+    },
+    {
+      "id": "dwellings_under_construction",
+      "periods": [
+        "2026",
+        "2026"
+      ],
+      "latestOk": 3004,
+      "sha256": "291988dac55ec7b4283446578b2b3081d70ce4524209f28eadbe06c8829d2ce7"
+    },
+    {
+      "id": "dwellings_permitted",
+      "periods": [
+        "2026",
+        "2026"
+      ],
+      "latestOk": 3004,
+      "sha256": "b811dac1768b502762e65fcdad1c9c073cbf23e70b047369a2fcefe2c52aef87"
+    },
+    {
+      "id": "supply_share",
+      "periods": [
+        "2026",
+        "2026"
+      ],
+      "latestOk": 2985,
+      "sha256": "5025e78cdd45c0345b0add5f08b1932c006df14e4bdd4e58214d3fb30d33a8ac"
+    }
+  ]
+}
