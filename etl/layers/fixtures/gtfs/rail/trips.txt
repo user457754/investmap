@@ -1,0 +1,5 @@
+route_id,service_id,trip_id
+IC,daily,ic1
+R,daily,r1
+IC,museum,m1
+IC,daily,pyo

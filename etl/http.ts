@@ -12,6 +12,8 @@ export interface RequestOptions {
   retryDelayMs?: number;
   /** Injected so that tests do not wait for the retry delay. */
   sleep?: (ms: number) => Promise<void>;
+  /** Sent besides the user agent, for a source that asks for a header of its own. */
+  headers?: Readonly<Record<string, string>>;
 }
 
 /** An HTTP error status; 4xx is not retried. */
@@ -40,7 +42,7 @@ export async function request<T>(
   const timeoutMs = options.timeoutMs ?? 60_000;
   const attempt = async (): Promise<T> => {
     const res = await options.fetch(url, {
-      headers: { 'user-agent': USER_AGENT },
+      headers: { ...options.headers, 'user-agent': USER_AGENT },
       signal: AbortSignal.timeout(timeoutMs),
     });
     if (!res.ok) throw new HttpStatusError(res.status, url);

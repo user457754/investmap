@@ -1,0 +1,9 @@
+stop_id,stop_code,stop_name,stop_desc,stop_lat,stop_lon,zone_id,stop_url,location_type,parent_station,wheelchair_boarding,platform_code,vehicle_type,digistop_id
+1010419,H0450,"Hallituskatu","Snellmaninkatu",60.170140,24.953501,A,http://aikataulut.hsl.fi/pysakit/fi/1010419.html,0, ,1, ,0,165099
+1010420,H0451,"Hallituskatu","Snellmaninkatu",60.170360,24.953530,A,http://aikataulut.hsl.fi/pysakit/fi/1010420.html,0, ,1, ,0,165100
+1453601,H0035,"Itäkeskus","Tallinnanaukio 2",60.210024,25.077784,B,http://aikataulut.hsl.fi/pysakit/fi/1453601.html,0,1000111,1, ,1, 
+1453602,H0034,"Itäkeskus","Tallinnanaukio 2",60.210107,25.077702,B,http://aikataulut.hsl.fi/pysakit/fi/1453602.html,0,1000111,1, ,1, 
+1457401,H0711,"Itäkeskus (M)","Itäkeskus (M)",60.209604,25.074325,B,http://aikataulut.hsl.fi/pysakit/fi/1457401.html,0,1999999,1,31,0,437018
+1457402,H0710,"Itäkeskus (M)","Itäkeskus (M)",60.209603,25.074714,B,http://aikataulut.hsl.fi/pysakit/fi/1457402.html,0,1999999,1,32,0,436920
+1000111, ,"Itäkeskuksen metroasema", ,60.210007,25.077482,B,http://aikataulut.reittiopas.fi/pysakit/fi/1000111.html,1, ,0, ,1, 
+1999999, ,"Itäkeskus", ,60.209595,25.074508,B,http://aikataulut.reittiopas.fi/pysakit/fi/1999999.html,1, ,0, ,0, 

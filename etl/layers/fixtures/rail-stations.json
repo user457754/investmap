@@ -1,0 +1,62 @@
+[
+  {
+    "countryCode": "SE",
+    "latitude": 65.828226,
+    "longitude": 24.130219,
+    "passengerTraffic": true,
+    "stationName": "Haaparanta pohjoinen",
+    "stationShortCode": "HPA",
+    "stationUICCode": 10726,
+    "type": "STATION"
+  },
+  {
+    "countryCode": "FI",
+    "latitude": 60.55232,
+    "longitude": 27.166505,
+    "passengerTraffic": false,
+    "stationName": "Hamina",
+    "stationShortCode": "HMA",
+    "stationUICCode": 527,
+    "type": "STATION"
+  },
+  {
+    "countryCode": "FI",
+    "latitude": 62.990138,
+    "longitude": 22.003444,
+    "passengerTraffic": true,
+    "stationName": "Laihia",
+    "stationShortCode": "LAI",
+    "stationUICCode": 293,
+    "type": "STATION"
+  },
+  {
+    "countryCode": "FI",
+    "latitude": 60.396708,
+    "longitude": 25.649165,
+    "passengerTraffic": true,
+    "stationName": "Porvoo",
+    "stationShortCode": "PRV",
+    "stationUICCode": 23,
+    "type": "STATION"
+  },
+  {
+    "countryCode": "FI",
+    "latitude": 61.498236,
+    "longitude": 23.773454,
+    "passengerTraffic": true,
+    "stationName": "Tampere asema",
+    "stationShortCode": "TPE",
+    "stationUICCode": 160,
+    "type": "STATION"
+  },
+  {
+    "countryCode": "FI",
+    "latitude": 63.000773,
+    "longitude": 22.171462,
+    "passengerTraffic": true,
+    "stationName": "Tervajoki",
+    "stationShortCode": "TK",
+    "stationUICCode": 294,
+    "type": "STOPPING_POINT"
+  }
+]

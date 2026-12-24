@@ -12,7 +12,7 @@ import { parseArgs } from 'node:util';
 
 import type { BuildingsResultFile } from '../buildings/run.ts';
 import type { ResultFile } from '../normalise-data.ts';
-import type { DaycareCounts, LayersResultFile } from '../layers/run.ts';
+import type { DaycareCounts, LayerCounts, LayersResultFile } from '../layers/run.ts';
 
 /** GitHub rejects pull request bodies longer than this many characters. */
 export const BODY_LIMIT = 65_536;
@@ -77,7 +77,7 @@ function layersHeadAndTail(
   runUrl: string,
 ): { head: string; tail: string } {
   if (!('counts' in result)) throw new Error(`${result.tag}: not a layer result file`);
-  const { since, layers, daycares } = result.counts;
+  const { since, layers, daycares, tram } = result.counts;
   const head = [
     'To review: click **Approve and run workflows** so the required checks run, check the count of each layer, its change and the places without a road below, then approve and merge.',
     '',
@@ -86,10 +86,10 @@ function layersHeadAndTail(
     '- [ ] The municipalities with no PTV daycare have a plausible number of daycares from OpenStreetMap.',
     '- [ ] Every required check passed on this pull request.',
     '',
-    `The monthly layer update processed a new OpenStreetMap extract, the school register and PTV, and published the release [${result.tag}](${releaseUrl}).`,
+    `The monthly layer update processed a new OpenStreetMap extract, the school register, PTV and the timetables, and published the release [${result.tag}](${releaseUrl}).`,
     `Every asset was downloaded again and matched \`${result.lockPath}\` before this pull request was opened.`,
     `This pull request changes only \`${result.lockPath}\`; the site keeps the current layers until it is merged.`,
-    "The release is under the Open Database License 1.0, © OpenStreetMap contributors. The schools are from Tilastokeskus' register of educational institutions (CC BY 4.0), and the daycares from Suomi.fi-palvelutietovaranto (CC0 1.0), filled from OpenStreetMap.",
+    "The release is under the Open Database License 1.0, © OpenStreetMap contributors. The schools are from Tilastokeskus' register of educational institutions (CC BY 4.0), the daycares from Suomi.fi-palvelutietovaranto (CC0 1.0), filled from OpenStreetMap, and the stations and stops from the timetables of Fintraffic / digitraffic.fi, HSL and Tampereen kaupunki (CC BY 4.0).",
     '',
     `Run: ${runUrl}`,
     '',
@@ -102,6 +102,7 @@ function layersHeadAndTail(
     ),
     '',
     ...(daycares === undefined ? [] : daycareLines(daycares)),
+    ...(tram === undefined ? [] : tramLines(tram)),
     '## Report',
     '',
   ].join('\n');
@@ -121,6 +122,18 @@ function daycareLines({ ptv, osm, noPtv }: DaycareCounts): string[] {
       : `Municipalities with no PTV daycare: ${noPtv.length}, ` +
         `${noPtv.filter((m) => m.osm === 0).length} of them with none from OpenStreetMap either. ` +
         `Each with its number of OpenStreetMap daycares: ${names}.`,
+    '',
+  ];
+}
+
+/** The metro stations and tram stops by source, where a source that lost some would not show. */
+function tramLines(counts: NonNullable<LayerCounts['tram']>): string[] {
+  const nouns = { 'juna-asema': 'railway', metroasema: 'metro', raitiovaunupysäkki: 'tram' };
+  const sources = { digitraffic: 'Fintraffic', hsl: 'HSL', tampere: 'Tampere' };
+  return [
+    '## Metro stations and tram stops',
+    '',
+    `By source: ${counts.map((c) => `${sources[c.source]} ${nouns[c.kind]} ${c.count}`).join(', ')}.`,
     '',
   ];
 }

@@ -159,41 +159,54 @@ test('the layer lock round-trips', () => {
   assert.ok(text.endsWith('}\n'));
 });
 
-/** The lock of a release with all four layers. */
+/** The lock of a release with all six layers. */
 function fullLock(): LayersLock {
   const l = lock();
   const [points, zones, summary] = l.assets;
   const named = (id: string) =>
     [points!, zones!].map((a) => ({ ...a, name: a.name.replace('shops', id) }));
-  const ids = ['shops', 'school', 'upper', 'daycare'];
+  const ids = ['shops', 'school', 'upper', 'daycare', 'rail', 'tram'];
   return {
     ...l,
-    layers: { shops: 2850, school: 1965, upper: 373, daycare: 3441 },
+    layers: { shops: 2850, school: 1965, upper: 373, daycare: 3441, rail: 195, tram: 241 },
     schoolYear: 2025,
     ptvRead: '2026-12-23',
+    transitRead: '2026-12-24',
     assets: [...ids.flatMap(named), summary!],
   };
 }
 
-test('the register year and the PTV read date are in the lock of a release with those layers', () => {
+test('the register year and the read dates of PTV and the timetables are in the lock of a release with those layers', () => {
   const full = fullLock();
   assert.deepEqual(parseLayersLock(JSON.parse(formatLayersLock(full)), 'lock'), full);
-  const sources = { schools: { year: 2025 }, ptv: { readDate: '2026-12-23' } };
+  const sources = {
+    schools: { year: 2025 },
+    ptv: { readDate: '2026-12-23' },
+    transit: { readDate: '2026-12-24' },
+  };
   assert.deepEqual(lockedSources(full.layers, sources), {
     schoolYear: 2025,
     ptvRead: '2026-12-23',
+    transitRead: '2026-12-24',
   });
   assert.deepEqual(lockedSources({ shops: 1 }, sources), {});
+  assert.deepEqual(lockedSources({ tram: 1 }, sources), { transitRead: '2026-12-24' });
   assert.deepEqual(lockedSources({ shops: 1 }), {});
   for (const [bad, error] of [
     [{ schoolYear: undefined }, /lock: bad school register year/],
     [{ schoolYear: '2025' }, /bad school register year/],
     [{ ptvRead: undefined }, /bad PTV read date/],
     [{ ptvRead: '23.12.2026' }, /bad PTV read date/],
+    [{ transitRead: undefined }, /bad timetable read date/],
+    [{ transitRead: '2026-13-24' }, /bad timetable read date/],
   ] as const) {
     assert.throws(() => parseLayersLock({ ...full, ...bad }, 'lock'), error);
   }
   assert.throws(() => parseLayersLock({ ...lock(), ptvRead: '2026-12-23' }, 'lock'), /PTV/);
+  assert.throws(
+    () => parseLayersLock({ ...lock(), transitRead: '2026-12-24' }, 'lock'),
+    /bad timetable read date/,
+  );
 });
 
 test('a malformed layer lock fails naming the problem', () => {

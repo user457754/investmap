@@ -22,6 +22,8 @@ export interface LayersLock {
   schoolYear?: number;
   /** The UTC date the daycares were read from PTV, when the release has them. */
   ptvRead?: string;
+  /** The UTC date the timetables were read, when the release has a rail or tram layer. */
+  transitRead?: string;
   /** SHA-256 over all assets' uncompressed contents, the basis of the tag. */
   contentSha256: string;
   assets: LayersLockAsset[];
@@ -56,12 +58,13 @@ const isDate = (x: unknown): boolean =>
 /** When the sources other than OpenStreetMap are from, for the layers the release has. */
 export function lockedSources(
   layers: Readonly<Record<string, unknown>>,
-  sources?: { schools: { year: number }; ptv: { readDate: string } },
-): Pick<LayersLock, 'schoolYear' | 'ptvRead'> {
+  sources?: { schools: { year: number }; ptv: { readDate: string }; transit: { readDate: string } },
+): Pick<LayersLock, 'schoolYear' | 'ptvRead' | 'transitRead'> {
   if (!sources) return {};
   return {
     ...('school' in layers || 'upper' in layers ? { schoolYear: sources.schools.year } : {}),
     ...('daycare' in layers ? { ptvRead: sources.ptv.readDate } : {}),
+    ...('rail' in layers || 'tram' in layers ? { transitRead: sources.transit.readDate } : {}),
   };
 }
 
@@ -85,10 +88,13 @@ export function parseLayersLock(json: unknown, label: string): LayersLock {
     layers[id] = count as number;
   }
   if (Object.keys(layers).length === 0) fail('no layers');
-  const { schoolYear, ptvRead } = o;
+  const { schoolYear, ptvRead, transitRead } = o;
   const hasSchools = 'school' in layers || 'upper' in layers;
   if (hasSchools ? !isYear(schoolYear) : schoolYear !== undefined) fail('bad school register year');
   if ('daycare' in layers ? !isDate(ptvRead) : ptvRead !== undefined) fail('bad PTV read date');
+  const hasTransit = 'rail' in layers || 'tram' in layers;
+  if (hasTransit ? !isDate(transitRead) : transitRead !== undefined)
+    fail('bad timetable read date');
   if (typeof o.contentSha256 !== 'string' || !HEX64.test(o.contentSha256))
     fail('bad contentSha256');
   const assets = parseAssets(o.assets, fail);
@@ -105,6 +111,7 @@ export function parseLayersLock(json: unknown, label: string): LayersLock {
     layers,
     ...(schoolYear === undefined ? {} : { schoolYear: schoolYear as number }),
     ...(ptvRead === undefined ? {} : { ptvRead: ptvRead as string }),
+    ...(transitRead === undefined ? {} : { transitRead: transitRead as string }),
     contentSha256: o.contentSha256 as string,
     assets,
   };

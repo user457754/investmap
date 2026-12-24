@@ -144,6 +144,21 @@ test('a layer update gives the daycares by source and names the municipalities P
   assert.ok(complete.includes('Every municipality has a PTV daycare.'));
 });
 
+test('a layer update gives the metro stations and tram stops by source, when it has them', () => {
+  const body = layersBody(
+    layersResult({
+      tram: [
+        { kind: 'metroasema', source: 'hsl', count: 30 },
+        { kind: 'raitiovaunupysäkki', source: 'hsl', count: 178 },
+        { kind: 'raitiovaunupysäkki', source: 'tampere', count: 33 },
+      ],
+    }),
+  );
+  assert.ok(body.includes('By source: HSL metro 30, HSL tram 178, Tampere tram 33.'));
+  assert.match(body, /Fintraffic \/ digitraffic\.fi, HSL and Tampereen kaupunki \(CC BY 4\.0\)/);
+  assert.ok(!layersBody(layersResult()).includes('## Metro stations'));
+});
+
 test('a long layer report is shortened, and every municipality is still named', () => {
   const noPtv = Array.from({ length: 308 }, (_, i) => ({
     code: String(i),

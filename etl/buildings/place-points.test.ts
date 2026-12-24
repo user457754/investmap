@@ -4,7 +4,7 @@ import { Readable } from 'node:stream';
 import { test } from 'node:test';
 import { gzipSync } from 'node:zlib';
 
-import { readCsvColumns } from './csv.ts';
+import { readCsvColumns } from '../csv.ts';
 import { type AreaFeature, buildAreaIndex, locateTm35 } from './place.ts';
 
 const fixture = (name: string): Buffer =>

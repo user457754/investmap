@@ -1,0 +1,5 @@
+route_id,agency_id,route_short_name,route_long_name,route_desc,route_type
+1002,HSL,2,Olympiaterminaali - Pasila,,0
+2550,HSL,15,Itäkeskus - Keilaniemi,,900
+31M1,HSL,M1,Kivenlahti - Vuosaari,,1
+3001K,HSL,K,Helsinki - Kerava,,109

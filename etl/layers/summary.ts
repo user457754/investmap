@@ -6,6 +6,7 @@
 import type { DaycareFill } from './daycare-fill.ts';
 import type { PtvDaycares } from './daycare-layer.ts';
 import type { NetworkCounts } from './graph.ts';
+import type { TimetableSource, TransitKind, TransitPlace, TransitSource } from './places-merge.ts';
 import type { Exclusion, Shop, ShopKind } from './select.ts';
 
 export interface SourceInfo {
@@ -194,6 +195,52 @@ export function daycareLayerSummary(input: DaycareLayerInput): DaycareLayerSumma
   };
 }
 
+/** A place left out of a rail or tram layer. */
+export interface LeftOutPlace {
+  id: string;
+  name: string;
+  /** Its days with service in the days counted. */
+  days: number;
+}
+
+/** The entry of the railway stations or of the metro and tram stops. */
+export interface TransitLayerSummary extends LayerSummary {
+  /** Places by kind and source, in the order they first appear. */
+  counts: { kind: TransitKind; source: TransitSource; count: number }[];
+  /** Left out for having service on too few days. */
+  rare: LeftOutPlace[];
+  /** Served stations left out for being in another country. */
+  abroad: LeftOutPlace[];
+}
+
+export interface TransitLayerInput {
+  label: string;
+  places: readonly TransitPlace[];
+  rare: readonly TransitPlace[];
+  abroad: readonly TransitPlace[];
+  unsnapped: readonly UnsnappedPlace[];
+  zones: { bands: number[]; features: number };
+}
+
+export function transitLayerSummary(input: TransitLayerInput): TransitLayerSummary {
+  const counts: TransitLayerSummary['counts'] = [];
+  for (const { kind, source } of input.places) {
+    const entry = counts.find((c) => c.kind === kind && c.source === source);
+    if (entry === undefined) counts.push({ kind, source, count: 1 });
+    else entry.count += 1;
+  }
+  const leftOut = ({ id, name, days }: TransitPlace): LeftOutPlace => ({ id, name, days });
+  return {
+    label: input.label,
+    total: input.places.length,
+    unsnapped: [...input.unsnapped],
+    zones: input.zones,
+    counts,
+    rare: input.rare.map(leftOut),
+    abroad: input.abroad.map(leftOut),
+  };
+}
+
 export interface LayersSummary {
   source: SourceInfo;
   licence: 'ODbL-1.0';
@@ -216,7 +263,7 @@ export interface LayersSummary {
   layers: { shops: ShopLayerSummary } & Record<string, LayerSummary>;
 }
 
-/** The school register and PTV: what was read, when, and under which licence. */
+/** The school register, PTV and the timetables: what was read, when, and under which licence. */
 export interface OtherSources {
   schools: {
     name: string;
@@ -233,6 +280,12 @@ export interface OtherSources {
     /** The UTC date the service locations were read. */
     readDate: string;
     licence: 'CC0-1.0';
+  };
+  transit: {
+    /** The UTC date every timetable was read. */
+    readDate: string;
+    timetables: TimetableSource[];
+    licence: 'CC-BY-4.0';
   };
 }
 

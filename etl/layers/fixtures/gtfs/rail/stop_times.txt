@@ -1,0 +1,7 @@
+trip_id,arrival_time,departure_time,stop_id,stop_sequence,pickup_type,drop_off_type
+ic1,08:00:00,08:00:00,TPE_1,0,0,1
+ic1,10:00:00,10:00:00,LAI_1,1,1,1
+ic1,10:10:00,10:11:00,TK_1,2,0,0
+r1,09:00:00,09:00:00,TPE_0,0,0,1
+m1,12:00:00,12:00:00,HMA_0,0,0,1
+pyo,07:00:00,07:00:00,HPA_0,0,0,1

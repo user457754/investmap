@@ -4,9 +4,10 @@
 // layer's: the layer's places are joined to the roads, the road distances and the zone raster
 // are computed, and GDAL turns the raster into polygons. The layers are the grocery shops, the
 // comprehensive and upper secondary schools from the school register, and the daycares from PTV
-// filled with OpenStreetMap kindergartens. The register and PTV are read first, through the
-// sources the caller gives, so a failing source fails the run before the long extract work. The
-// release assets, the summary and the checks follow.
+// filled with OpenStreetMap kindergartens, the railway stations and the metro and tram stops from
+// the timetables. The register, the timetables and PTV are read first, through the sources the
+// caller gives, so a failing source fails the run before the long extract work. The release
+// assets, the summary and the checks follow.
 
 import { createHash } from 'node:crypto';
 import {
@@ -56,6 +57,8 @@ import {
   insideMask,
   parsePoly,
 } from './raster.ts';
+import type { TransitPlace } from './places-merge.ts';
+import { railLayer, type RailRead } from './rail.ts';
 import type { Shop } from './select.ts';
 import {
   leftOutByStatus,
@@ -70,11 +73,13 @@ import {
   buildSummary,
   daycareLayerSummary,
   schoolLayerSummary,
+  transitLayerSummary,
   type LayersSummary,
   type LayerSummary,
   type UnsnappedPlace,
 } from './summary.ts';
 import { toTm35 } from './tm35fin.ts';
+import { tramLayer, type TramRead } from './tram.ts';
 
 /** Finland's boundary polygon in osmium's poly format, from Geofabrik's extract definitions. */
 export const FINLAND_POLY = join(import.meta.dirname, 'finland.poly');
@@ -119,11 +124,14 @@ export interface PipelineOptions {
 export interface LayerSources {
   schoolRegister: () => Promise<SchoolRegister>;
   ptvDaycares: () => Promise<PtvDaycares>;
+  /** The timetables, downloaded through `dir`, for service from `runDate` (`YYYY-MM-DD`) on. */
+  rail: (dir: string, runDate: string) => Promise<RailRead>;
+  tram: (dir: string, runDate: string) => Promise<TramRead>;
   /** The municipality codes of data/areas.csv, in code order. */
   municipalities: readonly string[];
   /** The municipality of a point, for the OpenStreetMap kindergartens. */
   municipalityOf: (lon: number, lat: number) => string | null;
-  /** When PTV was read; defaults to now. */
+  /** When the timetables and PTV were read; defaults to now. */
   now?: () => Date;
 }
 
@@ -133,7 +141,14 @@ export interface PipelineResult {
   summary: LayersSummary;
   shops: Shop[];
   /** Places per layer id, in the release's layer order. */
-  layers: { shops: Shop[]; school: School[]; upper: School[]; daycare: Daycare[] };
+  layers: {
+    shops: Shop[];
+    school: School[];
+    upper: School[];
+    daycare: Daycare[];
+    rail: TransitPlace[];
+    tram: TransitPlace[];
+  };
   /** Kindergartens in the filtered extract, for the daycare layer. */
   kindergartens: Kindergarten[];
   /** Every layer's reference results, in the order of the reference points. */
@@ -333,8 +348,16 @@ export async function runPipeline(options: PipelineOptions): Promise<PipelineRes
   // before the long extract work.
   const register = await options.sources.schoolRegister();
   step(`school register ${register.year}: ${register.schools.length} institutions`);
+  const today = (): string =>
+    (options.sources.now ?? (() => new Date()))().toISOString().slice(0, 10);
+  // The timetables come before PTV, whose read takes far longer.
+  const transitDate = today();
+  const railRead = await options.sources.rail(options.work, transitDate);
+  step(`railway timetable: ${railRead.places.length} stations`);
+  const tramRead = await options.sources.tram(options.work, transitDate);
+  step(`metro and tram timetables: ${tramRead.places.length} stations and stops`);
   const ptv = await options.sources.ptvDaycares();
-  const ptvDate = (options.sources.now ?? (() => new Date()))().toISOString().slice(0, 10);
+  const ptvDate = today();
   step(
     `PTV: ${ptv.read.channels.length} service locations, ${ptv.selection.points.length} daycares`,
   );
@@ -403,6 +426,12 @@ export async function runPipeline(options: PipelineOptions): Promise<PipelineRes
   const daycare = await runOne(daycares.layer);
   const fill = daycares.fill();
   if (fill === undefined) throw new Error('the daycare layer was not filled');
+  const transit = {
+    rail: { layer: railLayer(railRead), rare: railRead.rare, abroad: railRead.abroad },
+    tram: { layer: tramLayer(tramRead), rare: tramRead.rare, abroad: [] },
+  };
+  const rail = await runOne(transit.rail.layer);
+  const tram = await runOne(transit.tram.layer);
   const { points: shops, zones } = shop;
 
   const zonesOf = (run: LayerRun<LayerPoint>) => ({
@@ -437,6 +466,19 @@ export async function runPipeline(options: PipelineOptions): Promise<PipelineRes
     })),
     zones: zonesOf(daycare),
   });
+  for (const [{ layer, rare, abroad }, run] of [
+    [transit.rail, rail],
+    [transit.tram, tram],
+  ] as const) {
+    others[layer.id] = transitLayerSummary({
+      label: layer.label,
+      places: run.points,
+      rare,
+      abroad,
+      unsnapped: run.unsnapped.map(({ kind, id, name }) => ({ type: kind, id, name })),
+      zones: zonesOf(run),
+    });
+  }
 
   const summary = buildSummary({
     source: {
@@ -471,11 +513,16 @@ export async function runPipeline(options: PipelineOptions): Promise<PipelineRes
         readDate: ptvDate,
         licence: 'CC0-1.0',
       },
+      transit: {
+        readDate: transitDate,
+        timetables: [railRead.source, ...tramRead.sources],
+        licence: 'CC-BY-4.0',
+      },
     },
     others,
   });
   const summaryAsset = writeSummary(options.out, summary);
-  const runs = [shop, school, upper, daycare] as const;
+  const runs = [shop, school, upper, daycare, rail, tram] as const;
   const assets: Asset[] = [...runs.flatMap((r) => [r.pointsAsset, r.zones]), summaryAsset];
 
   const problems = [
@@ -488,7 +535,14 @@ export async function runPipeline(options: PipelineOptions): Promise<PipelineRes
     contentSha256: contentSha256(assets),
     summary,
     shops,
-    layers: { shops, school: school.points, upper: upper.points, daycare: daycare.points },
+    layers: {
+      shops,
+      school: school.points,
+      upper: upper.points,
+      daycare: daycare.points,
+      rail: rail.points,
+      tram: tram.points,
+    },
     kindergartens: loaded.kindergartens,
     references: runs.flatMap((r) => r.references),
     problems,
