@@ -128,6 +128,31 @@ test('a disconnected island without a shop has no distance anywhere', () => {
   assert.equal(distanceAt(graph, index, d, X0 + 9200, Y0 + 9000), undefined);
 });
 
+test('a place beside a cut-off yard road is joined to the connected network, not to the yard', () => {
+  const { graph, index } = network({ 1: [0, 0], 2: [12000, 0], 10: [5000, 60], 11: [5070, 60] }, [
+    { tags: { highway: 'residential' }, refs: [1, 2] },
+    { tags: { highway: 'service' }, refs: [10, 11] },
+  ]);
+  const d = shopDistances(graph, index, [at(5030, 80)]);
+  assert.ok(near(d.metres[0]!, 80 + 5030));
+  assert.equal(d.metres[2], Infinity);
+  // The distance at a point is joined by the same rule.
+  const p = distanceAt(graph, index, d, X0 + 5030, Y0 + 80);
+  assert.ok(p && p.shop === 0, JSON.stringify(p));
+});
+
+test('a place on a small island is joined to its road when no connected network is within 500 m', () => {
+  const { graph, index } = network({ 1: [0, 0], 2: [12000, 0], 10: [5000, 700], 11: [6000, 700] }, [
+    { tags: { highway: 'residential' }, refs: [1, 2] },
+    { tags: { highway: 'unclassified' }, refs: [10, 11] },
+  ]);
+  const d = shopDistances(graph, index, [at(5000, 720)]);
+  assert.deepEqual(d.unsnapped, []);
+  assert.ok(near(d.metres[2]!, 20));
+  assert.ok(near(d.metres[3]!, 1020));
+  assert.equal(d.metres[0], Infinity);
+});
+
 test('a shop more than 500 m from every road is reported and seeds nothing', () => {
   const { graph, index } = network({ 1: [0, 0], 2: [1000, 0] }, [
     { tags: { highway: 'residential' }, refs: [1, 2] },
