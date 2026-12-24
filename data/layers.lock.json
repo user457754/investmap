@@ -1,0 +1,69 @@
+{
+  "tag": "layers-2026-12-24-f6c25a1c",
+  "osm": "2026-12-23T21:21:27Z",
+  "layers": {
+    "shops": 2824,
+    "school": 1965,
+    "upper": 373,
+    "daycare": 3634
+  },
+  "schoolYear": 2025,
+  "ptvRead": "2026-12-24",
+  "contentSha256": "f6c25a1cd3f960d66c801b0d3a5d236a1b126a059c4d628150b1be1ff02e00f8",
+  "assets": [
+    {
+      "name": "shops.points.geojson.gz",
+      "url": "https://github.com/user457754/investmap/releases/download/layers-2026-12-24-f6c25a1c/shops.points.geojson.gz",
+      "sha256": "84b910dbb94d9f54098d929947e271f2f8b6ca3e3b2cb9c88c752f1ce80ca837",
+      "bytes": 53913
+    },
+    {
+      "name": "shops.zones.geojson.gz",
+      "url": "https://github.com/user457754/investmap/releases/download/layers-2026-12-24-f6c25a1c/shops.zones.geojson.gz",
+      "sha256": "4ef8b159e957eeec30be10a22dced794ddbcb7c7e435b601d9de8fbae22e6eb8",
+      "bytes": 32416003
+    },
+    {
+      "name": "school.points.geojson.gz",
+      "url": "https://github.com/user457754/investmap/releases/download/layers-2026-12-24-f6c25a1c/school.points.geojson.gz",
+      "sha256": "6ce985ae4a8112aefa04782c486e57f218f4c1afe4dfaada731ef59a93a825d5",
+      "bytes": 38920
+    },
+    {
+      "name": "school.zones.geojson.gz",
+      "url": "https://github.com/user457754/investmap/releases/download/layers-2026-12-24-f6c25a1c/school.zones.geojson.gz",
+      "sha256": "68eb3a8c12212f08a793e7e353beade582f5c3c730487bd2b4e6be25700ad69c",
+      "bytes": 31865539
+    },
+    {
+      "name": "upper.points.geojson.gz",
+      "url": "https://github.com/user457754/investmap/releases/download/layers-2026-12-24-f6c25a1c/upper.points.geojson.gz",
+      "sha256": "8488372b11ba1df5b2c1b67e53cca579aa760ea5df7878cfd8cf2a193a1db4ad",
+      "bytes": 7836
+    },
+    {
+      "name": "upper.zones.geojson.gz",
+      "url": "https://github.com/user457754/investmap/releases/download/layers-2026-12-24-f6c25a1c/upper.zones.geojson.gz",
+      "sha256": "1ec0df8ab23768ee85e43dec7ca2b014291bbcb097d8910f86c8cc30d156f34f",
+      "bytes": 20635765
+    },
+    {
+      "name": "daycare.points.geojson.gz",
+      "url": "https://github.com/user457754/investmap/releases/download/layers-2026-12-24-f6c25a1c/daycare.points.geojson.gz",
+      "sha256": "0bbaccb416ae1710b158ed89e9366d8370f6647cb913de7d1d0f0d2e7a2792b3",
+      "bytes": 136859
+    },
+    {
+      "name": "daycare.zones.geojson.gz",
+      "url": "https://github.com/user457754/investmap/releases/download/layers-2026-12-24-f6c25a1c/daycare.zones.geojson.gz",
+      "sha256": "43508c804c30754d7e8f55a6d43fce3ccef6afe0fd554521f954cf1decc40cfe",
+      "bytes": 29123880
+    },
+    {
+      "name": "summary.json",
+      "url": "https://github.com/user457754/investmap/releases/download/layers-2026-12-24-f6c25a1c/summary.json",
+      "sha256": "0f483285850d34ca28b5b365fe0cae8ba18e4a15365c78e8ade58f882f41849a",
+      "bytes": 45204
+    }
+  ]
+}
