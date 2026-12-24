@@ -14,7 +14,7 @@
 //                                      building releases when there are any, for the about view
 //   dist/k/<hash>/{z}/{x}/{y}.pbf      one tile set per distance layer (tile layers `zones` and the
 //                                      layer's id: `shops`, `school`, `upper`, `daycare`), when
-//                                      data/layers.lock.json or data/shops.lock.json names a release
+//                                      data/layers.lock.json names a release
 //   dist/data/kunta.<hash8>.json       the municipality index, when the release has municipality series
 //   dist/data/km/<series>-<period>.<hash8>.json   municipality value files
 //   dist/data/t-kunta-<hash8>/{z}/{x}/{y}.pbf
@@ -31,9 +31,9 @@
 // data/buildings.lock.json, when that file exists, is downloaded and checked the same way, must
 // have the areas of the geometry's year, and must pass its own checks; its series then join the
 // statistics. Without the file the build goes on without them. The distance layer release named in
-// data/layers.lock.json, or until there is one the shop release in data/shops.lock.json, is
-// downloaded and checked the same way before its tiles are made; a layer it lacks is left out. The
-// build never contacts Statistics Finland, the building register, OpenStreetMap or PTV.
+// data/layers.lock.json, when that file exists, is downloaded and checked the same way before its
+// tiles are made; a layer it lacks is left out. The build never contacts Statistics Finland, the
+// building register, OpenStreetMap or PTV.
 
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';

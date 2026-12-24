@@ -5,7 +5,7 @@ The data pipeline. TypeScript scripts, run by Node directly, that:
 1. **fetch** the Paavo geometry (WFS) and the statistics tables (PxWeb file interface, `.px`);
 2. **normalise** the postal code level tables into series joined to the current postal code areas, check them with data tests (area counts, coverage, value ranges, no suppression markers as values, leading zeros kept) and package them as a GitHub Release asset;
 3. compute **derived figures** (change percentages, percentiles, reference values, rent areas);
-4. build the **distance layers**, today the grocery shops, and their road distance zones from OpenStreetMap (`layers/`).
+4. build the **distance layers** (grocery shops, comprehensive schools, upper secondary schools and daycares) and their road distance zones from OpenStreetMap (`layers/`).
 5. build the **building figures** per postal code area from Ryhti, the built environment information system (`buildings/`).
 
 A monthly workflow keeps the statistics current (see *Monthly update workflow* below). Derived figures arrive in a later change.
@@ -182,7 +182,7 @@ Paavo tables of a new publication year use the new postal code division. Update 
 
 ## Distance layers (`layers/`)
 
-The map can show, for 500 m and any whole distance from 1 to 20 km, where a place of a layer is within that distance by road. Today there is one layer, the grocery shops (`shops`, "Ruokakaupat"). Schools (Statistics Finland's register of educational institutions) and daycares (Suomi.fi-palvelutietovaranto, filled from OpenStreetMap) are planned as further layers; their sources and licences are listed below so the release can credit them when they arrive.
+The map can show, for 500 m and any whole distance from 1 to 20 km, where a place of a layer is within that distance by road. There are four layers: grocery shops (`shops`, "Ruokakaupat"), comprehensive schools (`school`, "Peruskoulut"), upper secondary schools (`upper`, "Lukiot") and daycares (`daycare`, "Päiväkodit"). Their sources and licences are listed below.
 
 The road data comes from OpenStreetMap through Geofabrik's daily Finland extract (`finland-latest.osm.pbf`, about 0.8 GB), or, when Geofabrik refuses or fails, the same daily extract from the OpenStreetMap France mirror. The pipeline clips either to the committed boundary `etl/layers/finland.poly` (Geofabrik's Finland polygon), so both give the same area.
 
@@ -203,8 +203,8 @@ The road data comes from OpenStreetMap through Geofabrik's daily Finland extract
 | Layer | Places from | Licence of the places |
 | --- | --- | --- |
 | `shops` (Ruokakaupat) | OpenStreetMap `shop=*` | ODbL 1.0, © OpenStreetMap contributors |
-| Schools (planned) | Statistics Finland, register of educational institutions (WFS `oppilaitokset:oppilaitokset`) | CC BY 4.0, Tilastokeskus |
-| Daycares (planned) | Suomi.fi-palvelutietovaranto, filled with OpenStreetMap `amenity=kindergarten` | CC0 (Suomi.fi-palvelutietovaranto terms of 17.9.2025, section 7), credited as "Suomi.fi-palvelutietovaranto"; the OpenStreetMap fill is ODbL 1.0 |
+| `school` (Peruskoulut), `upper` (Lukiot) | Statistics Finland, register of educational institutions (WFS `oppilaitokset:oppilaitokset`) | CC BY 4.0, Tilastokeskus |
+| `daycare` (Päiväkodit) | Suomi.fi-palvelutietovaranto, filled with OpenStreetMap `amenity=kindergarten` | CC0 (Suomi.fi-palvelutietovaranto terms of 17.9.2025, section 7), credited as "Suomi.fi-palvelutietovaranto"; the OpenStreetMap fill is ODbL 1.0 |
 
 Every layer's zones are derived from OpenStreetMap roads, so the release is published under the Open Database License 1.0, © OpenStreetMap contributors, crediting every other source, in files separate from the statistics (CC BY 4.0). The release is where the derived database is offered.
 
@@ -212,9 +212,9 @@ Every layer's zones are derived from OpenStreetMap roads, so the release is publ
 
 **Check a published release:** `npm run etl:verify-release -- --kind layers` downloads every asset named in `data/layers.lock.json` and compares its size and SHA-256.
 
-**Transition:** the site build reads `data/layers.lock.json` and builds one tile set per layer the release has, leaving out a layer it lacks. While there is no such file, it reads `data/shops.lock.json` and the older `shops-…` release with `shops.geojson.gz` and `zones.geojson.gz`. Until the first layer release, the committed `data/shops.lock.json` stays, and a run with no `data/layers.lock.json` takes the previous shop count from it.
+**In the site build:** the build reads `data/layers.lock.json` and builds one tile set per layer the release has, leaving out a layer it lacks. Without the file it has no distance layers.
 
-**Monthly update:** the jobs `layers-update`, `layers-publish` and `layers-report` of the monthly workflow do the same as the statistics jobs, with the branch `etl/layers-update`, the pull request *Update distance layers to &lt;tag&gt;* and the issue label `layers-update`. They run on their own: a statistics failure does not stop them, and a layer failure does not stop the statistics. The update job retries each source, also on refused connections, falls back to the mirror, checks the extract against its source's MD5 and runs `npm run etl:shops:smoke` before the real data. The pull request gives each layer's count, its change and its places without a road, the daycares by source and the municipalities with no PTV daycare, from the `counts` of the run's result file. The first one also removes `data/shops.lock.json`.
+**Monthly update:** the jobs `layers-update`, `layers-publish` and `layers-report` of the monthly workflow do the same as the statistics jobs, with the branch `etl/layers-update`, the pull request *Update distance layers to &lt;tag&gt;* and the issue label `layers-update`. They run on their own: a statistics failure does not stop them, and a layer failure does not stop the statistics. The update job retries each source, also on refused connections, falls back to the mirror, checks the extract against its source's MD5 and runs `npm run etl:shops:smoke` before the real data. The pull request gives each layer's count, its change and its places without a road, the daycares by source and the municipalities with no PTV daycare, from the `counts` of the run's result file.
 
 **Smoke test** (`npm run etl:shops:smoke`, needs the tools; not part of `npm run check`): runs the whole pipeline twice on the hand-made network in `layers/fixtures/smoke.opl` and checks byte-identical assets, non-overlapping bands 0.5 and 1…N, band 21 for the rest of the fixture, the shop rules and the expected road distances, including across a car ferry.
 

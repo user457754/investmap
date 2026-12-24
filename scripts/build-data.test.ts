@@ -262,11 +262,11 @@ const SPLIT_ZONES = JSON.stringify({
   features: [{ type: 'Feature', properties: { km: 1, pno: 100 }, geometry: null }],
 });
 
-const SHOPS_TAG = 'shops-2026-12-19-00000000';
+const SHOPS_TAG = 'layers-2026-12-19-00000000';
 const SHOPS_BASE = `https://github.com/o/r/releases/download/${SHOPS_TAG}`;
 
 /**
- * Writes data/shops.lock.json for a one-shop release with every distance band and returns a
+ * Writes data/layers.lock.json for a one-shop release with every distance band and returns a
  * fetch that serves its assets, one of them tampered when named.
  */
 function shopRelease(
@@ -305,7 +305,11 @@ function shopRelease(
       })),
     }),
   );
-  const files: Record<string, Buffer> = { 'shops.geojson.gz': shops, 'zones.geojson.gz': zones };
+  const files: Record<string, Buffer> = {
+    'shops.points.geojson.gz': shops,
+    'shops.zones.geojson.gz': zones,
+    'summary.json': Buffer.from('{}'),
+  };
   const assets = Object.entries(files).map(([name, bytes]) => ({
     name,
     url: `${SHOPS_BASE}/${name}`,
@@ -315,11 +319,11 @@ function shopRelease(
   const lock = {
     tag: SHOPS_TAG,
     osm: '2026-12-18T21:21:19Z',
-    shops: count,
+    layers: { shops: count },
     contentSha256: '0'.repeat(64),
     assets,
   };
-  writeFileSync(join(root, 'data', 'shops.lock.json'), JSON.stringify(lock));
+  writeFileSync(join(root, 'data', 'layers.lock.json'), JSON.stringify(lock));
   return {
     urls: assets.map((a) => a.url),
     serving(rest: typeof fetch, tampered?: string): typeof fetch {
@@ -1471,10 +1475,10 @@ describe('build-data', () => {
         catalogue: STATS_CATALOGUE,
         root,
         distDir,
-        fetch: shops.serving(serving(asset), 'zones.geojson.gz'),
+        fetch: shops.serving(serving(asset), 'shops.zones.geojson.gz'),
         run: fakeTools(),
       }),
-      /layer asset zones\.geojson\.gz does not match the lock file/,
+      /layer asset shops\.zones\.geojson\.gz does not match the lock file/,
     );
     assert.ok(!existsSync(join(distDir, 'data-manifest.json')));
     assert.ok(!existsSync(join(distDir, 'k')));
@@ -1492,15 +1496,14 @@ describe('build-data', () => {
         fetch: shops.serving(serving(asset)),
         run: fakeTools(),
       }),
-      /layer release shops-2026-12-19-00000000 fails 1 checks:\n- shops: 1 places, the lock file says 5/,
+      /layer release layers-2026-12-19-00000000 fails 1 checks:\n- shops: 1 places, the lock file says 5/,
     );
     assert.ok(!existsSync(join(distDir, 'data-manifest.json')));
   });
 
-  test('Layer release: one tile set per layer, used before the shop lock; a missing layer is left out', async () => {
+  test('Layer release: one tile set per layer; a missing layer is left out', async () => {
     const asset = layerGz(['00100', '40100']);
     const { root, distDir } = project(asset);
-    shopRelease(root, { count: 5 });
     const tools = fakeTools();
     const tippecanoe: (readonly string[])[] = [];
     let cuts = 0;
@@ -1586,7 +1589,7 @@ describe('build-data', () => {
     assert.ok(!existsSync(join(distDir, 'k')));
   });
 
-  test('without a layer or shop lock file the manifest has no layers', async () => {
+  test('without a layer lock file the manifest has no layers', async () => {
     const asset = layerGz(['00100', '40100']);
     const { root, distDir } = project(asset);
     const manifest = await buildData({

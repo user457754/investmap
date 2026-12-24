@@ -9,7 +9,6 @@ import {
   withinTolerance,
   type CheckInput,
 } from './check.ts';
-import { parseShopsLock, type ShopsLock } from './lock.ts';
 
 // Bands 0.5 and 1–20 km, and 21, the band beyond them.
 const ALL_BANDS = [0.5, ...Array.from({ length: 21 }, (_, i) => i + 1)];
@@ -118,34 +117,6 @@ test('the tolerance is 15 % or 1 km, whichever is wider', () => {
   assert.ok(!withinTolerance(3, 4.01));
   assert.ok(withinTolerance(10, 11.5));
   assert.ok(!withinTolerance(10, 11.6));
-});
-
-const lock: ShopsLock = {
-  tag: 'shops-2026-12-19-0123abcd',
-  osm: '2026-12-18T21:21:19Z',
-  shops: 2850,
-  contentSha256: 'a'.repeat(64),
-  assets: [
-    {
-      name: 'shops.geojson.gz',
-      url: 'https://github.com/o/r/releases/download/shops-2026-12-19-0123abcd/shops.geojson.gz',
-      sha256: 'b'.repeat(64),
-      bytes: 100,
-    },
-  ],
-};
-
-test('the shop lock file is read and rejects bad content, naming it', () => {
-  assert.deepEqual(parseShopsLock(JSON.parse(JSON.stringify(lock)), 'x'), lock);
-  assert.throws(
-    () => parseShopsLock({ ...lock, tag: 'stats-2026-12-19-0123abcd' }, 'data/shops.lock.json'),
-    /data\/shops\.lock\.json: bad tag/,
-  );
-  assert.throws(() => parseShopsLock({ ...lock, assets: [] }, 'x'), /no assets/);
-  assert.throws(
-    () => parseShopsLock({ ...lock, assets: [{ ...lock.assets[0], sha256: 'zz' }] }, 'x'),
-    /asset 0: bad sha256/,
-  );
 });
 
 test('a reference point belongs to its layer, the shop layer when it names none', () => {

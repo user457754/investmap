@@ -91,10 +91,10 @@ describe('source names', () => {
 
 describe('shop data in the about view', () => {
   const about = shopAbout({
-    tag: 'shops-2026-12-19-193c281a',
+    tag: 'layers-2026-12-19-193c281a',
     osm: '2026-12-18T21:21:19Z',
     count: 2824,
-    url: 'https://github.com/o/r/releases/tag/shops-2026-12-19-193c281a',
+    url: 'https://github.com/o/r/releases/tag/layers-2026-12-19-193c281a',
   });
 
   test('Shop data listed: the source, the extract date, the count and the licence', () => {
@@ -103,8 +103,8 @@ describe('shop data in the about view', () => {
       '© OpenStreetMap contributors, lisenssi ODbL 1.0.',
     ]);
     assert.deepEqual(about.release, {
-      text: 'Kauppa-aineiston julkaisu shops-2026-12-19-193c281a',
-      url: 'https://github.com/o/r/releases/tag/shops-2026-12-19-193c281a',
+      text: 'Kauppa-aineiston julkaisu layers-2026-12-19-193c281a',
+      url: 'https://github.com/o/r/releases/tag/layers-2026-12-19-193c281a',
     });
   });
 

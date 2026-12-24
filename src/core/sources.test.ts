@@ -77,24 +77,19 @@ describe('sources file', () => {
 
   test('a shop release is accepted and checked', () => {
     const shops = {
-      tag: 'shops-2026-12-19-193c281a',
+      tag: 'layers-2026-12-19-193c281a',
       osm: '2026-12-18T21:21:19Z',
       count: 2824,
-      url: 'https://github.com/o/r/releases/tag/shops-2026-12-19-193c281a',
+      url: 'https://github.com/o/r/releases/tag/layers-2026-12-19-193c281a',
     };
     assert.deepEqual(parseSources({ ...FILE, shops }), { ...FILE, shops });
-    const layers = {
-      ...shops,
-      tag: 'layers-2027-01-03-0123abcd',
-      url: 'https://github.com/o/r/releases/tag/layers-2027-01-03-0123abcd',
-    };
-    assert.deepEqual(parseSources({ ...FILE, shops: layers }).shops, layers);
     for (const bad of [
       { tag: 'stats-2026-12-19-193c281a' },
+      { tag: 'shops-2026-12-19-193c281a' },
       { osm: 'yesterday' },
       { count: -1 },
-      { url: 'https://example.com/releases/tag/shops-2026-12-19-193c281a' },
-      { url: 'https://github.com/o/r/releases/tag/shops-2026-12-18-193c281a' },
+      { url: 'https://example.com/releases/tag/layers-2026-12-19-193c281a' },
+      { url: 'https://github.com/o/r/releases/tag/layers-2026-12-18-193c281a' },
     ]) {
       fails({ ...FILE, shops: { ...shops, ...bad } });
     }
@@ -158,9 +153,9 @@ describe('sources file from the lock file', () => {
   test('the release page comes from an asset URL', () => {
     assert.equal(
       releasePage(
-        'https://github.com/o/r/releases/download/shops-2026-12-19-193c281a/zones.geojson.gz',
+        'https://github.com/o/r/releases/download/layers-2026-12-19-193c281a/shops.zones.geojson.gz',
       ),
-      'https://github.com/o/r/releases/tag/shops-2026-12-19-193c281a',
+      'https://github.com/o/r/releases/tag/layers-2026-12-19-193c281a',
     );
     assert.throws(() => releasePage('https://example.com/zones.geojson.gz'), /not a release asset/);
   });

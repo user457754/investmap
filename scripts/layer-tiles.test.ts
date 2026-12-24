@@ -107,12 +107,6 @@ describe('the locked layer release', () => {
     bytes: 1,
   });
   const common = { osm: '2026-12-18T21:21:19Z', contentSha256: '0'.repeat(64) };
-  const SHOPS = {
-    ...common,
-    tag: 'shops-2026-12-19-00000000',
-    shops: 2,
-    assets: [asset('shops.geojson.gz'), asset('zones.geojson.gz')],
-  };
   const LAYERS = {
     ...common,
     tag: 'layers-2027-01-03-00000000',
@@ -145,7 +139,7 @@ describe('the locked layer release', () => {
   };
 
   test('is the layer lock, with its layers in the order of the switches', () => {
-    assert.deepEqual(read({ 'shops.lock.json': SHOPS, 'layers.lock.json': LAYERS }), {
+    assert.deepEqual(read({ 'layers.lock.json': LAYERS }), {
       tag: LAYERS.tag,
       layers: [
         ['shops', 3, 'shops.points.geojson.gz', 'shops.zones.geojson.gz'],
@@ -154,17 +148,13 @@ describe('the locked layer release', () => {
     });
   });
 
-  test('is the shop lock while there is no layer lock, and null without either', () => {
-    assert.deepEqual(read({ 'shops.lock.json': SHOPS }), {
-      tag: SHOPS.tag,
-      layers: [['shops', 2, 'shops.geojson.gz', 'zones.geojson.gz']],
-    });
+  test('is null without a lock file', () => {
     assert.equal(read({}), null);
   });
 
-  test('a broken layer lock fails; the shop lock does not stand in for it', () => {
+  test('a broken layer lock fails', () => {
     assert.throws(
-      () => read({ 'shops.lock.json': SHOPS, 'layers.lock.json': { ...LAYERS, tag: 'x' } }),
+      () => read({ 'layers.lock.json': { ...LAYERS, tag: 'x' } }),
       /data\/layers\.lock\.json: bad tag/,
     );
   });

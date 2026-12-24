@@ -1,6 +1,6 @@
 // The distance layers' tiles (grocery shops, schools, daycares), one tile set per layer, built into
 // dist/k/<hash>/{z}/{x}/{y}.pbf (zoom 4-10, uncompressed) from the release named in
-// data/layers.lock.json, or while there is none, the shop release in data/shops.lock.json:
+// data/layers.lock.json:
 //   layer `zones`: non-overlapping road distance bands, property `km` 0.5 and 1-20, and 21 for the
 //                  rest of Finland (0.5 and 21 from releases that have them), cut along the postal code area borders,
 //                  with each piece's area in `pno` (the area tiles' feature id) and its
@@ -32,9 +32,7 @@ import { ensureLockedAsset } from '../etl/locked-asset.ts';
 import {
   LAYERS_LOCK,
   parseLayersLock,
-  parseShopsLock,
   pointsAssetName,
-  SHOPS_LOCK,
   zonesAssetName,
   type LayersLockAsset,
 } from '../etl/layers/lock.ts';
@@ -86,42 +84,28 @@ export interface LayerRelease {
   layers: LockedLayer[];
 }
 
-/**
- * The locked layer release: data/layers.lock.json, else the older data/shops.lock.json, which has
- * the shops only; null when the project has neither.
- */
+/** The layer release locked in data/layers.lock.json; null when the project has no such file. */
 export function readLayerRelease(root: string): LayerRelease | null {
-  const read = (path: string): unknown =>
-    existsSync(join(root, path)) ? JSON.parse(readFileSync(join(root, path), 'utf8')) : undefined;
-  const asset = (path: string, assets: readonly LayersLockAsset[], name: string) => {
+  const path = join(root, LAYERS_LOCK);
+  if (!existsSync(path)) return null;
+  const lock = parseLayersLock(JSON.parse(readFileSync(path, 'utf8')), LAYERS_LOCK);
+  const { tag, osm, layers, assets, schoolYear, ptvRead } = lock;
+  const asset = (name: string) => {
     const found = assets.find((a) => a.name === name);
-    if (!found) throw new Error(`${path} has no ${name}`);
+    if (!found) throw new Error(`${LAYERS_LOCK} has no ${name}`);
     return found;
   };
-
-  const layersJson = read(LAYERS_LOCK);
-  if (layersJson !== undefined) {
-    const lock = parseLayersLock(layersJson, LAYERS_LOCK);
-    const { tag, osm, layers, assets, schoolYear, ptvRead } = lock;
-    return {
-      tag,
-      osm,
-      ...(schoolYear === undefined ? {} : { schoolYear }),
-      ...(ptvRead === undefined ? {} : { ptvRead }),
-      layers: LAYER_IDS.flatMap((id) => {
-        const count = layers[id];
-        if (count === undefined) return [];
-        const points = asset(LAYERS_LOCK, assets, pointsAssetName(id));
-        return [{ id, count, points, zones: asset(LAYERS_LOCK, assets, zonesAssetName(id)) }];
-      }),
-    };
-  }
-  const shopsJson = read(SHOPS_LOCK);
-  if (shopsJson === undefined) return null;
-  const { tag, osm, shops, assets } = parseShopsLock(shopsJson, SHOPS_LOCK);
-  const points = asset(SHOPS_LOCK, assets, 'shops.geojson.gz');
-  const zones = asset(SHOPS_LOCK, assets, 'zones.geojson.gz');
-  return { tag, osm, layers: [{ id: 'shops', count: shops, points, zones }] };
+  return {
+    tag,
+    osm,
+    ...(schoolYear === undefined ? {} : { schoolYear }),
+    ...(ptvRead === undefined ? {} : { ptvRead }),
+    layers: LAYER_IDS.flatMap((id) => {
+      const count = layers[id];
+      if (count === undefined) return [];
+      return [{ id, count, points: asset(pointsAssetName(id)), zones: asset(zonesAssetName(id)) }];
+    }),
+  };
 }
 
 /** What the about view tells of the release's schools and daycares; undefined without either. */

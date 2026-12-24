@@ -1,12 +1,10 @@
-// The lock files of the distance layer releases. data/layers.lock.json names the current layer
+// The lock file of the distance layer releases. data/layers.lock.json names the current layer
 // release, with every layer's places and zones, and pins its assets by size and SHA-256, so the
-// site build can download and verify them. data/shops.lock.json is the older shop-only form,
-// which the site build reads only while there is no layer lock file.
+// site build can download and verify them.
 
 import type { LockedAsset } from '../locked-asset.ts';
 
 export const LAYERS_LOCK = 'data/layers.lock.json';
-export const SHOPS_LOCK = 'data/shops.lock.json';
 
 const HEX64 = /^[0-9a-f]{64}$/;
 
@@ -107,45 +105,6 @@ export function parseLayersLock(json: unknown, label: string): LayersLock {
     layers,
     ...(schoolYear === undefined ? {} : { schoolYear: schoolYear as number }),
     ...(ptvRead === undefined ? {} : { ptvRead: ptvRead as string }),
-    contentSha256: o.contentSha256 as string,
-    assets,
-  };
-}
-
-export interface ShopsLockAsset extends LockedAsset {
-  name: string;
-}
-
-export interface ShopsLock {
-  tag: string;
-  /** The OpenStreetMap replication timestamp of the extract. */
-  osm: string;
-  /** Number of grocery shops in the release. */
-  shops: number;
-  /** SHA-256 over the assets' uncompressed contents, the basis of the tag. */
-  contentSha256: string;
-  assets: ShopsLockAsset[];
-}
-
-/** Parses and checks a shop lock file; fails naming `label` and the first problem. */
-export function parseShopsLock(json: unknown, label: string): ShopsLock {
-  const fail = (what: string): never => {
-    throw new Error(`${label}: ${what}`);
-  };
-  if (typeof json !== 'object' || json === null) return fail('not an object');
-  const o = json as Record<string, unknown>;
-  if (typeof o.tag !== 'string' || !/^shops-\d{4}-\d{2}-\d{2}-[0-9a-f]{8}$/.test(o.tag))
-    fail('bad tag');
-  if (typeof o.osm !== 'string' || o.osm === '') fail('no OpenStreetMap timestamp');
-  if (typeof o.shops !== 'number' || !Number.isInteger(o.shops) || o.shops < 0)
-    fail('bad shop count');
-  if (typeof o.contentSha256 !== 'string' || !HEX64.test(o.contentSha256))
-    fail('bad contentSha256');
-  const assets = parseAssets(o.assets, fail);
-  return {
-    tag: o.tag as string,
-    osm: o.osm as string,
-    shops: o.shops as number,
     contentSha256: o.contentSha256 as string,
     assets,
   };

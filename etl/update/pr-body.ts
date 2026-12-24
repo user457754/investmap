@@ -78,8 +78,6 @@ function layersHeadAndTail(
 ): { head: string; tail: string } {
   if (!('counts' in result)) throw new Error(`${result.tag}: not a layer result file`);
   const { since, layers, daycares } = result.counts;
-  // The first layer release also takes the place of the older shop-only lock file.
-  const replaces = since?.startsWith('shops-') === true;
   const head = [
     'To review: click **Approve and run workflows** so the required checks run, check the count of each layer, its change and the places without a road below, then approve and merge.',
     '',
@@ -90,7 +88,7 @@ function layersHeadAndTail(
     '',
     `The monthly layer update processed a new OpenStreetMap extract, the school register and PTV, and published the release [${result.tag}](${releaseUrl}).`,
     `Every asset was downloaded again and matched \`${result.lockPath}\` before this pull request was opened.`,
-    `This pull request ${replaces ? `adds \`${result.lockPath}\` and removes \`data/shops.lock.json\`, which it replaces` : `changes only \`${result.lockPath}\``}; the site keeps the current layers until it is merged.`,
+    `This pull request changes only \`${result.lockPath}\`; the site keeps the current layers until it is merged.`,
     "The release is under the Open Database License 1.0, © OpenStreetMap contributors. The schools are from Tilastokeskus' register of educational institutions (CC BY 4.0), and the daycares from Suomi.fi-palvelutietovaranto (CC0 1.0), filled from OpenStreetMap.",
     '',
     `Run: ${runUrl}`,

@@ -10,14 +10,17 @@ import { layerCounts, readPrevious, readReferences, releaseNotes, reportLines } 
 
 test('the release notes name the licence, the attribution, the timestamp and the files', () => {
   const notes = releaseNotes('2026-12-18T21:21:19Z', [
-    'shops.geojson.gz',
-    'zones.geojson.gz',
+    'shops.points.geojson.gz',
+    'shops.zones.geojson.gz',
     'summary.json',
   ]);
   assert.match(notes, /Open Database License 1\.0/);
   assert.match(notes, /© OpenStreetMap contributors/);
   assert.match(notes, /OpenStreetMap data of 2026-12-18T21:21:19Z/);
-  assert.match(notes, /Files: shops\.geojson\.gz, zones\.geojson\.gz, summary\.json\.$/);
+  assert.match(
+    notes,
+    /Files: shops\.points\.geojson\.gz, shops\.zones\.geojson\.gz, summary\.json\.$/,
+  );
 });
 
 test('with the other sources, the notes credit the school register and PTV with their licences', () => {
@@ -87,10 +90,10 @@ test('the report gives the count and its change, what was left out, unsnapped sh
     ],
   } as unknown as PipelineResult;
   const lines = reportLines(result, {
-    tag: 'shops-2026-11-19-0123abcd',
+    tag: 'layers-2026-11-19-0123abcd',
     layers: { shops: 2838 },
   }).join('\n');
-  assert.match(lines, /Grocery shops: 2850 \(\+12 since shops-2026-11-19-0123abcd\)\./);
+  assert.match(lines, /Grocery shops: 2850 \(\+12 since layers-2026-11-19-0123abcd\)\./);
   assert.match(
     lines,
     /left out: closed 3, fuel station 20, brand not a grocery chain 40, kiosk-like name 30/,
@@ -205,9 +208,9 @@ test('the result file counts each layer, its change and the municipalities PTV l
     },
   } as unknown as PipelineResult;
   const names = new Map([['009', 'Alavieska']]);
-  const previous = { tag: 'shops-2026-12-19-37fb5cd9', layers: { shops: 2860 } };
+  const previous = { tag: 'layers-2026-12-19-37fb5cd9', layers: { shops: 2860 } };
   assert.deepEqual(layerCounts(result, previous, names), {
-    since: 'shops-2026-12-19-37fb5cd9',
+    since: 'layers-2026-12-19-37fb5cd9',
     layers: [
       { id: 'shops', label: 'Ruokakaupat', total: 2850, change: -10, unsnapped: 1 },
       { id: 'daycare', label: 'Päiväkodit', total: 7, change: null, unsnapped: 0 },
@@ -217,41 +220,25 @@ test('the result file counts each layer, its change and the municipalities PTV l
   assert.equal(layerCounts(result, undefined, names).since, null);
 });
 
-test('the previous counts come from the layer lock, else from the shop lock', () => {
+test('the previous counts come from the layer lock, when there is one', () => {
   const root = mkdtempSync(join(tmpdir(), 'layers-previous-'));
   try {
     mkdirSync(join(root, 'data'));
     assert.equal(readPrevious(root), undefined);
-    const asset = (name: string) => ({
-      name,
-      url: `https://github.com/o/r/releases/download/t/${name}`,
-      sha256: 'b'.repeat(64),
-      bytes: 10,
-    });
-    writeFileSync(
-      join(root, 'data', 'shops.lock.json'),
-      JSON.stringify({
-        tag: 'shops-2026-12-22-23047546',
-        osm: 'x',
-        shops: 2838,
-        contentSha256: 'a'.repeat(64),
-        assets: [asset('shops.geojson.gz')],
-      }),
-    );
-    // A shop release gives the count, but never counts as unchanged.
-    assert.deepEqual(readPrevious(root), {
-      tag: 'shops-2026-12-22-23047546',
-      layers: { shops: 2838 },
-    });
-    const layers = {
+    const lock = {
       tag: 'layers-2026-12-23-ab12cd34',
       osm: 'x',
       layers: { shops: 2850 },
       contentSha256: 'c'.repeat(64),
-      assets: ['shops.points.geojson.gz', 'shops.zones.geojson.gz', 'summary.json'].map(asset),
+      assets: ['shops.points.geojson.gz', 'shops.zones.geojson.gz', 'summary.json'].map((name) => ({
+        name,
+        url: `https://github.com/o/r/releases/download/t/${name}`,
+        sha256: 'b'.repeat(64),
+        bytes: 10,
+      })),
     };
-    writeFileSync(join(root, 'data', 'layers.lock.json'), JSON.stringify(layers));
-    assert.deepEqual(readPrevious(root), { tag: layers.tag, layers: layers.layers, lock: layers });
+    writeFileSync(join(root, 'data', 'layers.lock.json'), JSON.stringify(lock));
+    assert.deepEqual(readPrevious(root), lock);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
