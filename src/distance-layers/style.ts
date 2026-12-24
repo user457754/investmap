@@ -93,6 +93,25 @@ export function shapeCorners(shape: Exclude<DotShape, 'circle'>, size: number): 
       return [at(0.5, 0.07), at(0.93, 0.5), at(0.5, 0.93), at(0.07, 0.5)];
     case 'triangle':
       return [at(0.5, 0.1), at(0.94, 0.87), at(0.06, 0.87)];
+    case 'triangle-down':
+      return [at(0.5, 0.9), at(0.06, 0.13), at(0.94, 0.13)];
+    case 'plus': {
+      const [out, arm] = [0.08, 0.32];
+      return [
+        at(arm, out),
+        at(1 - arm, out),
+        at(1 - arm, arm),
+        at(1 - out, arm),
+        at(1 - out, 1 - arm),
+        at(1 - arm, 1 - arm),
+        at(1 - arm, 1 - out),
+        at(arm, 1 - out),
+        at(arm, 1 - arm),
+        at(out, 1 - arm),
+        at(out, arm),
+        at(arm, arm),
+      ];
+    }
   }
 }
 

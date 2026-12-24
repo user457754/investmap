@@ -143,6 +143,32 @@ describe('sources file', () => {
     }
   });
 
+  test('the stations and stops of a layer release are accepted and checked', () => {
+    const transit = {
+      tag: 'layers-2027-01-03-396c3536',
+      osm: '2027-01-02T21:21:12Z',
+      url: 'https://github.com/o/r/releases/tag/layers-2027-01-03-396c3536',
+      read: '2027-01-03',
+      rail: 195,
+      tram: 241,
+    };
+    assert.deepEqual(parseSources({ ...FILE, transit }), { ...FILE, transit });
+    const { tram, ...railOnly } = transit;
+    assert.deepEqual(parseSources({ ...FILE, transit: railOnly }).transit, railOnly);
+    for (const bad of [
+      { tag: 'shops-2027-01-03-396c3536' },
+      { osm: 'yesterday' },
+      { url: 'https://example.com/releases/tag/layers-2027-01-03-396c3536' },
+      { read: '3.1.2027' },
+      { rail: '195' },
+      { tram: tram - 1000 },
+      { rail: undefined, tram: undefined },
+    ]) {
+      fails({ ...FILE, transit: { ...transit, ...bad } });
+    }
+    fails({ ...FILE, transit: [] });
+  });
+
   test('the newest table update is the latest date', () => {
     assert.equal(latestUpdated(parseSources(FILE)), '2026-11-03');
     assert.equal(latestUpdated({ release: FILE.release, sources: [] }), undefined);

@@ -1,26 +1,30 @@
-// The texts of a school or daycare layer: the ones every layer shares, and its own by its id.
+// The texts of a layer of places other than shops: the ones every layer shares, and its own.
 
-import { tp } from '../i18n/fi-places.ts';
+import type { Params } from '../i18n/index.ts';
 import { ts } from '../i18n/fi-shops.ts';
 import { distanceText } from './shops.ts';
 import type { DistanceLayerTexts } from './types.ts';
 
+/** The texts each layer has of its own, by the last part of their message ids. */
+export type PlaceTextKey =
+  'within' | 'list' | 'listCount' | 'listMore' | 'zoomIn' | 'none' | 'countAnnounce' | 'unnamed';
+
 export function placeTexts(
-  id: 'school' | 'upper' | 'daycare',
+  own: (key: PlaceTextKey, params?: Params) => string,
   credit: DistanceLayerTexts['credit'],
 ): DistanceLayerTexts {
   return {
     loading: ts('shops.loading'),
     distance: ts('shops.distance'),
     km: distanceText,
-    within: (km) => tp(`${id}.within`, { distance: distanceText(km) }),
-    list: tp(`${id}.list`),
-    listCount: (count) => tp(`${id}.listCount`, { count }),
-    listMore: (shown, total) => tp(`${id}.listMore`, { shown, total }),
-    zoomIn: tp(`${id}.zoomIn`),
-    none: tp(`${id}.none`),
-    countAnnounce: (count) => tp(`${id}.countAnnounce`, { count }),
-    unnamed: tp(`${id}.unnamed`),
+    within: (km) => own('within', { distance: distanceText(km) }),
+    list: own('list'),
+    listCount: (count) => own('listCount', { count }),
+    listMore: (shown, total) => own('listMore', { shown, total }),
+    zoomIn: own('zoomIn'),
+    none: own('none'),
+    countAnnounce: (count) => own('countAnnounce', { count }),
+    unnamed: own('unnamed'),
     credit,
     close: ts('shops.close'),
   };

@@ -1,0 +1,5 @@
+route_id,service_id,trip_id
+1002,all,t2
+2550,all,t15
+31M1,all,m1
+3001K,all,k1

@@ -22,7 +22,7 @@ import { summarise } from '../normalise/lock.ts';
 import { releaseAssetUrl } from '../normalise/release.ts';
 import { buildingSummary, checkBuildings, type BuildingSummary } from './check.ts';
 import { parseCode } from './codes.ts';
-import { readCsvColumns } from './csv.ts';
+import { readCsvColumns } from '../csv.ts';
 import { downloadPackage, type PackageInfo } from './download.ts';
 import { FigureBuilder, packageDateOf, type FigureReport } from './figures.ts';
 import {

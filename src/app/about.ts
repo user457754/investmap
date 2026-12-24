@@ -1,6 +1,6 @@
 // The "About the data" view: a modal dialog with the sources and their update dates, the licence,
-// the basemap's sources, the building data, the grocery shop data, the schools and daycares and the
-// municipality data when the site has them, the limitations of the data, the privacy note and the
+// the basemap's sources, the building data, the grocery shop data, the schools and daycares, the
+// stations and stops and the municipality data when the site has them, the limitations of the data, the privacy note and the
 // full disclaimer.
 // Loaded on demand when the view is first opened; the sources file is loaded then too. Data is
 // inserted as text only.
@@ -15,6 +15,7 @@ import {
   placesAbout,
   shopAbout,
   sourceRows,
+  transitAbout,
   type PlacesAbout,
 } from '../map/about-text.ts';
 import { loadDataFile, loadManifest } from './data.ts';
@@ -36,8 +37,8 @@ function build(heading: MessageId, content: HTMLElement[]): HTMLElement {
   return s;
 }
 
-/** A paragraph with the link to a release's page. */
-function releaseLine(release: { text: string; url: string }): HTMLElement {
+/** A paragraph with one link, e.g. to a release's page. */
+function linkLine(release: { text: string; url: string }): HTMLElement {
   const link = el('a', release.text);
   link.href = release.url;
   link.rel = 'noopener';
@@ -59,7 +60,8 @@ function fillPlaces(section: HTMLElement, about: PlacesAbout | undefined): void 
   section.replaceChildren(
     el('h3', about.heading),
     ...about.sources.map((line) => el('p', line)),
-    releaseLine(about.release),
+    ...(about.links ?? []).map(linkLine),
+    linkLine(about.release),
     el('h4', about.limitsHeading),
     bullets(about.limitations),
   );
@@ -76,6 +78,8 @@ interface View {
   shops: HTMLElement;
   /** The schools' and daycares' section, hidden when the site has neither. */
   places: HTMLElement;
+  /** The stations' and stops' section, hidden when the site has neither. */
+  transit: HTMLElement;
   /** The municipality data's section, hidden when the site has no Kunta level. */
   kunta: HTMLElement;
   /** True once the sources are shown; a failed load is tried again on the next open. */
@@ -104,6 +108,8 @@ function createView(): View {
   shops.hidden = true;
   const places = el('section', undefined, 'about-places');
   places.hidden = true;
+  const transit = el('section', undefined, 'about-transit');
+  transit.hidden = true;
   const kunta = build(
     'about.kunta.heading',
     KUNTA_ABOUT.map((id) => el('p', t(id))),
@@ -125,6 +131,7 @@ function createView(): View {
     buildings,
     shops,
     places,
+    transit,
     kunta,
     build('about.limitsHeading', limits),
     build('about.privacyHeading', [el('p', t('about.privacy'))]),
@@ -135,7 +142,7 @@ function createView(): View {
   });
   dialog.addEventListener('close', () => opener?.focus());
   document.body.append(dialog);
-  return { dialog, dates, sources, areas, buildings, shops, places, kunta, loaded: false };
+  return { dialog, dates, sources, areas, buildings, shops, places, transit, kunta, loaded: false };
 }
 
 async function fill(v: View): Promise<void> {
@@ -160,7 +167,7 @@ async function fill(v: View): Promise<void> {
         el('h3', about.heading),
         el('p', about.source),
         el('p', about.licence),
-        releaseLine(about.release),
+        linkLine(about.release),
         el('h4', about.countsHeading),
         bullets(about.counts),
         el('h4', about.limitsHeading),
@@ -170,6 +177,7 @@ async function fill(v: View): Promise<void> {
     v.buildings.hidden = !file.buildings;
     fillPlaces(v.shops, file.shops && shopAbout(file.shops));
     fillPlaces(v.places, file.places && placesAbout(file.places));
+    fillPlaces(v.transit, file.transit && transitAbout(file.transit));
     v.kunta.hidden = !manifest.kunta;
     v.loaded = true;
   } catch {

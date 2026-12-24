@@ -1,0 +1,12 @@
+stop_id,stop_name,stop_desc,stop_lat,stop_lon,stop_url,location_type,parent_station,stop_code,platform_code
+HPA,Haaparanta pohjoinen,,65.828226,24.130219,,1,,,
+HPA_0,Haaparanta pohjoinen,,65.828226,24.130219,,0,HPA,,
+TPE,Tampere,,61.498236,23.773454,,1,,,
+TPE_0,Tampere,,61.498236,23.773454,,0,TPE,,
+TPE_1,Tampere,,61.498627557294995,23.77345280873916,,0,TPE,,1
+LAI,Laihia,,62.990138,22.003444,,1,,,
+LAI_1,Laihia,,62.99027517354747,22.00245509571239,,0,LAI,,1
+TK,Tervajoki,,63.000773,22.171462,,1,,,
+TK_1,Tervajoki,,63.000730821186835,22.171739197852915,,0,TK,,1
+HMA,Hamina,,60.55232,27.166505,,1,,,
+HMA_0,Hamina,,60.55232,27.166505,,0,HMA,,

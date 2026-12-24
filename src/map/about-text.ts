@@ -7,11 +7,13 @@ import {
   type PlacesSource,
   type ShopSource,
   type SourcesFile,
+  type TransitSource,
 } from '../core/sources.ts';
 import { fi } from '../i18n/fi.ts';
 import { tb } from '../i18n/fi-buildings-about.ts';
 import { fiKuntaAbout } from '../i18n/fi-kunta-about.ts';
 import { tp } from '../i18n/fi-places.ts';
+import { tr } from '../i18n/fi-rail.ts';
 import { ts } from '../i18n/fi-shops.ts';
 import { addMessages, t, type MessageId } from '../i18n/index.ts';
 
@@ -86,6 +88,8 @@ export interface PlacesAbout {
   heading: string;
   /** The sources with their dates, counts and licences, one paragraph each. */
   sources: string[];
+  /** Links to a source and its licence. */
+  links?: { text: string; url: string }[];
   release: { text: string; url: string };
   limitsHeading: string;
   limitations: string[];
@@ -171,6 +175,36 @@ export function placesAbout({ tag, url, osm, schools, daycares }: PlacesSource):
       ...(schools ? [tp('about.places.limit.schools')] : []),
       ...(daycares ? [tp('about.places.limit.daycares')] : []),
       tp('about.places.limit.roads'),
+    ],
+  };
+}
+
+/** The stations' and stops' part, with only the ones the site has. */
+export function transitAbout({ tag, url, osm, read, rail, tram }: TransitSource): PlacesAbout {
+  const date = finnishDate(read);
+  return {
+    heading: tr('about.transit.heading'),
+    sources: [
+      ...(rail === undefined ? [] : [tr('about.transit.rail', { read: date, count: rail })]),
+      ...(tram === undefined ? [] : [tr('about.transit.tram', { read: date, count: tram })]),
+      tr('about.transit.roads', { osm: finnishDate(osm) }),
+    ],
+    links: [
+      ...(rail === undefined
+        ? []
+        : [{ text: tr('transit.digitraffic'), url: 'https://www.digitraffic.fi/' }]),
+      {
+        text: tr('about.transit.licence'),
+        url: 'https://creativecommons.org/licenses/by/4.0/deed.fi',
+      },
+    ],
+    release: { text: tr('about.transit.release', { tag }), url },
+    limitsHeading: tr('about.transit.limitsHeading'),
+    limitations: [
+      tr('about.transit.limit.service'),
+      tr('about.transit.limit.changes'),
+      ...(tram === undefined ? [] : [tr('about.transit.limit.cities')]),
+      tr('about.transit.limit.roads'),
     ],
   };
 }

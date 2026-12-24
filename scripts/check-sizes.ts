@@ -95,6 +95,7 @@ export const SHOPS_ENTRIES = [
   'src/distance-layers/shops.ts',
   'src/distance-layers/schools.ts',
   'src/distance-layers/daycares.ts',
+  'src/distance-layers/rail.ts',
 ];
 /** The Kunta level's code, loaded when the level is first chosen. */
 export const KUNTA_ENTRY = 'src/kunta/level.ts';

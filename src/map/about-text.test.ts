@@ -12,6 +12,7 @@ import {
   dateLines,
   finnishDate,
   placesAbout,
+  transitAbout,
   shopAbout,
   sourceName,
   sourceRows,
@@ -187,6 +188,51 @@ describe('schools and daycares in the about view', () => {
   test('a release without daycares says nothing of them', () => {
     const about = placesAbout({ ...release, schools });
     assert.doesNotMatch([...about.sources, ...about.limitations].join(' '), /[Pp]äiväko/);
+  });
+});
+
+describe('stations and stops in the about view', () => {
+  const transit = {
+    tag: 'layers-2027-01-03-396c3536',
+    osm: '2027-01-02T21:21:12Z',
+    url: 'https://github.com/o/r/releases/tag/layers-2027-01-03-396c3536',
+    read: '2027-01-03',
+    rail: 195,
+    tram: 241,
+  };
+
+  test('Sources listed: every timetable source with the read date, the counts and the licence', () => {
+    const about = transitAbout(transit);
+    const words = [
+      /Fintraffic \/ digitraffic\.fi, lisenssi CC 4\.0 BY.*luettu 3\.1\.2027.*on 195\./,
+      /© HSL ja Tampereen kaupunki.*CC BY 4\.0.*luettu 3\.1\.2027.*241\./,
+      /OpenStreetMap 2\.1\.2027.*ODbL 1\.0/,
+    ];
+    assert.equal(about.sources.length, words.length);
+    words.forEach((word, i) => assert.match(about.sources[i] ?? '', word));
+    assert.deepEqual(
+      about.links?.map((l) => l.url),
+      ['https://www.digitraffic.fi/', 'https://creativecommons.org/licenses/by/4.0/deed.fi'],
+    );
+    assert.equal(about.release.url, transit.url);
+  });
+
+  test('Limitations shown: regular service, monthly changes, the cities and car roads', () => {
+    const { limitations } = transitAbout(transit);
+    const words = [
+      /vähintään 8 päivänä.*30 päivästä/,
+      /kuukausittaisen/,
+      /Tampereelta.*Bussit/,
+      /kävelyreitti/,
+    ];
+    assert.equal(limitations.length, words.length);
+    words.forEach((word, i) => assert.match(limitations[i] ?? '', word));
+  });
+
+  test('a release with stations only says nothing of the metro and trams', () => {
+    const { tag, osm, url, read, rail } = transit;
+    const about = transitAbout({ tag, osm, url, read, rail });
+    assert.doesNotMatch([...about.sources, ...about.limitations].join(' '), /[Mm]etro|HSL/);
   });
 });
 

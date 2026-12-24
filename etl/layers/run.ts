@@ -3,13 +3,13 @@
 // Usage: npm run etl:shops -- --pbf <finland-latest.osm.pbf> --repo <owner/name>
 //          [--source-url <url>] [--work <dir>] [--result <file>]
 //
-// Reads the school register and the PTV daycares, then runs the whole pipeline over every layer
+// Reads the school register, the timetables and the PTV daycares, then runs the whole pipeline over every layer
 // and its checks. When the assets differ from those in
 // data/layers.lock.json, writes them to .cache/shops/<tag>/, rewrites that lock file and prints
 // how to publish the release; otherwise writes nothing. With --result, the outcome is also written
 // to <file> as JSON for the scheduled update workflow, in the same form as the statistics update.
-// Needs osmium-tool and GDAL, and network access to the school register, PTV and the locked
-// postal code geometry.
+// Needs osmium-tool, GDAL and unzip, and network access to the school register, the timetables,
+// PTV and the locked postal code geometry.
 
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
@@ -32,9 +32,19 @@ import {
 import { loadMunicipalityLookup } from './municipality-lookup.ts';
 import { runPipeline, type LayerSources, type PipelineResult } from './pipeline.ts';
 import { municipalityCodes } from './ptv.ts';
+import { WINDOW_DAYS } from './gtfs.ts';
+import { MIN_SERVICE_DAYS } from './places-merge.ts';
+import { fetchRail } from './rail.ts';
 import { BANDS, OUTSIDE_BAND } from './raster.ts';
 import { fetchSchoolRegister } from './schools.ts';
-import type { DaycareLayerSummary, OtherSources, SchoolLayerSummary } from './summary.ts';
+import type {
+  DaycareLayerSummary,
+  LeftOutPlace,
+  OtherSources,
+  SchoolLayerSummary,
+  TransitLayerSummary,
+} from './summary.ts';
+import { fetchTram } from './tram.ts';
 
 export const GEOFABRIK_URL = 'https://download.geofabrik.de/europe/finland/finland-latest.osm.pbf';
 
@@ -67,6 +77,8 @@ export interface LayerCounts {
   /** In the release's layer order; `change` is null for a layer `since` does not have. */
   layers: { id: string; label: string; total: number; change: number | null; unsnapped: number }[];
   daycares?: DaycareCounts;
+  /** The metro and tram layer's places by kind and source. */
+  tram?: TransitLayerSummary['counts'];
 }
 
 /** The counts and tag a run compares with: those of the locked layer release. */
@@ -77,6 +89,15 @@ export function readPrevious(root: string): LayersLock | undefined {
   return existsSync(path)
     ? parseLayersLock(JSON.parse(readFileSync(path, 'utf8')), LAYERS_LOCK)
     : undefined;
+}
+
+/** The timetables' credit: each source, the date they were read and the licence. */
+function transitCredit({ timetables, readDate }: OtherSources['transit']): string {
+  return (
+    `Railway stations and metro and tram stops from the open timetables of ` +
+    `${timetables.map((t) => `${t.name} (${t.url})`).join(', ')}, read on ${readDate}, licensed ` +
+    `under CC BY 4.0. `
+  );
 }
 
 export function releaseNotes(
@@ -91,7 +112,7 @@ export function releaseNotes(
         `institutions (statistics year ${sources.schools.year}), licensed under CC BY 4.0: ` +
         `https://creativecommons.org/licenses/by/4.0/. Daycares from Suomi.fi-palvelutietovaranto ` +
         `(read on ${sources.ptv.readDate}), released there under CC0 1.0, filled with ` +
-        `OpenStreetMap kindergartens. `;
+        `OpenStreetMap kindergartens. ${transitCredit(sources.transit)}`;
   return (
     `Distance layers: grocery shops, car roads and car ferries from OpenStreetMap (Geofabrik's ` +
     `Finland extract, OpenStreetMap data of ${osm}), with the zones within 500 m and 1 to 20 km by ` +
@@ -114,7 +135,7 @@ const changeOf = (total: number, id: string, previous: Previous | undefined): st
     : `${total - before >= 0 ? '+' : ''}${total - before} since ${previous.tag}`;
 };
 
-/** The school and daycare layers' lines of the report, when the release has them. */
+/** The other layers' lines of the report, when the release has them. */
 function otherLayerLines(result: PipelineResult, previous: Previous | undefined): string[] {
   const { layers, sources } = result.summary;
   const lines: string[] = [];
@@ -164,6 +185,30 @@ function otherLayerLines(result: PipelineResult, previous: Previous | undefined)
       ...unsnapped(daycare),
     );
   }
+  const names = (places: readonly LeftOutPlace[]): string =>
+    places.length === 0 ? 'none' : places.map((p) => `${p.name} (${p.days})`).join(', ');
+  for (const [id, noun] of [
+    ['rail', 'Railway stations'],
+    ['tram', 'Metro stations and tram stops'],
+  ] as const) {
+    const entry = layers[id] as TransitLayerSummary | undefined;
+    if (entry === undefined) continue;
+    lines.push(
+      '',
+      `${noun}: ${entry.total} (${changeOf(entry.total, id, previous)}).`,
+      `- by kind and source: ${entry.counts.map((c) => `${c.kind} ${c.source} ${c.count}`).join(', ')}`,
+      `- left out, with service on fewer than ${MIN_SERVICE_DAYS} of ${WINDOW_DAYS} days: ${names(entry.rare)}`,
+      ...(entry.abroad.length === 0 ? [] : [`- left out, outside Finland: ${names(entry.abroad)}`]),
+      ...unsnapped(entry),
+    );
+  }
+  if (sources?.transit !== undefined) {
+    lines.push(
+      '',
+      `Timetables read on ${sources.transit.readDate}: ` +
+        `${sources.transit.timetables.map((t) => `${t.name} until ${t.lastDay}`).join(', ')}.`,
+    );
+  }
   return lines;
 }
 
@@ -174,6 +219,7 @@ export function layerCounts(
   names: ReadonlyMap<string, string>,
 ): LayerCounts {
   const daycare = summary.layers.daycare as DaycareLayerSummary | undefined;
+  const tram = summary.layers.tram as TransitLayerSummary | undefined;
   const osm = new Map(daycare?.byMunicipality.map((m) => [m.code, m.osm]));
   return {
     since: previous?.tag ?? null,
@@ -194,6 +240,7 @@ export function layerCounts(
             })),
           },
         }),
+    ...(tram === undefined ? {} : { tram: tram.counts }),
   };
 }
 
@@ -250,7 +297,7 @@ interface RunOptions {
   log: (line: string) => void;
 }
 
-/** The live sources: the school register, PTV and the locked postal code geometry. */
+/** The live sources: the school register, the timetables, PTV and the locked geometry. */
 export async function liveSources(
   root: string,
   doFetch: typeof fetch,
@@ -258,6 +305,8 @@ export async function liveSources(
 ): Promise<LayerSources> {
   return {
     schoolRegister: () => fetchSchoolRegister({ fetch: doFetch }),
+    rail: (dir, runDate) => fetchRail(dir, runDate, { fetch: doFetch }),
+    tram: (dir, runDate) => fetchTram(dir, runDate, { fetch: doFetch }),
     ptvDaycares: () =>
       readPtvDaycares({
         fetch: doFetch,

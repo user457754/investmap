@@ -1,14 +1,14 @@
-// Smoke test of the whole layer pipeline with all four layers, including osmium and GDAL, on a
+// Smoke test of the whole layer pipeline with all six layers, including osmium and GDAL, on a
 // hand-made network of a few square kilometres (fixtures/smoke.opl): a main road, a side road, a
 // private road, an island reached by a car ferry and one reached only by a foot ferry, shops
 // that count, are left out, are mapped twice or are far from any road, and a kindergarten. The
-// school register and PTV are their recorded fixtures, never the network; one hand-made school
-// on the main road gives the school layers a zone. Runs the pipeline twice and checks that both
+// school register, PTV and the timetables are their recorded fixtures, never the network; one
+// hand-made school, station and tram stop on the main road give those layers a zone. Runs the pipeline twice and checks that both
 // runs give byte-identical assets, that the bands do not overlap, that the rest of the fixture
 // inside the Finland boundary is in the band beyond 20 km, the expected distances, and that the
 // kindergarten is counted under the municipality of its postal code area.
 //
-// Usage: npm run etl:shops:smoke   (needs osmium-tool and GDAL; not part of npm run check)
+// Usage: npm run etl:shops:smoke   (needs osmium-tool, GDAL and unzip; not part of npm run check)
 
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -19,14 +19,21 @@ import { gunzipSync } from 'node:zlib';
 import type { ReferencePoint } from './check.ts';
 import type { PtvDaycares } from './daycare-layer.ts';
 import type { DaycarePoint } from './daycares.ts';
-import { recordedPtvDaycares, recordedSchoolRegister } from './fixture-sources.ts';
+import {
+  recordedPtvDaycares,
+  recordedSchoolRegister,
+  recordedStationCountries,
+  writeTimetable,
+} from './fixture-sources.ts';
 import { layersReleaseTag, pointsAssetName, SUMMARY_ASSET, zonesAssetName } from './lock.ts';
 import { municipalityLookup } from './municipality-lookup.ts';
 import { runPipeline, type LayerSources, type PipelineResult } from './pipeline.ts';
 import { runTool } from './polygons.ts';
+import { readRail, type RailRead } from './rail.ts';
 import { HALF_BAND, OUTSIDE_BAND } from './raster.ts';
-import type { DaycareLayerSummary, SchoolLayerSummary } from './summary.ts';
+import type { DaycareLayerSummary, SchoolLayerSummary, TransitLayerSummary } from './summary.ts';
 import { fromTm35 } from './tm35fin.ts';
+import { joinTramReads, readTramFeed, TRAM_FEEDS, type TramRead } from './tram.ts';
 
 // The fixture is laid out in metres from this ETRS-TM35FIN point.
 const X0 = 400000;
@@ -101,12 +108,45 @@ async function ptvWithSmokeDaycare(): Promise<PtvDaycares> {
   };
 }
 
-const LAYER_IDS = ['shops', 'school', 'upper', 'daycare'];
+/** A recorded station's coordinates on the fixture's main road, as `lat,lon` for stops.txt. */
+const onMainRoad = (dx: number): string => {
+  const [lon, lat] = fromTm35(X0 + dx, Y0 + 30);
+  return `${lat},${lon}`;
+};
+
+/** The recorded railway timetable with one more station, on the main road. */
+async function smokeRail(dir: string, runDate: string): Promise<RailRead> {
+  const zip = join(dir, 'rail.zip');
+  writeTimetable(zip, 'rail', {
+    'stops.txt': `SMK,Savun asema,,${onMainRoad(2000)},,1,,,\nSMK_1,Savun asema,,${onMainRoad(2010)},,0,SMK,,1\n`,
+    'stop_times.txt': 'r1,09:30:00,09:30:00,SMK_1,1,0,0\n',
+  });
+  return readRail(zip, new Map([...recordedStationCountries(), ['SMK', 'FI']]), runDate);
+}
+
+/** The recorded metro and tram timetables with one more Tampere tram stop, on the main road. */
+async function smokeTram(dir: string, runDate: string): Promise<TramRead> {
+  const reads: TramRead[] = [];
+  for (const feed of TRAM_FEEDS) {
+    const zip = join(dir, `${feed.source}.zip`);
+    const extra = {
+      'stops.txt': `9999,9999,Savun pysäkki A,${onMainRoad(2500)},A,,837\n`,
+      'stop_times.txt': 'a1,08:40:00,08:40:00,9999,3,,0,0\n',
+    };
+    writeTimetable(zip, feed.source, feed.source === 'tampere' ? extra : {});
+    reads.push(await readTramFeed(feed, zip, runDate));
+  }
+  return joinTramReads(reads);
+}
+
+const LAYER_IDS = ['shops', 'school', 'upper', 'daycare', 'rail', 'tram'];
 
 function sources(): LayerSources {
   return {
     schoolRegister: () => Promise.resolve(recordedSchoolRegister([SMOKE_SCHOOL])),
     ptvDaycares: ptvWithSmokeDaycare,
+    rail: smokeRail,
+    tram: smokeTram,
     municipalities: ['179', '592', '892'],
     municipalityOf: municipalityLookup([SMOKE_AREA], new Map([['41900', '592']])),
     now: () => new Date('2026-12-23T06:00:00Z'),
@@ -241,6 +281,35 @@ async function main(): Promise<void> {
     assert.equal(first.summary.sources?.ptv.readDate, '2026-12-23');
     assert.equal(first.summary.sources?.schools.year, 2025);
 
+    // The stations and stops: the recorded ones with regular service, and the two on the main road.
+    const rail = first.summary.layers.rail as TransitLayerSummary;
+    const tram = first.summary.layers.tram as TransitLayerSummary;
+    assert.deepEqual(
+      first.layers.rail.map((p) => p.name),
+      ['Savun asema', 'Tervajoki', 'Tampere'],
+    );
+    assert.deepEqual(
+      first.layers.tram.map((p) => p.id),
+      ['hsl:1000111', 'hsl:1010419', 'hsl:1999999', 'tampere:0950', 'tampere:9999'],
+    );
+    assert.equal(rail.unsnapped.length, 2);
+    assert.equal(tram.unsnapped.length, 4);
+    assert.deepEqual(rail.rare, [{ id: 'digitraffic:HMA', name: 'Hamina', days: 5 }]);
+    assert.deepEqual(
+      rail.abroad.map((p) => p.name),
+      ['Haaparanta pohjoinen'],
+    );
+    assert.deepEqual(tram.counts, [
+      { kind: 'metroasema', source: 'hsl', count: 1 },
+      { kind: 'raitiovaunupysäkki', source: 'hsl', count: 2 },
+      { kind: 'raitiovaunupysäkki', source: 'tampere', count: 2 },
+    ]);
+    assert.equal(first.summary.sources?.transit.readDate, '2026-12-23');
+    assert.deepEqual(
+      first.summary.sources.transit.timetables.map((t) => t.lastDay),
+      ['2027-12-31', '2027-02-20', '2027-02-21'],
+    );
+
     // Every layer has points and zones; the smoke school and the kindergarten have a 500 m band.
     for (const id of LAYER_IDS) {
       const entry = first.summary.layers[id];
@@ -254,7 +323,7 @@ async function main(): Promise<void> {
     // The only failed checks are the ones a tiny network must fail: counts, bands and ferries.
     assert.ok(
       first.problems.every((p) =>
-        /(grocery shops|comprehensive schools|upper secondary schools|daycares|daycares from PTV); expected|no zone for|car ferries; expected/.test(
+        /(grocery shops|comprehensive schools|upper secondary schools|daycares|daycares from PTV|railway stations|metro stations|tram stops); expected|no zone for|car ferries; expected/.test(
           p,
         ),
       ),

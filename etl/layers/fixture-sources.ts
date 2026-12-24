@@ -1,13 +1,16 @@
-// Recorded answers of the school register and PTV, for the smoke test and the unit tests, so that
-// neither ever reads the network: the register sample in fixtures/schools.json and the PTV
-// listing, channels and services in fixtures/ptv/.
+// Recorded answers of the school register, PTV and the timetables, for the smoke test and the unit
+// tests, so that neither ever reads the network: the register sample in fixtures/schools.json, the
+// PTV listing, channels and services in fixtures/ptv/, and a few stops of each timetable in
+// fixtures/gtfs/, with trips and days made up for the tests.
 
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { fakeFetch } from '../test-fetch.ts';
+import { writeZip } from '../test-zip.ts';
 import { type PtvDaycares, readPtvDaycares } from './daycare-layer.ts';
 import { listingUrl } from './ptv.ts';
+import { parseStationCountries } from './rail.ts';
 import { parseSchoolRegister, type SchoolRegister } from './schools.ts';
 
 const FIXTURES = join(import.meta.dirname, 'fixtures');
@@ -59,3 +62,23 @@ export function recordedPtvDaycares(): Promise<PtvDaycares> {
     maxMissingShare: 0.2,
   });
 }
+
+/** Writes the recorded timetable of a source as the zip `path`, with `extra` lines per file. */
+export function writeTimetable(
+  path: string,
+  source: 'rail' | 'hsl' | 'tampere',
+  extra: Readonly<Record<string, string>> = {},
+): void {
+  const dir = join(FIXTURES, 'gtfs', source);
+  const files = readdirSync(dir).sort();
+  writeZip(
+    path,
+    Object.fromEntries(
+      files.map((name) => [name, readFileSync(join(dir, name), 'utf8') + (extra[name] ?? '')]),
+    ),
+  );
+}
+
+/** The recorded sample of Digitraffic's station list, as each station's country. */
+export const recordedStationCountries = (): Map<string, string> =>
+  parseStationCountries(json('rail-stations.json'));

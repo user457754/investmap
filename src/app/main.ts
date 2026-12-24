@@ -313,7 +313,7 @@ async function start(): Promise<void> {
       timing.lastTableMs = ms;
     },
   });
-  // The distance layers (shops, schools, daycares), each loaded when first turned on or opened from a link.
+  // The distance layers (shops, schools, daycares, stations, stops), each loaded when first turned on or opened from a link.
   // A layer turned on or off, or a new distance, can switch between value and conditions mode.
   const layers = createDistanceSwitches({
     manifest,

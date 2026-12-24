@@ -1,0 +1,6 @@
+service_id,date,exception_type
+museum,20261226,1
+museum,20261227,1
+museum,20270102,1
+museum,20270103,1
+museum,20270106,1

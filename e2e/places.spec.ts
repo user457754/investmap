@@ -1,4 +1,4 @@
-// Browser tests of the school and daycare layers, against the built site. Each layer's test is
+// Browser tests of the school, daycare, station and stop layers, against the built site. Each layer's test is
 // skipped when the site was built from a release without that layer; without its data the layer's
 // switch is hidden, which a test of its own checks. Every request to another host is aborted.
 
@@ -9,6 +9,9 @@ import { expect, test, type Page } from '@playwright/test';
 const KUOKKALA = '#v=2&map=13/62.2187/25.7174';
 /** Kuokkala has no upper secondary school in view; the centre of Jyväskylä has several. */
 const CENTRE = '#v=2&map=13/62.2461/25.7264';
+
+/** Central Helsinki, with railway, metro and tram stops in view. */
+const HELSINKI = '#v=2&map=13/60.1750/24.9410';
 
 const LAYERS = [
   {
@@ -40,6 +43,26 @@ const LAYERS = [
     list: /^Näkyvät päiväkodit \(\d+\)$/,
     kind: /päiväkoti/,
     source: /(Suomi\.fi-palvelutietovaranto|© OpenStreetMap contributors)$/,
+  },
+  {
+    id: 'rail',
+    view: HELSINKI,
+    name: 'Juna-asemat',
+    km: 5,
+    legend: 'Kirkas alue: juna-asema alle 5 km tietä pitkin',
+    list: /^Näkyvät juna-asemat \(\d+\)$/,
+    kind: /^juna-asema$/,
+    source: /Fintraffic \/ digitraffic\.fi$/,
+  },
+  {
+    id: 'tram',
+    view: HELSINKI,
+    name: 'Metro- ja raitiovaunupysäkit',
+    km: 1,
+    legend: 'Kirkas alue: metroasema tai raitiovaunupysäkki alle 1 km tietä pitkin',
+    list: /^Näkyvät metro- ja raitiovaunupysäkit \(\d+\)$/,
+    kind: /^(metroasema|raitiovaunupysäkki)$/,
+    source: /HSL$/,
   },
 ] as const;
 
@@ -112,7 +135,7 @@ const nearestDot = (page: Page, layer: string) =>
     return dots.sort((a, b) => a.d - b.d)[0] ?? null;
   }, layer);
 
-test.describe('school and daycare layers', () => {
+test.describe('layers of places', () => {
   test.use({ viewport: { width: 1280, height: 800 }, isMobile: false, hasTouch: false });
 
   for (const layer of LAYERS) {
@@ -227,6 +250,49 @@ test.describe('school and daycare layers', () => {
     await expect(page.locator('#daycare-legend')).toHaveText(
       'Kirkas alue: päiväkoti alle 2 km tietä pitkin',
     );
+    expect(session.errors).toEqual([]);
+  });
+
+  test('Stations and stops: together, with a statistic, by keyboard and without axe violations', async ({
+    page,
+  }) => {
+    const built = await builtLayers(page);
+    test.skip(!('rail' in built && 'tram' in built), 'the release has no stations or stops');
+    test.setTimeout(90_000);
+    const session = await openMap(page, HELSINKI);
+    const rail = page.getByRole('switch', { name: 'Juna-asemat' });
+    const tram = page.getByRole('switch', { name: 'Metro- ja raitiovaunupysäkit' });
+    for (const toggle of [rail, tram]) {
+      await toggle.focus();
+      await page.keyboard.press('Space');
+      await expect(toggle).not.toHaveAttribute('aria-busy', 'true', { timeout: 30_000 });
+    }
+    await page.locator('#tram-km').focus();
+    await page.keyboard.press('ArrowRight');
+    const sentence = page.locator('#layers-legend');
+    await expect(sentence).toHaveText(
+      'Kirkas alue: juna-asema alle 5 km ja metroasema tai raitiovaunupysäkki alle 2 km tietä pitkin',
+    );
+    const credits = page.locator('.maplibregl-ctrl-attrib');
+    await expect(credits).toContainText('Juna-asemat: Fintraffic / digitraffic.fi, CC BY 4.0');
+    await expect(credits).toContainText('HSL, Tampereen kaupunki, CC BY 4.0');
+    await expect(credits).toContainText('OpenStreetMap contributors');
+
+    await page.locator('#tram-list summary').focus();
+    await page.keyboard.press('Enter');
+    const stops = page.locator('#tram-list li button');
+    await expect(stops.first()).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator('#tram-list')).toContainText('metroasema');
+    await expect(page.locator('#tram-list')).toContainText('raitiovaunupysäkki');
+    const scan = await new AxeBuilder({ page }).analyze();
+    expect(scan.violations.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
+
+    // With a statistic ticked, the station distance is one of the conditions and nothing is dimmed.
+    await tram.uncheck();
+    await page.locator('#g-prices-on').check();
+    await expect(page.locator('#legend-heading')).toHaveText('2 ehtoa');
+    await expect(page.locator('#legend-note')).toContainText('Juna-asema alle 5 km tietä pitkin');
+    await expect(page.locator('#rail-legend')).toBeHidden();
     expect(session.errors).toEqual([]);
   });
 

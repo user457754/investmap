@@ -1,5 +1,5 @@
 // Road distance from every network node to the nearest shop: shops are joined to the nearest road
-// segment within 500 m, then one Dijkstra search runs from all of them at once and stops at
+// segment within 500 m, of a connected road network when there is one, then one Dijkstra search runs from all of them at once and stops at
 // 20 km. Distances stay Float64 throughout: a Float32 distance compared with the Float64 value
 // just pushed to the heap would make the search skip most nodes.
 
@@ -7,6 +7,36 @@ import type { Graph } from './graph.ts';
 
 export const SNAP_METRES = 500;
 export const MAX_METRES = 20000;
+/**
+ * Pieces of network shorter than this in all, with no connection to the rest, are used only when
+ * no longer one is within reach: yards and roads behind a private road, unlike a small island.
+ */
+export const CONNECTED_METRES = 10000;
+
+/** For each node, 1 when the piece of network it is connected to is at least `CONNECTED_METRES`. */
+function connectedNodes({ nodes, segA, segB, segLength, segCount }: Graph): Uint8Array {
+  const parent = Uint32Array.from({ length: nodes.count }, (_, i) => i);
+  const root = (node: number): number => {
+    let i = node;
+    while (parent[i]! !== i) {
+      parent[i] = parent[parent[i]!]!;
+      i = parent[i]!;
+    }
+    return i;
+  };
+  for (let s = 0; s < segCount; s++) {
+    const a = root(segA[s]!);
+    const b = root(segB[s]!);
+    if (a !== b) parent[Math.max(a, b)] = Math.min(a, b);
+  }
+  const metres = new Float64Array(nodes.count);
+  for (let s = 0; s < segCount; s++) metres[root(segA[s]!)]! += segLength[s]!;
+  const connected = new Uint8Array(nodes.count);
+  for (let i = 0; i < nodes.count; i++) {
+    if (metres[root(i)]! >= CONNECTED_METRES) connected[i] = 1;
+  }
+  return connected;
+}
 
 /** Uniform grid over the segments, in compressed sparse row form. */
 export class SegmentIndex {
@@ -19,9 +49,11 @@ export class SegmentIndex {
   private readonly items: Uint32Array;
 
   private readonly graph: Graph;
+  private readonly connected: Uint8Array;
 
   constructor(graph: Graph) {
     this.graph = graph;
+    this.connected = connectedNodes(graph);
     const { nodes, segA, segB, segCount } = graph;
     let x0 = Infinity;
     let y0 = Infinity;
@@ -66,14 +98,15 @@ export class SegmentIndex {
   }
 
   /**
-   * The nearest segment to (x, y) within `SNAP_METRES`: its index, the straight-line offset, and
+   * The nearest segment to (x, y) within `SNAP_METRES`, of a connected network when one is within
+   * reach, else of any piece: its index, the straight-line offset, and
    * the position along it from end A (0..1). Undefined when no segment is that close.
    */
   nearest(x: number, y: number): { segment: number; offset: number; t: number } | undefined {
     const { nodes, segA, segB } = this.graph;
     const cx = Math.floor((x - this.x0) / this.cell);
     const cy = Math.floor((y - this.y0) / this.cell);
-    let best: { segment: number; offset: number; t: number } | undefined;
+    let best: { segment: number; offset: number; t: number; connected: number } | undefined;
     for (let dy = -1; dy <= 1; dy++) {
       const r = cy + dy;
       if (r < 0 || r >= this.rows) continue;
@@ -91,11 +124,15 @@ export class SegmentIndex {
           const t =
             len2 === 0 ? 0 : Math.max(0, Math.min(1, ((x - ax) * vx + (y - ay) * vy) / len2));
           const offset = Math.hypot(ax + t * vx - x, ay + t * vy - y);
+          if (offset > SNAP_METRES) continue;
+          const connected = this.connected[segA[s]!]!;
           if (
-            offset <= SNAP_METRES &&
-            (!best || offset < best.offset || (offset === best.offset && s < best.segment))
+            !best ||
+            connected > best.connected ||
+            (connected === best.connected &&
+              (offset < best.offset || (offset === best.offset && s < best.segment)))
           ) {
-            best = { segment: s, offset, t };
+            best = { segment: s, offset, t, connected };
           }
         }
       }
@@ -216,7 +253,7 @@ export function shopDistances(
 }
 
 /**
- * The road distance at a point: joined to its nearest segment within 500 m like a shop, then the
+ * The road distance at a point: joined to a segment within 500 m like a shop, then the
  * shorter way to a shop through either end. Undefined when no road is near or no shop reachable.
  */
 export function distanceAt(

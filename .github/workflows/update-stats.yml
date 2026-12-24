@@ -13,8 +13,9 @@
 #   report   opens, comments on or closes the failure issue; checks out nothing
 #
 # Distance layers: the jobs layers-update, layers-publish and layers-report do the same for the
-# grocery shops, schools and daycares and their road distance zones, with their own release, lock
-# file (data/layers.lock.json), branch (`etl/layers-update`) and issue label (`layers-update`).
+# grocery shops, schools, daycares, railway stations and metro and tram stops and their road
+# distance zones, with their own release, lock file (data/layers.lock.json), branch
+# (`etl/layers-update`) and issue label (`layers-update`).
 # They do not depend on the statistics jobs, and the statistics jobs do not depend on them. The
 # workflow's concurrency group keeps two updates from running at once.
 #
@@ -301,8 +302,9 @@ jobs:
             gh issue create --title 'Statistics update failed' --label "$LABEL" --body-file "$body"
           fi
 
-  # Distance layers: grocery shops, schools and daycares with their road distances, from
-  # OpenStreetMap, the register of educational institutions and Suomi.fi-palvelutietovaranto (PTV).
+  # Distance layers: grocery shops, schools, daycares, railway stations and metro and tram stops
+  # with their road distances, from OpenStreetMap, the register of educational institutions,
+  # Suomi.fi-palvelutietovaranto (PTV) and the timetables of Fintraffic, HSL and Tampere.
   # The same pattern as the statistics, with their own release (`layers-<date>-<sha8>`), lock file
   # (data/layers.lock.json), branch (`etl/layers-update`) and issue label (`layers-update`). No
   # layer job needs a statistics job or the other way round, so a failure of one never stops the
@@ -339,7 +341,7 @@ jobs:
           {
             npm ci
             sudo apt-get update -q
-            sudo apt-get install -y -q osmium-tool gdal-bin
+            sudo apt-get install -y -q osmium-tool gdal-bin unzip
             osmium --version | head -1
             ogr2ogr --version
           } 2>&1 | tee "$LOGS/install.log"

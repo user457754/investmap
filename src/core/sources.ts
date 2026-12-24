@@ -4,7 +4,8 @@
 // Statistics Finland's update time (tables only) and the time it was fetched. When the build has
 // a grocery shop release, it also names that release, its OpenStreetMap extract time, its shop
 // count and the release page, and likewise the schools and daycares with the school register's
-// year and the day the service register was read. When it has a building release, it names that
+// year and the day the service register was read, and the stations and stops with the day the
+// timetables were read. When it has a building release, it names that
 // release, the date of the building package and the release page.
 // The app validates it, since it arrives over the network.
 
@@ -54,6 +55,20 @@ export interface PlacesSource {
   daycares?: { read: string; count: number };
 }
 
+/** The railway stations and the metro and tram stops of a layer release. */
+export interface TransitSource {
+  /** Release tag, e.g. `layers-2027-01-03-396c3536`. */
+  tag: string;
+  /** OpenStreetMap replication timestamp of the extract, ISO 8601. */
+  osm: string;
+  url: string;
+  /** The date the timetables were read. */
+  read: string;
+  /** The number of railway stations, and of metro stations and tram stops; at least one is there. */
+  rail?: number;
+  tram?: number;
+}
+
 export interface SourcesFile {
   /** The statistics release: its tag and the date in it, e.g. `2026-12-17`. */
   release: { tag: string; date: string };
@@ -61,6 +76,7 @@ export interface SourcesFile {
   shops?: ShopSource;
   buildings?: BuildingSource;
   places?: PlacesSource;
+  transit?: TransitSource;
 }
 
 /** The shape of a lock file source entry that the sources file is built from. */
@@ -110,12 +126,12 @@ export function releasePage(assetUrl: string): string {
 
 /**
  * Builds the sources file from the lock file's tag and source entries, in lock order, and the
- * shops, the schools and daycares of the layer release and the building release when it has them.
+ * shops, the schools and daycares, and the stations and stops of the layer release and the building release when it has them.
  */
 export function sourcesFile(
   tag: string,
   sources: readonly LockedSource[],
-  releases: Pick<SourcesFile, 'shops' | 'places' | 'buildings'> = {},
+  releases: Pick<SourcesFile, 'shops' | 'places' | 'transit' | 'buildings'> = {},
 ): SourcesFile {
   return parseSources({
     ...releases,
@@ -166,6 +182,7 @@ export function parseSources(json: unknown): SourcesFile {
     ...shopSourceField((json as Record<string, unknown>)['shops'], fail),
     ...buildingSourceField((json as Record<string, unknown>)['buildings'], fail),
     ...placesSourceField((json as Record<string, unknown>)['places'], fail),
+    ...transitSourceField((json as Record<string, unknown>)['transit'], fail),
   };
 }
 
@@ -217,6 +234,19 @@ function placesSourceField(places: unknown, fail: () => never): { places?: Place
     source.daycares = { read, count };
   }
   return { places: source };
+}
+
+function transitSourceField(transit: unknown, fail: () => never): { transit?: TransitSource } {
+  if (transit === undefined) return {};
+  if (!isObject(transit)) return fail();
+  const { tag, osm, url, read, rail, tram } = transit;
+  if (typeof tag !== 'string' || !LAYERS_TAG.test(tag) || !isIsoTime(osm)) return fail();
+  if (typeof url !== 'string' || RELEASE_PAGE.exec(url)?.[1] !== tag) return fail();
+  if (!isIsoTime(read) || (rail === undefined && tram === undefined)) return fail();
+  const source: TransitSource = { tag, osm, url, read };
+  if (rail !== undefined) source.rail = isCount(rail) ? rail : fail();
+  if (tram !== undefined) source.tram = isCount(tram) ? tram : fail();
+  return { transit: source };
 }
 
 /** The date part (`YYYY-MM-DD`) of the newest table update, or undefined without tables. */

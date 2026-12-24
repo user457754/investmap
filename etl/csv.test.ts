@@ -3,7 +3,7 @@ import { Readable } from 'node:stream';
 import { test } from 'node:test';
 import { gzipSync } from 'node:zlib';
 
-import { parseCsvLine, readCsvColumns } from './csv.ts';
+import { parseCsvLine, readCsv, readCsvColumns } from './csv.ts';
 
 const HEADER = 'X,Y,building_key,completion_date,main_purpose,apartment_count';
 
@@ -41,6 +41,13 @@ test('a missing column fails naming it', async () => {
     readAll(`${HEADER}\n1,2,k,,05,0\n`, ['X', 'heating_energy_source', 'life_cycle_state']),
     /lacks column\(s\): heating_energy_source, life_cycle_state/,
   );
+});
+
+test('an optional column is read when present and empty when the file lacks it', async () => {
+  const rows: string[][] = [];
+  const input = Readable.from([Buffer.from('a,b\n1,2\n')]);
+  for await (const row of readCsv(input, ['a'], ['c', 'b'])) rows.push(row);
+  assert.deepEqual(rows, [['1', '', '2']]);
 });
 
 test('an unbalanced quote fails naming the line', async () => {

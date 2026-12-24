@@ -23,7 +23,7 @@ test('the release notes name the licence, the attribution, the timestamp and the
   );
 });
 
-test('with the other sources, the notes credit the school register and PTV with their licences', () => {
+test('with the other sources, the notes credit each with its licence', () => {
   const notes = releaseNotes('2026-12-18T21:21:19Z', ['summary.json'], {
     schools: {
       name: 'Tilastokeskus, oppilaitosrekisteri',
@@ -38,7 +38,20 @@ test('with the other sources, the notes credit the school register and PTV with 
       readDate: '2026-12-23',
       licence: 'CC0-1.0',
     },
+    transit: {
+      readDate: '2026-12-24',
+      timetables: [
+        { name: 'Fintraffic / digitraffic.fi', url: 'https://a.test/r.zip', lastDay: '2027-12-31' },
+        { name: 'HSL', url: 'https://a.test/h.zip', lastDay: '2027-02-20' },
+        { name: 'Tampereen kaupunki', url: 'https://a.test/t.zip', lastDay: '2027-02-21' },
+      ],
+      licence: 'CC-BY-4.0',
+    },
   });
+  assert.match(
+    notes,
+    /timetables of Fintraffic \/ digitraffic\.fi \(.*\), HSL \(.*\), Tampereen kaupunki \(.*\), read on 2026-12-24, licensed under CC BY 4\.0\./,
+  );
   assert.match(
     notes,
     /Tilastokeskus' register of educational institutions \(statistics year 2025\), licensed under CC BY 4\.0/,
@@ -187,6 +200,48 @@ test('the report gives the school and daycare layers with their changes and gaps
   assert.match(lines, /- Kuokkala: 1\.2 km \/ 1\.1 km, school, nearest Kuokkalan koulu/);
 });
 
+test('the report gives the stations and stops, what was left out and the timetables', () => {
+  const zones = { bands: [0.5, 1, 21], features: 3 };
+  const entry = { unsnapped: [], zones, rare: [], abroad: [] };
+  const counts = [
+    { kind: 'metroasema', source: 'hsl', count: 30 },
+    { kind: 'raitiovaunupysäkki', source: 'tampere', count: 33 },
+  ];
+  const result = {
+    summary: {
+      source: {},
+      network: {},
+      sources: {
+        ptv: {},
+        transit: { readDate: '2026-12-24', timetables: [{ name: 'HSL', lastDay: '2027-02-20' }] },
+      },
+      layers: {
+        shops: { ...entry, total: 1, byKind: {}, byChain: {}, excluded: {} },
+        rail: {
+          ...entry,
+          total: 195,
+          counts: [{ kind: 'juna-asema', source: 'digitraffic', count: 195 }],
+          rare: [{ id: 'digitraffic:HMA', name: 'Hamina', days: 5 }],
+          abroad: [{ id: 'digitraffic:HPA', name: 'Haaparanta pohjoinen', days: 30 }],
+        },
+        tram: { ...entry, total: 63, counts },
+      },
+    },
+    references: [],
+  } as unknown as PipelineResult;
+  const lines = reportLines(result, {
+    tag: 'layers-2026-11-19-0123abcd',
+    layers: { rail: 197 },
+  }).join('\n');
+  assert.match(lines, /Railway stations: 195 \(-2 since layers-2026-11-19-0123abcd\)\./);
+  assert.match(lines, /fewer than 8 of 30 days: Hamina \(5\)\n- left out, outside Finland: Haa/);
+  assert.match(lines, /Metro stations and tram stops: 63 \(first release\)\./);
+  assert.match(lines, /metroasema hsl 30, raitiovaunupysäkki tampere 33/);
+  assert.match(lines, /fewer than 8 of 30 days: none/);
+  assert.match(lines, /Timetables read on 2026-12-24: HSL until 2027-02-20\./);
+  assert.deepEqual(layerCounts(result, undefined, new Map()).tram, counts);
+});
+
 test('the result file counts each layer, its change and the municipalities PTV lacks, by name', () => {
   const place = { type: 'node', id: 1, name: null };
   const result = {
@@ -256,6 +311,13 @@ test('the recorded reference points name known layers, three or more for each, w
       `${p.name}: outside Finland`,
     );
   }
-  assert.deepEqual([...layers.keys()].sort(), ['daycare', 'school', 'shops', 'upper']);
+  assert.deepEqual([...layers.keys()].sort(), [
+    'daycare',
+    'rail',
+    'school',
+    'shops',
+    'tram',
+    'upper',
+  ]);
   for (const [layer, n] of layers) assert.ok(n >= 3, `${layer}: ${n} reference points`);
 });

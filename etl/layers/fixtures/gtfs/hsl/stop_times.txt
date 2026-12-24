@@ -1,0 +1,8 @@
+﻿trip_id,arrival_time,departure_time,stop_id,stop_sequence,stop_headsign,pickup_type,drop_off_type
+t2,08:00:00,08:00:00,1010419,0,"Itäkeskus, metro",0,0
+t2,08:01:00,08:01:00,1010420,1,"Itäkeskus, metro",0,0
+t15,08:02:00,08:02:00,1457401,2,"Itäkeskus, metro",0,0
+t15,08:03:00,08:03:00,1457402,3,"Itäkeskus, metro",0,0
+m1,08:04:00,08:04:00,1453601,4,"Itäkeskus, metro",0,0
+m1,08:05:00,08:05:00,1453602,5,"Itäkeskus, metro",0,0
+k1,08:06:00,08:06:00,1010419,6,"Itäkeskus, metro",0,0
