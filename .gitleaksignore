@@ -1,0 +1,7 @@
+# Findings of the secret scan that are not secrets, one fingerprint per finding.
+# Public building identifiers (building_key) from Ryhti's open permit service, in test data.
+f4286e50c2abbf14bae3832c9ca317d158e4bb20:etl/buildings/permits.test.ts:generic-api-key:42
+f4286e50c2abbf14bae3832c9ca317d158e4bb20:etl/buildings/fixtures/permits-page1.json:generic-api-key:17
+f4286e50c2abbf14bae3832c9ca317d158e4bb20:etl/buildings/fixtures/permits-page1.json:generic-api-key:61
+f4286e50c2abbf14bae3832c9ca317d158e4bb20:etl/buildings/fixtures/permits-page2.json:generic-api-key:17
+f4286e50c2abbf14bae3832c9ca317d158e4bb20:etl/buildings/fixtures/permits-page2.json:generic-api-key:61
