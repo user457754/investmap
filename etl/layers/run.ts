@@ -6,8 +6,7 @@
 // Reads the school register and the PTV daycares, then runs the whole pipeline over every layer
 // and its checks. When the assets differ from those in
 // data/layers.lock.json, writes them to .cache/shops/<tag>/, rewrites that lock file and prints
-// how to publish the release; otherwise writes nothing. Until a layer release is locked, the
-// shop count of data/shops.lock.json is the previous count the checks compare with. With --result, the outcome is also written
+// how to publish the release; otherwise writes nothing. With --result, the outcome is also written
 // to <file> as JSON for the scheduled update workflow, in the same form as the statistics update.
 // Needs osmium-tool and GDAL, and network access to the school register, PTV and the locked
 // postal code geometry.
@@ -28,8 +27,6 @@ import {
   layersReleaseTag,
   layersReleaseTitle,
   parseLayersLock,
-  parseShopsLock,
-  SHOPS_LOCK,
   type LayersLock,
 } from './lock.ts';
 import { loadMunicipalityLookup } from './municipality-lookup.ts';
@@ -72,27 +69,14 @@ export interface LayerCounts {
   daycares?: DaycareCounts;
 }
 
-/** The count and tag a run compares with: the locked layer release, else the shop release. */
-export interface Previous {
-  tag: string;
-  /** Places per layer id. */
-  layers: Record<string, number>;
-  /** Set only for a locked layer release; an older shop release never equals new assets. */
-  lock?: LayersLock;
-}
+/** The counts and tag a run compares with: those of the locked layer release. */
+export type Previous = Pick<LayersLock, 'tag' | 'layers'>;
 
-export function readPrevious(root: string): Previous | undefined {
-  const layersPath = join(root, LAYERS_LOCK);
-  if (existsSync(layersPath)) {
-    const lock = parseLayersLock(JSON.parse(readFileSync(layersPath, 'utf8')), LAYERS_LOCK);
-    return { tag: lock.tag, layers: lock.layers, lock };
-  }
-  const shopsPath = join(root, SHOPS_LOCK);
-  if (existsSync(shopsPath)) {
-    const lock = parseShopsLock(JSON.parse(readFileSync(shopsPath, 'utf8')), SHOPS_LOCK);
-    return { tag: lock.tag, layers: { shops: lock.shops } };
-  }
-  return undefined;
+export function readPrevious(root: string): LayersLock | undefined {
+  const path = join(root, LAYERS_LOCK);
+  return existsSync(path)
+    ? parseLayersLock(JSON.parse(readFileSync(path, 'utf8')), LAYERS_LOCK)
+    : undefined;
 }
 
 export function releaseNotes(
@@ -311,7 +295,7 @@ export async function run(options: RunOptions): Promise<LayersResultFile> {
   }
 
   let file: LayersResultFile;
-  if (previous?.lock && previous.lock.contentSha256 === result.contentSha256) {
+  if (previous?.contentSha256 === result.contentSha256) {
     rmSync(staging, { recursive: true, force: true });
     file = {
       status: 'unchanged',

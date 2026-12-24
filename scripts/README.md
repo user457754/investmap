@@ -24,7 +24,8 @@ its size and SHA-256:
   files are made, so the ones that `src/core/map-metrics.ts` names get the same files as any other
   series, in `data/m/`, `data/r/` and `data/p/`, and `data/sources.<hash>.json` names the release.
   It adds no tiles. Without the lock file the build succeeds without these figures.
-- `data/shops.lock.json` (optional) – the grocery shops and their distance zones.
+- `data/layers.lock.json` (optional) – the distance layers: grocery shops, schools and daycares with
+  their distance zones. A layer the release lacks is left out.
 
 ## Published map data
 
@@ -77,8 +78,9 @@ served with immutable caching.
   sources, from `data/stats.lock.json`:
   `{ "release": { "tag", "date" }, "sources": [{ "id", "kind", "updated"?, "fetchedAt" }] }`. The
   release date is the date in the tag; `kind` is `table` or `classification`, and only tables have
-  Statistics Finland's `updated` time. With a grocery shop release it also has
-  `"shops": { "tag", "osm", "count", "url" }`, and with a building release
+  Statistics Finland's `updated` time. With a distance layer release it also has
+  `"shops": { "tag", "osm", "count", "url" }` and, for the schools and daycares,
+  `"places": { "tag", "osm", "url", "schools"?, "daycares"? }`, and with a building release
   `"buildings": { "tag", "date", "url" }`, where `date` is the building package's date, not the
   release's. The app loads it when the view is first opened, not at
   start-up. Every source needs a Finnish name in `src/i18n/fi.ts` (`source.<id>`, a

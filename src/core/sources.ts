@@ -22,12 +22,12 @@ export interface Source {
 
 /** The grocery shop release the shop overlay was built from. */
 export interface ShopSource {
-  /** Release tag, e.g. `layers-2026-12-19-193c281a`, or `shops-…` for a shop-only release. */
+  /** Release tag, e.g. `layers-2026-12-23-396c3536`. */
   tag: string;
   /** OpenStreetMap replication timestamp of the extract, ISO 8601. */
   osm: string;
   count: number;
-  /** The release page, e.g. `https://github.com/o/r/releases/tag/shops-2026-12-19-193c281a`. */
+  /** The release page, e.g. `https://github.com/o/r/releases/tag/layers-2026-12-23-396c3536`. */
   url: string;
 }
 
@@ -95,7 +95,6 @@ export function releaseDate(tag: string): string {
   return date;
 }
 
-const SHOPS_TAG = /^(?:shops|layers)-\d{4}-\d{2}-\d{2}-[0-9a-f]{8}$/;
 const LAYERS_TAG = /^layers-\d{4}-\d{2}-\d{2}-[0-9a-f]{8}$/;
 const BUILDINGS_TAG = /^buildings-\d{4}-\d{2}-\d{2}-[0-9a-f]{8}$/;
 const RELEASE_PAGE = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/releases\/tag\/([\w.-]+)$/;
@@ -174,7 +173,7 @@ function shopSourceField(shops: unknown, fail: () => never): { shops?: ShopSourc
   if (shops === undefined) return {};
   if (!isObject(shops)) return fail();
   const { tag, osm, count, url } = shops;
-  if (typeof tag !== 'string' || !SHOPS_TAG.test(tag)) fail();
+  if (typeof tag !== 'string' || !LAYERS_TAG.test(tag)) fail();
   if (!isIsoTime(osm)) fail();
   if (typeof count !== 'number' || !Number.isInteger(count) || count < 0) fail();
   if (typeof url !== 'string' || RELEASE_PAGE.exec(url)?.[1] !== tag) fail();

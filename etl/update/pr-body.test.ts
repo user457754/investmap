@@ -111,7 +111,7 @@ test('a layer update: its own title, the review steps first, then the release an
   assert.ok(body.includes('changes only `data/layers.lock.json`; the site'));
   assert.match(body, /Open Database License 1\.0.*CC BY 4\.0.*CC0 1\.0/);
   assert.ok(body.includes(`\`\`\`\n${result.report}\n\`\`\`\n`));
-  assert.ok(!body.includes('statistics') && !body.includes('shops.lock.json'));
+  assert.ok(!body.includes('statistics'));
 });
 
 test('a layer update gives the count of each layer, its change and its places without a road', () => {
@@ -155,11 +155,6 @@ test('a long layer report is shortened, and every municipality is still named', 
   const body = layersBody(result);
   assert.ok(body.length < BODY_LIMIT, `${body.length}`);
   assert.ok(body.includes('Pitkänimikunta307 1.') && body.includes('[Report shortened'));
-});
-
-test('the first layer update says that it removes the shop lock file', () => {
-  const body = layersBody(layersResult({ since: 'shops-2026-12-19-37fb5cd9' }));
-  assert.ok(body.includes('adds `data/layers.lock.json` and removes `data/shops.lock.json`'));
 });
 
 test('a statistics result is not described as layers', () => {
