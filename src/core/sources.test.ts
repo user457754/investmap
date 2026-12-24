@@ -83,6 +83,12 @@ describe('sources file', () => {
       url: 'https://github.com/o/r/releases/tag/shops-2026-12-19-193c281a',
     };
     assert.deepEqual(parseSources({ ...FILE, shops }), { ...FILE, shops });
+    const layers = {
+      ...shops,
+      tag: 'layers-2027-01-03-0123abcd',
+      url: 'https://github.com/o/r/releases/tag/layers-2027-01-03-0123abcd',
+    };
+    assert.deepEqual(parseSources({ ...FILE, shops: layers }).shops, layers);
     for (const bad of [
       { tag: 'stats-2026-12-19-193c281a' },
       { osm: 'yesterday' },
@@ -93,6 +99,30 @@ describe('sources file', () => {
       fails({ ...FILE, shops: { ...shops, ...bad } });
     }
     fails({ ...FILE, shops: 'shops' });
+  });
+
+  test('the schools and daycares of a layer release are accepted and checked', () => {
+    const places = {
+      tag: 'layers-2026-12-23-396c3536',
+      osm: '2026-12-22T21:21:12Z',
+      url: 'https://github.com/o/r/releases/tag/layers-2026-12-23-396c3536',
+      schools: { year: 2025, school: 1965, upper: 373 },
+      daycares: { read: '2026-12-23', count: 3441 },
+    };
+    assert.deepEqual(parseSources({ ...FILE, places }), { ...FILE, places });
+    const { daycares, ...schoolsOnly } = places;
+    assert.deepEqual(parseSources({ ...FILE, places: schoolsOnly }).places, schoolsOnly);
+    for (const bad of [
+      { tag: 'shops-2026-12-23-396c3536' },
+      { osm: 'yesterday' },
+      { url: 'https://example.com/releases/tag/layers-2026-12-23-396c3536' },
+      { schools: { ...places.schools, year: '2025' } },
+      { schools: { ...places.schools, upper: -1 } },
+      { daycares: { ...daycares, read: '23.12.2026' } },
+      { daycares: [] },
+    ]) {
+      fails({ ...FILE, places: { ...places, ...bad } });
+    }
   });
 
   test('the newest table update is the latest date', () => {

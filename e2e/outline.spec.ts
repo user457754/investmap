@@ -30,9 +30,9 @@ const SWITCH = { timeout: 30_000 };
 // The default software rendering leaves white rectangles in some screenshots of the map.
 test.use({ launchOptions: { args: ['--use-angle=swiftshader'] } });
 // Every point looked at is a query of the map, which takes a while on a slow machine.
-test.setTimeout(120_000);
+test.setTimeout(180_000);
 
-async function openMap(page: Page, hash: string): Promise<string[]> {
+async function openMap(page: Page, hash: string, layers = ['shops']): Promise<string[]> {
   const errors: string[] = [];
   const local = new URL(test.info().project.use.baseURL ?? '').host;
   page.on('pageerror', (error) => errors.push(error.message));
@@ -40,10 +40,13 @@ async function openMap(page: Page, hash: string): Promise<string[]> {
     new URL(route.request().url()).host === local ? route.fallback() : route.abort(),
   );
   await page.goto(`/?e2e#${hash}`);
-  await expect(page.locator('#legend-heading')).toHaveText('2 ehtoa', SWITCH);
+  await expect(page.locator('#legend-heading')).toHaveText(`${layers.length + 1} ehtoa`, SWITCH);
   await page.waitForFunction(
-    () => (window as unknown as E2eWindow).__investmap?.map.getLayer('shops-dim') !== undefined,
-    undefined,
+    (ids) => {
+      const map = (window as unknown as E2eWindow).__investmap?.map;
+      return ids.every((id) => map?.getLayer(`${id}-dim`) !== undefined);
+    },
+    layers,
     SWITCH,
   );
   await settle(page);
@@ -67,12 +70,12 @@ async function settle(page: Page): Promise<void> {
 
 /**
  * Compares the screen with the zones under it, on a grid of points 4 px apart in the middle of the
- * map. A point is met when it lies in a zone within the distance and in an area that meets the
- * statistic. Returns how many places have the outline's colour near them, and how many were
+ * map. A point is met when it lies in a zone of every layer in `layers` within its distance and in an
+ * area that meets the statistic. Returns how many places have the outline's colour near them, and how many were
  * looked at: `edge`, met points beside an unmet one, and `inner`, borders between two bands with
- * nothing unmet around.
+ * nothing unmet around. `partly` are points in only some layers' zones, with nothing met around.
  */
-async function compare(page: Page) {
+async function compare(page: Page, layers: readonly string[]) {
   // Only the map: the controls cover much of it on a phone.
   const showOnlyMap = (only: boolean) =>
     page.evaluate((hide) => {
@@ -83,80 +86,104 @@ async function compare(page: Page) {
   await showOnlyMap(true);
   const png = (await page.screenshot()).toString('base64');
   await showOnlyMap(false);
-  return page.evaluate(async (data) => {
-    const map = (window as unknown as E2eWindow).__investmap?.map;
-    if (!map) throw new Error('no map');
-    const image = new Image();
-    image.src = `data:image/png;base64,${data}`;
-    await image.decode();
-    const canvas = document.createElement('canvas');
-    canvas.width = image.width;
-    canvas.height = image.height;
-    const ctx = canvas.getContext('2d', { willReadFrequently: true });
-    if (!ctx) throw new Error('no canvas');
-    ctx.drawImage(image, 0, 0);
-    const box = map.getCanvas().getBoundingClientRect();
-    const scale = image.width / innerWidth;
-    const orangeNear = (x: number, y: number, r: number) => {
-      const side = Math.round(2 * r * scale);
-      const left = Math.round((box.left + x - r) * scale);
-      const top = Math.round((box.top + y - r) * scale);
-      const px = ctx.getImageData(left, top, side, side).data;
-      for (let i = 0; i < px.length; i += 4) {
-        const [red = 0, green = 0, blue = 0] = px.subarray(i, i + 3);
-        if (red > 230 && Math.abs(green - 176) < 25 && blue < 60) return true;
-      }
-      return false;
-    };
+  return page.evaluate(
+    async ([data, ids]) => {
+      const map = (window as unknown as E2eWindow).__investmap?.map;
+      if (!map) throw new Error('no map');
+      const image = new Image();
+      image.src = `data:image/png;base64,${data}`;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = image.width;
+      canvas.height = image.height;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      if (!ctx) throw new Error('no canvas');
+      ctx.drawImage(image, 0, 0);
+      const box = map.getCanvas().getBoundingClientRect();
+      const scale = image.width / innerWidth;
+      const orangeNear = (x: number, y: number, r: number) => {
+        const side = Math.round(2 * r * scale);
+        const left = Math.round((box.left + x - r) * scale);
+        const top = Math.round((box.top + y - r) * scale);
+        const px = ctx.getImageData(left, top, side, side).data;
+        for (let i = 0; i < px.length; i += 4) {
+          const [red = 0, green = 0, blue = 0] = px.subarray(i, i + 3);
+          if (red > 230 && Math.abs(green - 176) < 25 && blue < 60) return true;
+        }
+        return false;
+      };
 
-    const kmAt = (at: [number, number]): number | null => {
-      const zone = map.queryRenderedFeatures(at, { layers: ['shops-dim'] })[0];
-      const area = zone && map.queryRenderedFeatures(at, { layers: ['cond-0'] })[0];
-      return zone && area ? Number(zone.properties['km']) : null;
-    };
-    /** Looks at every pixel: a corner of an unmet place can fall between the grid's points. */
-    const unmetNear = (x: number, y: number, r: number) => {
-      for (let dy = -r; dy <= r; dy++) {
-        for (let dx = -r; dx <= r; dx++) if (kmAt([x + dx, y + dy]) === null) return true;
-      }
-      return false;
-    };
+      /** The layers' bands at a point; null where one is missing or the statistic is not met. */
+      const bandsAt = (at: [number, number]): string | null => {
+        const bands: unknown[] = [];
+        for (const id of ids) {
+          const zone = map.queryRenderedFeatures(at, { layers: [`${id}-dim`] })[0];
+          if (!zone) return null;
+          bands.push(zone.properties['km']);
+        }
+        const area = map.queryRenderedFeatures(at, { layers: ['cond-0'] })[0];
+        return area ? bands.join() : null;
+      };
+      const inSome = (at: [number, number]) =>
+        ids.some((id) => map.queryRenderedFeatures(at, { layers: [`${id}-dim`] }).length > 0);
+      /** Looks at every pixel: a corner of an unmet place can fall between the grid's points. */
+      const unmetNear = (x: number, y: number, r: number) => {
+        for (let dy = -r; dy <= r; dy++) {
+          for (let dx = -r; dx <= r; dx++) if (bandsAt([x + dx, y + dy]) === null) return true;
+        }
+        return false;
+      };
 
-    const STEP = 4;
-    const cols = 60;
-    const rows = 45;
-    const x0 = box.width / 2 - (cols * STEP) / 2;
-    const y0 = box.height / 2 - (rows * STEP) / 2;
-    const km: (number | null)[][] = [];
-    for (let r = 0; r < rows; r++) {
-      km.push([]);
-      for (let c = 0; c < cols; c++) {
-        const at: [number, number] = [x0 + c * STEP, y0 + r * STEP];
-        km[r]?.push(kmAt(at));
+      const STEP = 4;
+      const cols = 60;
+      const rows = 45;
+      const x0 = box.width / 2 - (cols * STEP) / 2;
+      const y0 = box.height / 2 - (rows * STEP) / 2;
+      const bands: (string | null)[][] = [];
+      for (let r = 0; r < rows; r++) {
+        bands.push([]);
+        for (let c = 0; c < cols; c++) {
+          const at: [number, number] = [x0 + c * STEP, y0 + r * STEP];
+          bands[r]?.push(bandsAt(at));
+        }
       }
-    }
-    const result = { edge: 0, edgeOutlined: 0, inner: 0, innerOutlined: 0 };
-    for (let r = 3; r < rows - 3; r++) {
-      for (let c = 3; c < cols - 3; c++) {
-        const here = km[r]?.[c] ?? null;
-        if (here === null) continue;
-        const right = km[r]?.[c + 1] ?? null;
-        const [x, y] = [x0 + c * STEP, y0 + r * STEP];
-        if (right === null) {
-          result.edge++;
-          if (orangeNear(x + STEP / 2, y, 5)) result.edgeOutlined++;
-        } else if (right !== here) {
-          const around = km.slice(r - 3, r + 4).flatMap((row) => row.slice(c - 3, c + 5));
-          if (around.includes(null)) continue;
-          result.inner++;
-          if (orangeNear(x + STEP / 2, y, 3) && !unmetNear(x + STEP / 2, y, 7)) {
-            result.innerOutlined++;
+      const result = {
+        edge: 0,
+        edgeOutlined: 0,
+        inner: 0,
+        innerOutlined: 0,
+        partly: 0,
+        partlyOutlined: 0,
+      };
+      for (let r = 3; r < rows - 3; r++) {
+        for (let c = 3; c < cols - 3; c++) {
+          const here = bands[r]?.[c] ?? null;
+          const right = bands[r]?.[c + 1] ?? null;
+          const [x, y] = [x0 + c * STEP, y0 + r * STEP];
+          const around = bands.slice(r - 3, r + 4).flatMap((row) => row.slice(c - 3, c + 5));
+          if (here === null) {
+            if (ids.length > 1 && around.every((b) => b === null) && inSome([x, y])) {
+              result.partly++;
+              if (orangeNear(x, y, 3)) result.partlyOutlined++;
+            }
+            continue;
+          }
+          if (right === null) {
+            result.edge++;
+            if (orangeNear(x + STEP / 2, y, 5)) result.edgeOutlined++;
+          } else if (right !== here) {
+            if (around.includes(null)) continue;
+            result.inner++;
+            if (orangeNear(x + STEP / 2, y, 3) && !unmetNear(x + STEP / 2, y, 7)) {
+              result.innerOutlined++;
+            }
           }
         }
       }
-    }
-    return result;
-  }, png);
+      return result;
+    },
+    [png, layers] as const,
+  );
 }
 
 /** Counts the times the outline is drawn from now on. */
@@ -176,12 +203,13 @@ async function countDraws(page: Page): Promise<() => Promise<number>> {
 }
 
 /** Every edge outlined, and no border between two bands; a few dots may cover an edge. */
-async function expectOutline(page: Page): Promise<void> {
-  const seen = await compare(page);
+async function expectOutline(page: Page, layers: readonly string[] = ['shops']) {
+  const seen = await compare(page, layers);
   expect(seen.edge).toBeGreaterThan(20);
   expect(seen.inner).toBeGreaterThan(20);
   expect(seen.edgeOutlined / seen.edge).toBeGreaterThan(0.95);
   expect(seen.innerOutlined).toBe(0);
+  return seen;
 }
 
 test.describe('the outline with a distance layer', () => {
@@ -242,6 +270,19 @@ test.describe('the outline with a distance layer', () => {
       return map.getLayer('cond-edge') !== undefined;
     });
     expect(left).toBe(false);
+  });
+
+  test('Shops and daycares: only where both are near, not a place near just one', async ({
+    page,
+  }) => {
+    const manifest = await (await page.request.get('/data-manifest.json')).text();
+    test.skip(!manifest.includes('"daycare"'), 'built without the daycare layer');
+    const layers = ['shops', 'daycare'];
+    const errors = await openMap(page, `${VIEW.replace('map=10', 'map=11')}&daycare=1`, layers);
+    const seen = await expectOutline(page, layers);
+    expect(seen.partly).toBeGreaterThan(20);
+    expect(seen.partlyOutlined).toBe(0);
+    expect(errors).toEqual([]);
   });
 
   test('A turned and tilted map: still along the edge', async ({ page }) => {

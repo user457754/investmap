@@ -1,0 +1,23 @@
+{
+  "pageNumber": 1,
+  "pageSize": 1000,
+  "pageCount": 2,
+  "itemList": [
+    {
+      "id": "b513a58b-49e7-40f5-874f-d5ccc955b841",
+      "name": "Vesangan päiväkotikoulu"
+    },
+    {
+      "id": "e27f767a-3c62-4260-9463-84121bd6713a",
+      "name": "Höytiän koulu"
+    },
+    {
+      "id": "e352fb35-aae4-4ff9-a1b4-6ce9bf6b2bfa",
+      "name": "Väinönkatu 30, 40100 Jyväskylä"
+    },
+    {
+      "id": "1ebdc4ec-3ec0-4fec-94f8-ab898a6931ce",
+      "name": "Hirvasen koulu, kuraattori ja psykologi"
+    }
+  ]
+}

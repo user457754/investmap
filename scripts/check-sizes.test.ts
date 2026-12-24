@@ -27,6 +27,8 @@ interface FixtureOptions {
   bigFile?: number;
   /** gzip size of the densest shop tile; no shop tiles in the manifest when null. */
   shopTileBytes?: number | null;
+  /** gzip size of the daycare layer's densest tile, 0 for a layer without tiles; no such layer when left out. */
+  daycareTileBytes?: number;
   /** gzip size of the densest municipality tile; no Kunta level in the manifest when null. */
   kuntaTileBytes?: number | null;
   /** The shop overlay imported statically by the entry, as if it were start-up code. */
@@ -46,6 +48,7 @@ function fixture(options: FixtureOptions = {}): string {
   const dir = join(root, String(fixtures++));
   const shopTileBytes = options.shopTileBytes === undefined ? 60_000 : options.shopTileBytes;
   const kuntaTileBytes = options.kuntaTileBytes ?? null;
+  const { daycareTileBytes } = options;
   const files: Record<string, string | Buffer> = {
     '.vite/manifest.json': JSON.stringify({
       'index.html': {
@@ -121,6 +124,9 @@ function fixture(options: FixtureOptions = {}): string {
         : {
             shops: { tiles: 'k/fedcba98/{z}/{x}/{y}.pbf' },
           }),
+      ...(daycareTileBytes === undefined
+        ? {}
+        : { daycare: { tiles: 'k/13572468/{z}/{x}/{y}.pbf' } }),
       ...(kuntaTileBytes === null
         ? {}
         : {
@@ -145,6 +151,10 @@ function fixture(options: FixtureOptions = {}): string {
   if (shopTileBytes !== null) {
     files['k/fedcba98/8/144/72.pbf'] = incompressible(shopTileBytes, 19);
     files['k/fedcba98/10/580/282.pbf'] = incompressible(1_000, 20);
+  }
+  if (daycareTileBytes) {
+    files['k/13572468/8/145/73.pbf'] = incompressible(daycareTileBytes, 26);
+    files['k/13572468/10/581/283.pbf'] = incompressible(1_000, 27);
   }
   if (kuntaTileBytes !== null) {
     files['data/t-kunta-13579bdf/6/36/18.pbf'] = incompressible(kuntaTileBytes, 23);
@@ -225,8 +235,8 @@ describe('measure', () => {
   });
 
   it('reports the largest shop tile, apart from the area tiles', () => {
-    assert.deepEqual(m.get('shopTile')?.files, ['k/fedcba98/8/144/72.pbf']);
-    assert.equal(m.get('shopTile')?.budget, 100_000);
+    assert.deepEqual(m.get('layerTile')?.files, ['k/fedcba98/8/144/72.pbf']);
+    assert.equal(m.get('layerTile')?.budget, 100_000);
     assert.deepEqual(m.get('tile')?.files, ['t/89abcdef/4/9/4.pbf']);
   });
 
@@ -254,7 +264,7 @@ describe('budgets', () => {
     assert.equal(report.problems.length, 1);
     assert.match(
       report.problems[0] ?? '',
-      /shopTile k\/fedcba98\/8\/144\/72\.pbf is 130\.\d\d KB, over 100\.00 KB/,
+      /layerTile k\/fedcba98\/8\/144\/72\.pbf is 130\.\d\d KB, over 100\.00 KB/,
     );
   });
 
@@ -280,7 +290,40 @@ describe('budgets', () => {
   it('a build without shop tiles skips the shop tile budget', () => {
     const report = measure(fixture({ shopTileBytes: null }));
     assert.deepEqual(report.problems, []);
-    assert.ok(!report.measurements.some((m) => m.name === 'shopTile'));
+    assert.ok(!report.measurements.some((m) => m.name === 'layerTile'));
+    assert.deepEqual(report.layers, []);
+  });
+
+  it("reports each layer's tile count, largest tile and total size", () => {
+    const report = measure(fixture({ daycareTileBytes: 80_000 }));
+    assert.deepEqual(report.problems, []);
+    assert.deepEqual(
+      report.layers.map((l) => [l.id, l.tiles, l.largest.path, Math.round(l.totalBytes / 1000)]),
+      [
+        ['shops', 2, 'k/fedcba98/8/144/72.pbf', 61],
+        ['daycare', 2, 'k/13572468/8/145/73.pbf', 81],
+      ],
+    );
+    assert.match(
+      formatReport(report),
+      /^layer daycare +80\.\d\d KB +100\.00 KB +ok +2 tiles, 0\.1 MB in all, largest: k\/13572468\/8\/145\/73\.pbf$/m,
+    );
+  });
+
+  it('a too-big tile in another layer than the shops fails, naming it', () => {
+    const report = measure(fixture({ daycareTileBytes: 101_000 }));
+    assert.equal(report.problems.length, 1);
+    assert.match(
+      report.problems[0] ?? '',
+      /layerTile k\/13572468\/8\/145\/73\.pbf is 101\.\d\d KB, over 100\.00 KB/,
+    );
+    assert.match(formatReport(report), /^layer daycare .* OVER /m);
+  });
+
+  it('a layer the manifest names without tiles fails, also when another layer has tiles', () => {
+    assert.deepEqual(measure(fixture({ daycareTileBytes: 0 })).problems, [
+      'layer daycare: no tiles found',
+    ]);
   });
 
   it('a build with the Kunta level reports its largest municipality tile apart from the area tiles', () => {

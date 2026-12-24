@@ -11,6 +11,6 @@ test('the first step reads 500 m and the others N km', () => {
 });
 
 test('the legend uses the same text', () => {
-  assert.equal(shopsLayer.texts.legend(0.5), 'Kirkas alue: ruokakauppa alle 500 m tietä pitkin');
-  assert.equal(shopsLayer.texts.legend(10), 'Kirkas alue: ruokakauppa alle 10 km tietä pitkin');
+  assert.equal(shopsLayer.texts.within(0.5), 'ruokakauppa alle 500 m');
+  assert.equal(shopsLayer.texts.within(10), 'ruokakauppa alle 10 km');
 });

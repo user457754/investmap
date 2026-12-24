@@ -45,7 +45,7 @@ jobs:
       - name: Format check
         run: npm run format:check
 
-      - name: Install GDAL (the shop tile script's zone cutting is tested with it)
+      - name: Install GDAL (the layer tile script's zone cutting is tested with it)
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends gdal-bin
@@ -128,17 +128,17 @@ jobs:
           echo "$version"
           [ "$version" = "tippecanoe v2.53.0" ]
 
-      - name: Install GDAL (cuts the shop zones along the postal code areas)
+      - name: Install GDAL (cuts the distance layers' zones along the postal code areas)
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends gdal-bin
 
-      # Cutting takes minutes; the result depends only on the shop release and the geometry.
-      - name: Restore the cut shop zones
+      # Cutting takes minutes; the result depends only on the layer release and the geometry.
+      - name: Restore the cut zones
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .cache/shop-split
-          key: shop-split-${{ hashFiles('data/shops.lock.json', 'data/geometry.lock.json') }}
+          key: shop-split-${{ hashFiles('data/layers.lock.json', 'data/shops.lock.json', 'data/geometry.lock.json') }}
 
       - name: Build site
         run: npm run build

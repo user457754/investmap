@@ -13,7 +13,7 @@ import {
   mergeMunicipalities,
   type Layer,
 } from './kunta-tiles.ts';
-import { SPLIT_SQL } from './shop-tiles.ts';
+import { SPLIT_SQL } from './layer-tiles.ts';
 
 /** A square of `size` degrees with its south-west corner at (lon, lat). */
 const square = (lon: number, lat: number, size = 0.01) => [

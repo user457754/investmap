@@ -5,7 +5,7 @@ The data pipeline. TypeScript scripts, run by Node directly, that:
 1. **fetch** the Paavo geometry (WFS) and the statistics tables (PxWeb file interface, `.px`);
 2. **normalise** the postal code level tables into series joined to the current postal code areas, check them with data tests (area counts, coverage, value ranges, no suppression markers as values, leading zeros kept) and package them as a GitHub Release asset;
 3. compute **derived figures** (change percentages, percentiles, reference values, rent areas);
-4. build the **grocery shops** and their road distance zones from OpenStreetMap (`shops/`).
+4. build the **distance layers**, today the grocery shops, and their road distance zones from OpenStreetMap (`layers/`).
 
 A monthly workflow keeps the statistics current (see *Monthly update workflow* below). Derived figures arrive in a later change.
 
@@ -179,31 +179,53 @@ Paavo tables must have exactly the geometry areas; their whole-country row (`SSS
 
 Paavo tables of a new publication year use the new postal code division. Update the geometry first (below), then fetch and normalise: the run fails if the Paavo classification year does not match the geometry vintage, or if Paavo and geometry areas differ. The new vintage also selects the new municipality → region correspondence, and the price and rent area lists are checked against the new areas, so expect to review their acknowledged codes as well.
 
-## Grocery shops and road distance zones (`shops/`)
+## Distance layers (`layers/`)
 
-The map can show Finland's grocery shops and, for 500 m and any whole distance from 1 to 20 km, where a shop is within that distance by road. The data comes from OpenStreetMap through Geofabrik's daily Finland extract (`finland-latest.osm.pbf`, about 0.8 GB), or, when Geofabrik refuses or fails, the same daily extract from the OpenStreetMap France mirror. The pipeline clips either to the committed boundary `etl/shops/finland.poly` (Geofabrik's Finland polygon), so both give the same area.
+The map can show, for 500 m and any whole distance from 1 to 20 km, where a place of a layer is within that distance by road. Today there is one layer, the grocery shops (`shops`, "Ruokakaupat"). Schools (Statistics Finland's register of educational institutions) and daycares (Suomi.fi-palvelutietovaranto, filled from OpenStreetMap) are planned as further layers; their sources and licences are listed below so the release can credit them when they arrive.
+
+The road data comes from OpenStreetMap through Geofabrik's daily Finland extract (`finland-latest.osm.pbf`, about 0.8 GB), or, when Geofabrik refuses or fails, the same daily extract from the OpenStreetMap France mirror. The pipeline clips either to the committed boundary `etl/layers/finland.poly` (Geofabrik's Finland polygon), so both give the same area.
 
 **Tools:** `osmium-tool` (1.18 or later) and GDAL (`gdal-bin`, 3.8 or later), installed from the Ubuntu packages in the update job; locally `apt install osmium-tool gdal-bin`. No npm dependency processes the data.
 
-**Pipeline** (`npm run etl:shops -- --pbf <extract> --repo <owner/name>`):
+**Pipeline** (`npm run etl:shops -- --pbf <extract> --repo <owner/name>`): the extract is filtered, clipped and loaded, and the road graph, the raster grid and the Finland mask are built, once for all layers. Then each layer runs on its own, one after another, so memory stays at about one layer's worth:
 
-1. `osmium tags-filter` keeps the car road types (motorway to service roads), ferries and `shop=supermarket|grocery|convenience`; `osmium cat -f opl` writes them as text.
-2. `load.ts` reads the OPL into sorted typed arrays and an undirected road graph. Private and no-access roads are left out, and a ferry counts only when it carries cars (`motor_vehicle=yes` or `motorcar=yes`). One-way rules are ignored.
-3. `select.ts` and `chains.ts` decide which shops count: supermarkets and groceries; convenience shops of a listed grocery chain (by `brand:wikidata` or `brand`); and convenience shops without any brand unless their name looks like a kiosk or a fuel station's shop. Closed shops and fuel stations' shops never count. A node inside its building counts once.
-4. `distance.ts` joins each shop to the nearest road within 500 m and runs one Dijkstra search from all shops at once, up to 20 km. All distances are in ETRS-TM35FIN metres (`tm35fin.ts`).
-5. `raster.ts` gives every 100 m cell within 300 m of a road point that point's road distance plus the straight line, and cuts the cells into a 500 m band, labelled 0.5, and whole kilometre bands 1–20. The byte codes count half kilometres (1 up to 0.5 km, 2k up to k km, 42 for band 21), and `polygons.ts` writes each band's label `km` as code / 2. Every other cell inside `finland.poly` gets band 21: no shop within 20 km by road, or further than 300 m from a road. The map dims everything beyond the chosen distance, so band 21 makes remote places dim too.
+1. `osmium tags-filter` keeps the car road types (motorway to service roads), ferries, `shop=supermarket|grocery|convenience` and `amenity=kindergarten`; `osmium cat -f opl` writes them as text.
+2. `load.ts` reads the OPL into sorted typed arrays and an undirected road graph, and keeps the shops and the kindergartens apart. Private and no-access roads are left out, and a ferry counts only when it carries cars (`motor_vehicle=yes` or `motorcar=yes`). One-way rules are ignored.
+3. Each layer's `points` gives its places. For shops, `select.ts` and `chains.ts` decide which count: supermarkets and groceries; convenience shops of a listed grocery chain (by `brand:wikidata` or `brand`); and convenience shops without any brand unless their name looks like a kiosk or a fuel station's shop. Closed shops and fuel stations' shops never count. A node inside its building counts once.
+4. Per layer, `distance.ts` joins each place to the nearest road within 500 m and runs one Dijkstra search from all of them at once, up to 20 km. All distances are in ETRS-TM35FIN metres (`tm35fin.ts`).
+5. `raster.ts` gives every 100 m cell within 300 m of a road point that point's road distance plus the straight line, and cuts the cells into a 500 m band, labelled 0.5, and whole kilometre bands 1–20. The byte codes count half kilometres (1 up to 0.5 km, 2k up to k km, 42 for band 21), and `polygons.ts` writes each band's label `km` as code / 2. Every other cell inside `finland.poly` gets band 21: no place of the layer within 20 km by road, or further than 300 m from a road. The map dims everything beyond the chosen distance, so band 21 makes remote places dim too.
 6. `polygons.ts` runs `gdal_polygonize` and `ogr2ogr` (simplified by 15 m, WGS84, 5 decimals) and writes the sorted, gzipped GeoJSON.
-7. `check.ts` fails the run, writing nothing, unless there are 2,300–5,000 shops and no more than 10 % fewer than in the locked release, everything is within Finland, band 0.5, all 20 whole km bands and band 21 exist, there are at least 20 car ferries, and every point in `reference.json` is within 15 % or 1 km of its recorded road distance.
+7. `check.ts` fails the run, writing nothing, unless every layer passes its own checks (for shops: 2,300–5,000 shops and no more than 10 % fewer than in the locked release), everything is within Finland, band 0.5, all 20 whole km bands and band 21 exist, there are at least 20 car ferries, and every point in `reference.json` is within 15 % or 1 km of its recorded road distance.
 
-**Release:** `shops-<YYYY-MM-DD>-<sha8>`, where `sha8` comes from the assets' contents, with `shops.geojson.gz` (points with OSM type, id, kind, name and chain), `zones.geojson.gz` (non-overlapping band polygons with `km` 0.5 and 1–20, and 21 beyond 20 km) and `summary.json` (the extract's URL, size, SHA-256, MD5 and OpenStreetMap timestamp, counts by kind and chain, what was left out, shops without a road, the network's length, the tool versions and the licence). The same extract gives byte-identical assets. `data/shops.lock.json` names the tag and every asset's URL, size and SHA-256; `npm run etl:verify-release -- --kind shops` checks a published release against it.
+**Sources and licences per layer:**
 
-**Licence:** the shops and the zones are derived from OpenStreetMap and published under the Open Database License 1.0, © OpenStreetMap contributors, in files separate from the statistics (CC BY 4.0). The release is where the derived database is offered.
+| Layer | Places from | Licence of the places |
+| --- | --- | --- |
+| `shops` (Ruokakaupat) | OpenStreetMap `shop=*` | ODbL 1.0, © OpenStreetMap contributors |
+| Schools (planned) | Statistics Finland, register of educational institutions (WFS `oppilaitokset:oppilaitokset`) | CC BY 4.0, Tilastokeskus |
+| Daycares (planned) | Suomi.fi-palvelutietovaranto, filled with OpenStreetMap `amenity=kindergarten` | CC0 (Suomi.fi-palvelutietovaranto terms of 17.9.2025, section 7), credited as "Suomi.fi-palvelutietovaranto"; the OpenStreetMap fill is ODbL 1.0 |
 
-**Monthly update:** the jobs `shops-update`, `shops-publish` and `shops-report` of the monthly workflow do the same as the statistics jobs, with the branch `etl/shops-update`, the pull request *Update grocery shops to &lt;tag&gt;* and the issue label `shops-update`. They run on their own: a statistics failure does not stop them, and a shop failure does not stop the statistics. The update job retries each source, also on refused connections, falls back to the mirror, checks the extract against its source's MD5 and runs `npm run etl:shops:smoke` before the real data.
+Every layer's zones are derived from OpenStreetMap roads, so the release is published under the Open Database License 1.0, © OpenStreetMap contributors, crediting every other source, in files separate from the statistics (CC BY 4.0). The release is where the derived database is offered.
 
-**Smoke test** (`npm run etl:shops:smoke`, needs the tools; not part of `npm run check`): runs the whole pipeline twice on the hand-made network in `shops/fixtures/smoke.opl` and checks byte-identical assets, non-overlapping bands 0.5 and 1…N, band 21 for the rest of the fixture, the shop rules and the expected road distances, including across a car ferry.
+**Release:** `layers-<YYYY-MM-DD>-<sha8>`, titled "Distance layers <date>", where `sha8` comes from every asset's name and content hash. Per layer it holds `<layer>.points.geojson.gz` (for shops: points with OSM type, id, kind, name and chain) and `<layer>.zones.geojson.gz` (non-overlapping band polygons with `km` 0.5 and 1–20, and 21 beyond 20 km), and once `summary.json`: the extract's URL, size, SHA-256, MD5 and OpenStreetMap timestamp, the network's length, the tool versions, the grid, the licence, and under `layers.<id>` each layer's label, counts (for shops by kind and chain), what was left out and places without a road. The same extract gives byte-identical assets. The run writes the release files to `.cache/shops/<tag>/`, rewrites `data/layers.lock.json` (the tag, the OpenStreetMap timestamp, each layer's count and every asset's URL, size and SHA-256) and prints the `gh release create` command.
 
-**Reference points:** `shops/reference.json` holds about 20 places with the road distance to their nearest shop, measured once with a public road router when the list was made. When a point fails, the run names both distances and both shops: a closed or new shop is fixed by a reviewed edit of the file, anything else is a bug.
+**Check a published release:** `npm run etl:verify-release -- --kind layers` downloads every asset named in `data/layers.lock.json` and compares its size and SHA-256.
+
+**Transition:** the site build reads `data/layers.lock.json` and builds one tile set per layer the release has, leaving out a layer it lacks. While there is no such file, it reads `data/shops.lock.json` and the older `shops-…` release with `shops.geojson.gz` and `zones.geojson.gz`. Until the first layer release, the committed `data/shops.lock.json` stays, and a run with no `data/layers.lock.json` takes the previous shop count from it.
+
+**Monthly update:** the jobs `layers-update`, `layers-publish` and `layers-report` of the monthly workflow do the same as the statistics jobs, with the branch `etl/layers-update`, the pull request *Update distance layers to &lt;tag&gt;* and the issue label `layers-update`. They run on their own: a statistics failure does not stop them, and a layer failure does not stop the statistics. The update job retries each source, also on refused connections, falls back to the mirror, checks the extract against its source's MD5 and runs `npm run etl:shops:smoke` before the real data. The pull request gives each layer's count, its change and its places without a road, the daycares by source and the municipalities with no PTV daycare, from the `counts` of the run's result file. The first one also removes `data/shops.lock.json`.
+
+**Smoke test** (`npm run etl:shops:smoke`, needs the tools; not part of `npm run check`): runs the whole pipeline twice on the hand-made network in `layers/fixtures/smoke.opl` and checks byte-identical assets, non-overlapping bands 0.5 and 1…N, band 21 for the rest of the fixture, the shop rules and the expected road distances, including across a car ferry.
+
+**Reference points:** `layers/reference.json` holds about 20 places with the road distance to their nearest shop, measured once with a public road router when the list was made. When a point fails, the run names both distances and both shops: a closed or new shop is fixed by a reviewed edit of the file, anything else is a bug.
+
+**Adding a layer:**
+
+1. Write the layer in its own file next to `shops.ts`, implementing `Layer` from `layer.ts`: `id` (as in the release and the app), `label` (its Finnish name), `points(ctx)` (its places in a fixed order, from the loaded extract in `ctx` or from its own source), `check(points, previous)` (problems with the places, given the locked count), `nameOf(point)` (the name a reference point reports) and `write(dir, name, points)` (its points asset).
+2. If its places come from OpenStreetMap, add their tags to `OSMIUM_FILTER` in `pipeline.ts` and keep them apart in `load.ts`, so they never mix into another layer.
+3. Run it in `runPipeline` in `pipeline.ts` with `runLayer`, after the shop layer, and add its entry under `layers` in `summary.ts`. The lock file takes each layer's count from the summary.
+4. Add its reference points, measured by hand with a public road router and dated, and extend the smoke fixture with places of the new kind.
+5. Add unit tests for its selection and checks, and run `npm run check` and `npm run etl:shops:smoke`.
 
 ## Postal code area geometry (`geometry/`)
 

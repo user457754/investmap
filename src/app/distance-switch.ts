@@ -35,7 +35,7 @@ export interface DistanceSwitchOptions {
 }
 
 export interface DistanceSwitches {
-  /** The layers that are on, with their distances. */
+  /** The layers that are on, with their distances, in the order of the switches. */
   distances(): LayerDistances;
   /** Turns the layers in `distances` on at their distance and every other layer off. */
   set(distances: LayerDistances): void;
@@ -126,7 +126,13 @@ export function createDistanceSwitches(options: DistanceSwitchOptions): Distance
   }
 
   return {
-    distances: () => state,
+    distances: () =>
+      Object.fromEntries(
+        DISTANCE_LAYERS.flatMap(({ id }) => {
+          const km = state[id];
+          return km === undefined ? [] : [[id, km]];
+        }),
+      ),
     setCount(mode) {
       count = mode;
       for (const layer of loaded) layer.count(mode);

@@ -368,6 +368,19 @@ describe('shop overlay', () => {
     }
   });
 
+  test('the manifest may name the tiles of every layer; an unknown layer is left out', () => {
+    const school = { tiles: 'k/89abcdef/{z}/{x}/{y}.pbf', minKm: 0.5 };
+    const manifest = parseManifest({ ...MANIFEST, shops: SHOPS, school, other: school });
+    assert.deepEqual(manifest.shops, SHOPS);
+    assert.deepEqual(manifest.school, school);
+    assert.equal(manifest.upper, undefined);
+    assert.ok(!('other' in manifest));
+    assert.throws(
+      () => parseManifest({ ...MANIFEST, daycare: { tiles: 't/x' } }),
+      /data manifest is not valid/,
+    );
+  });
+
   test('shop tiles outside k/<hash>/ are rejected', () => {
     for (const bad of [
       { tiles: 'https://example.com/{z}/{x}/{y}.pbf' },

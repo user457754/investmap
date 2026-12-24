@@ -1,4 +1,4 @@
-# Monthly statistics and grocery shop update.
+# Monthly statistics and distance layer update.
 #
 # Statistics: fetches the Statistics Finland tables and classifications,
 # normalises them, and when the data changed publishes the statistics release, verifies it, and
@@ -12,11 +12,11 @@
 #            runs only code from `main` and installs no dependencies
 #   report   opens, comments on or closes the failure issue; checks out nothing
 #
-# Grocery shops: the jobs shops-update, shops-publish and shops-report do the same for the
-# OpenStreetMap grocery shops and their road distance zones, with their own release, lock file
-# (data/shops.lock.json), branch (`etl/shops-update`) and issue label (`shops-update`). They do
-# not depend on the statistics jobs, and the statistics jobs do not depend on them. The workflow's
-# concurrency group keeps two updates from running at once.
+# Distance layers: the jobs layers-update, layers-publish and layers-report do the same for the
+# grocery shops, schools and daycares and their road distance zones, with their own release, lock
+# file (data/layers.lock.json), branch (`etl/layers-update`) and issue label (`layers-update`).
+# They do not depend on the statistics jobs, and the statistics jobs do not depend on them. The
+# workflow's concurrency group keeps two updates from running at once.
 name: Data update
 
 on:
@@ -297,20 +297,22 @@ jobs:
             gh issue create --title 'Statistics update failed' --label "$LABEL" --body-file "$body"
           fi
 
-  # Grocery shops from OpenStreetMap: the same pattern as the statistics, with their own release
-  # (`shops-<date>-<sha8>`), lock file (data/shops.lock.json), branch (`etl/shops-update`) and
-  # issue label (`shops-update`). No shop job needs a statistics job or the other way round, so a
-  # failure of one never stops the other.
-  shops-update:
-    name: shops-update
+  # Distance layers: grocery shops, schools and daycares with their road distances, from
+  # OpenStreetMap, the register of educational institutions and Suomi.fi-palvelutietovaranto (PTV).
+  # The same pattern as the statistics, with their own release (`layers-<date>-<sha8>`), lock file
+  # (data/layers.lock.json), branch (`etl/layers-update`) and issue label (`layers-update`). No
+  # layer job needs a statistics job or the other way round, so a failure of one never stops the
+  # other.
+  layers-update:
+    name: layers-update
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90 # the PTV read alone takes about 45 minutes
     permissions:
       contents: read
     env:
-      PBF_URL: https://download.geofabrik.de/europe/finland-latest.osm.pbf
+      PBF_URL: https://download.geofabrik.de/europe/finland/finland-latest.osm.pbf
       # The same daily Finland extract from OpenStreetMap France, used when Geofabrik refuses or
-      # fails. Its wider boundary does not matter: the pipeline clips to etl/shops/finland.poly.
+      # fails. Its wider boundary does not matter: the pipeline clips to etl/layers/finland.poly.
       PBF_MIRROR_URL: https://download.openstreetmap.fr/extracts/europe/finland.osm.pbf
     outputs:
       changed: ${{ steps.process.outputs.changed }}
@@ -376,7 +378,7 @@ jobs:
           LOGS="$RUNNER_TEMP/logs"
           printf '%s\n%s\n' 'Process' process.log > "$LOGS/step"
           npm run etl:shops -- --pbf "$RUNNER_TEMP/osm/finland-latest.osm.pbf" \
-            --source-url "$SOURCE_URL" --repo "$GITHUB_REPOSITORY" --work "$RUNNER_TEMP/shops-work" \
+            --source-url "$SOURCE_URL" --repo "$GITHUB_REPOSITORY" --work "$RUNNER_TEMP/layers-work" \
             --result .cache/shops/result.json 2>&1 | tee "$LOGS/process.log"
           status="$(node -p "require('./.cache/shops/result.json').status")"
           tag="$(node -p "require('./.cache/shops/result.json').tag")"
@@ -385,7 +387,7 @@ jobs:
             echo "changed=true" >> "$GITHUB_OUTPUT"
             mkdir -p out
             cp -r ".cache/shops/$tag" out/release
-            cp data/shops.lock.json .cache/shops/result.json out/
+            cp data/layers.lock.json .cache/shops/result.json out/
           else
             echo "changed=false" >> "$GITHUB_OUTPUT"
           fi
@@ -394,7 +396,7 @@ jobs:
         if: steps.process.outputs.changed == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: shops-release
+          name: layers-release
           path: out
           retention-days: 2
           if-no-files-found: error
@@ -403,17 +405,17 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: shops-update-logs
+          name: layers-update-logs
           path: ${{ runner.temp }}/logs
           retention-days: 7
           if-no-files-found: ignore
 
-  shops-publish:
-    name: shops-publish
-    needs: shops-update
+  layers-publish:
+    name: layers-publish
+    needs: layers-update
     # Only on main: a manual start on another branch may run other code, and never publishes.
     if: >-
-      needs.shops-update.outputs.changed == 'true' && !inputs.dry_run &&
+      needs.layers-update.outputs.changed == 'true' && !inputs.dry_run &&
       github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -421,9 +423,9 @@ jobs:
       contents: write # release and branch
       pull-requests: write # open or edit the update pull request
     env:
-      TAG: ${{ needs.shops-update.outputs.tag }}
+      TAG: ${{ needs.layers-update.outputs.tag }}
       GH_TOKEN: ${{ github.token }}
-      BRANCH: etl/shops-update
+      BRANCH: etl/layers-update
     steps:
       # As in `publish`: credentials are kept to push the branch, and only `main`'s own scripts run,
       # which use Node's standard library alone, so no npm dependency sees the token.
@@ -437,8 +439,8 @@ jobs:
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: shops-release
-          path: ${{ runner.temp }}/shops
+          name: layers-release
+          path: ${{ runner.temp }}/layers
 
       - name: Publish the release
         run: |
@@ -446,18 +448,18 @@ jobs:
           mkdir -p "$LOGS"
           printf '%s\n%s\n' 'Publish the release' publish.log > "$LOGS/step"
           {
-            shops="$RUNNER_TEMP/shops"
-            [ "$(node -p "require('$shops/result.json').tag")" = "$TAG" ]
+            layers="$RUNNER_TEMP/layers"
+            [ "$(node -p "require('$layers/result.json').tag")" = "$TAG" ]
             if gh release view "$TAG" > /dev/null 2>&1; then
               # A rerun: the existing release is never replaced; verification decides.
               echo "Release $TAG exists; checking it instead of creating it."
             else
               mapfile -t files < <(node -e "
-                const r = require('$shops/result.json');
-                for (const f of r.files) console.log('$shops/release/' + f);")
-              node -p "require('$shops/result.json').notes" > "$RUNNER_TEMP/notes.md"
+                const r = require('$layers/result.json');
+                for (const f of r.files) console.log('$layers/release/' + f);")
+              node -p "require('$layers/result.json').notes" > "$RUNNER_TEMP/notes.md"
               gh release create "$TAG" "${files[@]}" \
-                --title "$(node -p "require('$shops/result.json').title")" \
+                --title "$(node -p "require('$layers/result.json').title")" \
                 --notes-file "$RUNNER_TEMP/notes.md"
             fi
           } 2>&1 | tee "$LOGS/publish.log"
@@ -466,8 +468,8 @@ jobs:
         run: |
           LOGS="$RUNNER_TEMP/logs"
           printf '%s\n%s\n' 'Verify the release' verify.log > "$LOGS/step"
-          cp "$RUNNER_TEMP/shops/shops.lock.json" data/shops.lock.json
-          npm run etl:verify-release -- --kind shops 2>&1 | tee "$LOGS/verify.log"
+          cp "$RUNNER_TEMP/layers/layers.lock.json" data/layers.lock.json
+          npm run etl:verify-release -- --kind layers 2>&1 | tee "$LOGS/verify.log"
 
       - name: Push the update branch
         run: |
@@ -478,8 +480,10 @@ jobs:
             git config user.name 'github-actions[bot]'
             git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
             git checkout -B "$BRANCH" origin/main
-            git add data/shops.lock.json
-            git commit -m "Update grocery shops to $TAG"
+            git add data/layers.lock.json
+            # The first layer release takes the place of the older shop-only lock file.
+            git rm -q --ignore-unmatch data/shops.lock.json
+            git commit -m "Update distance layers to $TAG"
             # Replace the branch only if it is still what was just fetched (or still absent).
             expect="$(git rev-parse -q --verify "refs/remotes/origin/$BRANCH" || true)"
             git push --force-with-lease="refs/heads/$BRANCH:$expect" origin "HEAD:refs/heads/$BRANCH"
@@ -491,8 +495,8 @@ jobs:
           printf '%s\n%s\n' 'Open or update the pull request' pr.log > "$LOGS/step"
           {
             run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-            title="$(node etl/update/pr-body.ts --kind shops \
-              --result "$RUNNER_TEMP/shops/result.json" --repo "$GITHUB_REPOSITORY" \
+            title="$(node etl/update/pr-body.ts --kind layers \
+              --result "$RUNNER_TEMP/layers/result.json" --repo "$GITHUB_REPOSITORY" \
               --run-url "$run_url" --body "$RUNNER_TEMP/body.md")"
             number="$(gh pr list --head "$BRANCH" --base main --state open \
               --json number --jq '.[0].number // empty')"
@@ -508,14 +512,14 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: shops-publish-logs
+          name: layers-publish-logs
           path: ${{ runner.temp }}/logs
           retention-days: 7
           if-no-files-found: ignore
 
-  shops-report:
-    name: shops-report
-    needs: [shops-update, shops-publish]
+  layers-report:
+    name: layers-report
+    needs: [layers-update, layers-publish]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -524,23 +528,23 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      LABEL: shops-update
-      UPDATE: ${{ needs.shops-update.result }}
-      PUBLISH: ${{ needs.shops-publish.result }}
+      LABEL: layers-update
+      UPDATE: ${{ needs.layers-update.result }}
+      PUBLISH: ${{ needs.layers-publish.result }}
     steps:
       - name: Download the update logs
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         continue-on-error: true
         with:
-          name: shops-update-logs
+          name: layers-update-logs
           path: ${{ runner.temp }}/logs/update-logs
 
       - name: Download the publish logs
-        if: needs.shops-publish.result == 'failure'
+        if: needs.layers-publish.result == 'failure'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         continue-on-error: true
         with:
-          name: shops-publish-logs
+          name: layers-publish-logs
           path: ${{ runner.temp }}/logs/publish-logs
 
       - name: Open, comment on or close the issue
@@ -550,7 +554,7 @@ jobs:
 
           if [ "$UPDATE" = success ] && { [ "$PUBLISH" = success ] || [ "$PUBLISH" = skipped ]; }; then
             if [ -n "$open" ]; then
-              gh issue close "$open" --comment "The grocery shop update succeeded again: $run_url"
+              gh issue close "$open" --comment "The distance layer update succeeded again: $run_url"
             fi
             exit 0
           fi
@@ -559,10 +563,10 @@ jobs:
             exit 0
           fi
 
-          job=shops-update
+          job=layers-update
           dir="$RUNNER_TEMP/logs/update-logs"
           if [ "$PUBLISH" = failure ]; then
-            job=shops-publish
+            job=layers-publish
             dir="$RUNNER_TEMP/logs/publish-logs"
           fi
           step="(a step before the logs started)"
@@ -574,7 +578,7 @@ jobs:
           fi
           body="$RUNNER_TEMP/issue.md"
           {
-            echo "The grocery shop update failed in the \`$job\` job, step **$step**."
+            echo "The distance layer update failed in the \`$job\` job, step **$step**."
             echo
             echo "Run: $run_url"
             echo
@@ -589,6 +593,6 @@ jobs:
             gh issue comment "$open" --body-file "$body"
           else
             gh label create "$LABEL" --color d93f0b \
-              --description 'Failed scheduled grocery shop update' 2> /dev/null || true
-            gh issue create --title 'Grocery shop update failed' --label "$LABEL" --body-file "$body"
+              --description 'Failed scheduled distance layer update' 2> /dev/null || true
+            gh issue create --title 'Distance layer update failed' --label "$LABEL" --body-file "$body"
           fi

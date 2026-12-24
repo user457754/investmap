@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import type { LayersResultFile } from '../layers/run.ts';
 import type { ResultFile } from '../normalise-data.ts';
 import { BODY_LIMIT, prBody, prTitle } from './pr-body.ts';
 
@@ -56,34 +57,112 @@ test('Very long report: the body stays below the limit with a note pointing to t
   assert.match(body, /## Review/);
 });
 
-test('a shop update: its own title, the review steps first, then the release and the report', () => {
-  const tag = 'shops-2027-01-03-0123abcd';
-  const report =
-    'Grocery shops: 2850 (+12 since shops-2026-12-19-89abcdef).\n- without a road within 500 m (shown, no zone): 1\n  - node/104 Saaren kauppa';
-  const body = prBody({
-    kind: 'shops',
-    result: {
-      status: 'released',
-      tag,
-      releaseDir: `.cache/shops/${tag}`,
-      files: ['shops.geojson.gz', 'zones.geojson.gz', 'summary.json'],
-      lockPath: 'data/shops.lock.json',
-      title: 'Grocery shops 2027-01-03',
-      notes: 'ODbL',
-      report,
+type LayersReleased = Extract<LayersResultFile, { status: 'released' }>;
+const LAYERS_TAG = 'layers-2027-01-03-0123abcd';
+
+function layersResult(counts: Partial<LayersReleased['counts']> = {}): LayersReleased {
+  return {
+    status: 'released',
+    tag: LAYERS_TAG,
+    releaseDir: `.cache/shops/${LAYERS_TAG}`,
+    files: ['shops.points.geojson.gz', 'shops.zones.geojson.gz', 'summary.json'],
+    lockPath: 'data/layers.lock.json',
+    title: 'Distance layers 2027-01-03',
+    notes: 'ODbL',
+    counts: {
+      since: 'layers-2026-12-23-89abcdef',
+      layers: [
+        { id: 'shops', label: 'Ruokakaupat', total: 2850, change: 12, unsnapped: 3 },
+        { id: 'school', label: 'Peruskoulut', total: 1960, change: -5, unsnapped: 1 },
+        { id: 'upper', label: 'Lukiot', total: 373, change: 0, unsnapped: 0 },
+        { id: 'daycare', label: 'Päiväkodit', total: 3237, change: null, unsnapped: 1 },
+      ],
+      daycares: {
+        ptv: 1761,
+        osm: 1476,
+        noPtv: [
+          { code: '009', name: 'Alavieska', osm: 3 },
+          { code: '016', name: 'Asikkala', osm: 0 },
+        ],
+      },
+      ...counts,
     },
-    repo: 'o/r',
-    runUrl: RUN,
-  });
-  assert.equal(prTitle(tag, 'shops'), 'Update grocery shops to shops-2027-01-03-0123abcd');
+    report: 'Grocery shops: 2850.\n  - node/104 Saaren kauppa',
+  };
+}
+
+const layersBody = (result: LayersReleased) =>
+  prBody({ kind: 'layers', result, repo: 'o/r', runUrl: RUN });
+
+test('a layer update: its own title, the review steps first, then the release and the report', () => {
+  const result = layersResult();
+  const body = layersBody(result);
+  assert.equal(
+    prTitle(LAYERS_TAG, 'layers'),
+    'Update distance layers to layers-2027-01-03-0123abcd',
+  );
   assert.match(body, /^To review: click \*\*Approve and run workflows\*\*/);
   assert.ok(
-    body.indexOf('- [ ] The shop count') <
-      body.indexOf(`[${tag}](https://github.com/o/r/releases/tag/${tag})`),
+    body.indexOf('- [ ] The count of each layer') <
+      body.indexOf(`[${LAYERS_TAG}](https://github.com/o/r/releases/tag/${LAYERS_TAG})`),
   );
-  assert.ok(body.includes('`data/shops.lock.json`'));
-  assert.ok(body.includes('Open Database License 1.0'));
-  assert.ok(body.includes(`\`\`\`\n${report}\n\`\`\`\n`));
-  assert.ok(body.includes('+12 since') && body.includes('Saaren kauppa'));
-  assert.ok(!body.includes('statistics'));
+  assert.ok(body.includes('changes only `data/layers.lock.json`; the site'));
+  assert.match(body, /Open Database License 1\.0.*CC BY 4\.0.*CC0 1\.0/);
+  assert.ok(body.includes(`\`\`\`\n${result.report}\n\`\`\`\n`));
+  assert.ok(!body.includes('statistics') && !body.includes('shops.lock.json'));
+});
+
+test('a layer update gives the count of each layer, its change and its places without a road', () => {
+  const body = layersBody(layersResult());
+  assert.ok(
+    body.includes(
+      [
+        '| Layer | Places | Change since layers-2026-12-23-89abcdef | Without a road |',
+        '| --- | ---: | ---: | ---: |',
+        '| Ruokakaupat (`shops`) | 2850 | +12 | 3 |',
+        '| Peruskoulut (`school`) | 1960 | −5 | 1 |',
+        '| Lukiot (`upper`) | 373 | 0 | 0 |',
+        '| Päiväkodit (`daycare`) | 3237 | new | 1 |',
+        '',
+      ].join('\n'),
+    ),
+  );
+});
+
+test('a layer update gives the daycares by source and names the municipalities PTV lacks', () => {
+  const body = layersBody(layersResult());
+  assert.ok(body.includes('By source: 1761 from PTV, 1476 added from OpenStreetMap.'));
+  assert.ok(
+    body.includes(
+      'no PTV daycare: 2, 1 of them with none from OpenStreetMap either. ' +
+        'Each with its number of OpenStreetMap daycares: Alavieska 3, Asikkala 0.',
+    ),
+  );
+  const complete = layersBody(layersResult({ daycares: { ptv: 3000, osm: 10, noPtv: [] } }));
+  assert.ok(complete.includes('Every municipality has a PTV daycare.'));
+});
+
+test('a long layer report is shortened, and every municipality is still named', () => {
+  const noPtv = Array.from({ length: 308 }, (_, i) => ({
+    code: String(i),
+    name: `Pitkänimikunta${i}`,
+    osm: 1,
+  }));
+  const result = layersResult({ daycares: { ptv: 1, osm: 1, noPtv } });
+  result.report = 'a report line\n'.repeat(10_000);
+  const body = layersBody(result);
+  assert.ok(body.length < BODY_LIMIT, `${body.length}`);
+  assert.ok(body.includes('Pitkänimikunta307 1.') && body.includes('[Report shortened'));
+});
+
+test('the first layer update says that it removes the shop lock file', () => {
+  const body = layersBody(layersResult({ since: 'shops-2026-12-19-37fb5cd9' }));
+  assert.ok(body.includes('adds `data/layers.lock.json` and removes `data/shops.lock.json`'));
+});
+
+test('a statistics result is not described as layers', () => {
+  assert.throws(
+    () => prBody({ kind: 'layers', result: result('r'), repo: 'o/r', runUrl: RUN }),
+    /not a layer result file/,
+  );
 });

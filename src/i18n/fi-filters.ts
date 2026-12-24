@@ -25,6 +25,9 @@ export const fiFilters = {
   'conditions.noValue': 'ei tietoa',
   'conditions.onMap': 'kartalla',
   'conditions.layer.shops': 'Ruokakauppa alle {km} km tietä pitkin',
+  'conditions.layer.school': 'Peruskoulu alle {km} km tietä pitkin',
+  'conditions.layer.upper': 'Lukio alle {km} km tietä pitkin',
+  'conditions.layer.daycare': 'Päiväkoti alle {km} km tietä pitkin',
   'conditions.layer': 'Alle {km} km tietä pitkin',
   'conditions.source': 'Lähde: Tilastokeskus, taulukot {tables}, CC BY 4.0',
 } as const;

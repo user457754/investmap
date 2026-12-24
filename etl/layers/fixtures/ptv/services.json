@@ -1,0 +1,378 @@
+[
+  {
+    "id": "09ac732c-5cea-4814-8dca-da46ecaeb7fe",
+    "serviceNames": [
+      {
+        "language": "fi",
+        "value": "Perusopetuksen iltapäivätoiminta",
+        "type": "Name"
+      },
+      {
+        "language": "fi",
+        "value": "Jälkkäri",
+        "type": "AlternativeName"
+      }
+    ],
+    "ontologyTerms": [
+      {
+        "uri": "http://www.yso.fi/onto/koko/p8523",
+        "name": [
+          {
+            "value": "erityisoppilaat",
+            "language": "fi"
+          }
+        ],
+        "code": null
+      },
+      {
+        "uri": "http://www.yso.fi/onto/koko/p14592",
+        "name": [
+          {
+            "value": "peruskoulu",
+            "language": "fi"
+          }
+        ],
+        "code": null
+      },
+      {
+        "uri": "http://www.yso.fi/onto/koko/p18951",
+        "name": [
+          {
+            "value": "aamupäivätoiminta",
+            "language": "fi"
+          }
+        ],
+        "code": null
+      },
+      {
+        "uri": "http://www.yso.fi/onto/koko/p1275",
+        "name": [
+          {
+            "value": "perusopetus",
+            "language": "fi"
+          }
+        ],
+        "code": null
+      },
+      {
+        "uri": "http://www.yso.fi/onto/koko/p16586",
+        "name": [
+          {
+            "value": "iltapäivätoiminta",
+            "language": "fi"
+          }
+        ],
+        "code": null
+      }
+    ],
+    "serviceClasses": [
+      {
+        "code": "P6.3",
+        "uri": "http://urn.fi/URN:NBN:fi:au:ptvl:v1063",
+        "name": [
+          {
+            "value": "Aamu- ja iltapäiväkerhotoiminta",
+            "language": "fi"
+          }
+        ]
+      }
+    ],
+    "publishingStatus": "Published"
+  },
+  {
+    "id": "69cd72de-f9cc-4cf7-9b4e-e51c4b2d9f5f",
+    "serviceNames": [
+      {
+        "language": "fi",
+        "value": "Varhaiskasvatus esiopetusikäisille päiväkodissa",
+        "type": "Name"
+      }
+    ],
+    "ontologyTerms": [
+      {
+        "uri": "http://www.yso.fi/onto/koko/p11630",
+        "name": [
+          {
+            "value": "esikoulu",
+            "language": "fi"
+          }
+        ],
+        "code": null
+      },
+      {
+        "uri": "http://www.yso.fi/onto/koko/p69116",
+        "name": [
+          {
+            "value": "päiväkotihoito",
+            "language": "fi"
+          }
+        ],
+        "code": null
+      },
+      {
+        "uri": "http://www.yso.fi/onto/koko/p9399",
+        "name": [
+          {
+            "value": "varhaiskasvatus",
+            "language": "fi"
+          }
+        ],
+        "code": null
+      },
+      {
+        "uri": "http://www.yso.fi/onto/koko/p5766",
+        "name": [
+          {
+            "value": "esiopetus",
+            "language": "fi"
+          }
+        ],
+        "code": null
+      }
+    ],
+    "serviceClasses": [
+      {
+        "code": "P6.1",
+        "uri": "http://urn.fi/URN:NBN:fi:au:ptvl:v1061",
+        "name": [
+          {
+            "value": "Esiopetus",
+            "language": "fi"
+          }
+        ]
+      },
+      {
+        "code": "P3.4",
+        "uri": "http://urn.fi/URN:NBN:fi:au:ptvl:v1017",
+        "name": [
+          {
+            "value": "Varhaiskasvatus",
+            "language": "fi"
+          }
+        ]
+      }
+    ],
+    "publishingStatus": "Published"
+  },
+  {
+    "id": "c395191f-8f20-4cbb-be9b-143c48a7caee",
+    "serviceNames": [
+      {
+        "language": "fi",
+        "value": "Ruokailu päiväkodeissa, esikoulussa ja kouluissa",
+        "type": "Name"
+      },
+      {
+        "language": "fi",
+        "value": "kouluruoka",
+        "type": "AlternativeName"
+      }
+    ],
+    "ontologyTerms": [
+      {
+        "uri": "http://www.yso.fi/onto/koko/p10102",
+        "name": [
+          {
+            "value": "kouluruokailu",
+            "language": "fi"
+          }
+        ],
+        "code": null
+      }
+    ],
+    "serviceClasses": [
+      {
+        "code": "P6.1",
+        "uri": "http://urn.fi/URN:NBN:fi:au:ptvl:v1061",
+        "name": [
+          {
+            "value": "Esiopetus",
+            "language": "fi"
+          }
+        ]
+      },
+      {
+        "code": "P3.4",
+        "uri": "http://urn.fi/URN:NBN:fi:au:ptvl:v1017",
+        "name": [
+          {
+            "value": "Varhaiskasvatus",
+            "language": "fi"
+          }
+        ]
+      },
+      {
+        "code": "P6.2",
+        "uri": "http://urn.fi/URN:NBN:fi:au:ptvl:v1062",
+        "name": [
+          {
+            "value": "Perusopetus",
+            "language": "fi"
+          }
+        ]
+      }
+    ],
+    "publishingStatus": "Published"
+  },
+  {
+    "id": "8f841e0a-1c3b-4ba8-a86e-ec002699ce39",
+    "serviceNames": [
+      {
+        "language": "fi",
+        "value": "Kunnallinen päiväkotihoito",
+        "type": "Name"
+      },
+      {
+        "language": "fi",
+        "value": "Päiväkoti",
+        "type": "AlternativeName"
+      }
+    ],
+    "ontologyTerms": [
+      {
+        "name": [
+          {
+            "value": "kommunala daghem",
+            "language": "sv"
+          },
+          {
+            "value": "municipal nursery schools",
+            "language": "en"
+          },
+          {
+            "value": "kunnalliset päiväkodit",
+            "language": "fi"
+          }
+        ],
+        "code": null,
+        "ontologyType": "JUPO",
+        "uri": "http://www.yso.fi/onto/koko/p69458",
+        "parentId": null,
+        "parentUri": "http://www.yso.fi/onto/koko/p34607"
+      },
+      {
+        "name": [
+          {
+            "value": "dagvård",
+            "language": "sv"
+          },
+          {
+            "value": "nursery school care",
+            "language": "en"
+          },
+          {
+            "value": "päiväkotihoito",
+            "language": "fi"
+          }
+        ],
+        "code": null,
+        "ontologyType": "JUPO",
+        "uri": "http://www.yso.fi/onto/koko/p69116",
+        "parentId": null,
+        "parentUri": "http://www.yso.fi/onto/koko/p9399"
+      },
+      {
+        "name": [
+          {
+            "value": "småbarnspedagogik",
+            "language": "sv"
+          },
+          {
+            "value": "early childhood education and care",
+            "language": "en"
+          },
+          {
+            "value": "varhaiskasvatus",
+            "language": "fi"
+          }
+        ],
+        "code": null,
+        "ontologyType": "JUPO",
+        "uri": "http://www.yso.fi/onto/koko/p9399",
+        "parentId": null,
+        "parentUri": "http://www.yso.fi/onto/koko/p30840"
+      },
+      {
+        "name": [
+          {
+            "value": "child day care",
+            "language": "en"
+          },
+          {
+            "value": "lasten päivähoito",
+            "language": "fi"
+          },
+          {
+            "value": "barndagvård",
+            "language": "sv"
+          }
+        ],
+        "code": null,
+        "ontologyType": "JUHO",
+        "uri": "http://www.yso.fi/onto/koko/p58117",
+        "parentId": null,
+        "parentUri": "http://www.yso.fi/onto/koko/p3474"
+      },
+      {
+        "name": [
+          {
+            "value": "päiväkodit",
+            "language": "fi"
+          },
+          {
+            "value": "daghem",
+            "language": "sv"
+          },
+          {
+            "value": "day care centres",
+            "language": "en"
+          }
+        ],
+        "code": null,
+        "ontologyType": "JUPO",
+        "uri": "http://www.yso.fi/onto/koko/p34607",
+        "parentId": null,
+        "parentUri": "http://www.yso.fi/onto/koko/p68313"
+      }
+    ],
+    "serviceClasses": [
+      {
+        "name": [
+          {
+            "value": "Småbarnspedagogik",
+            "language": "sv"
+          },
+          {
+            "value": "Day care",
+            "language": "en"
+          },
+          {
+            "value": "Varhaiskasvatus",
+            "language": "fi"
+          }
+        ],
+        "description": [
+          {
+            "value": "Denna underservicegrupp omfattar tjänster i anslutning till småbarnspedagogik. Tjänsterna kan produceras av den offentliga, privata och tredje sektorn.",
+            "language": "sv"
+          },
+          {
+            "value": "This service subclass contains services related to early childhood education and care. The services can be provided by the public, private and third sectors.",
+            "language": "en"
+          },
+          {
+            "value": "Tähän alapalveluluokkaan kuuluvat varhaiskasvatukseen liittyvät palvelut. Palveluita voivat tuottaa julkinen, yksityinen ja kolmas sektori.",
+            "language": "fi"
+          }
+        ],
+        "code": "P3.4",
+        "ontologyType": "ptvserclass",
+        "uri": "http://urn.fi/URN:NBN:fi:au:ptvl:v1017",
+        "parentId": "77af99fa-93eb-4de6-ac83-1b161a961263",
+        "parentUri": "http://urn.fi/URN:NBN:fi:au:ptvl:v1013",
+        "newUri": "http://uri.suomi.fi/codelist/ptv/ptvserclass2/code/P3.4",
+        "newParentUri": "http://uri.suomi.fi/codelist/ptv/ptvserclass2/code/P3"
+      }
+    ]
+  }
+]
