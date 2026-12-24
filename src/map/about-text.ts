@@ -3,11 +3,13 @@
 import {
   latestUpdated,
   sourceNameKey,
+  type BuildingSource,
   type PlacesSource,
   type ShopSource,
   type SourcesFile,
 } from '../core/sources.ts';
 import { fi } from '../i18n/fi.ts';
+import { tb } from '../i18n/fi-buildings-about.ts';
 import { fiKuntaAbout } from '../i18n/fi-kunta-about.ts';
 import { tp } from '../i18n/fi-places.ts';
 import { ts } from '../i18n/fi-shops.ts';
@@ -104,6 +106,43 @@ export function shopAbout(shops: ShopSource): PlacesAbout {
       ts('about.shops.limit.land'),
       ts('about.shops.limit.finland'),
       ts('about.shops.limit.osm'),
+    ],
+  };
+}
+
+/** The building data's part of the view: its source, licence, release, meaning and gaps. */
+export interface BuildingsAbout {
+  heading: string;
+  source: string;
+  licence: string;
+  release: { text: string; url: string };
+  countsHeading: string;
+  /** What the figures count. */
+  counts: string[];
+  limitsHeading: string;
+  /** The register's gaps. */
+  limitations: string[];
+}
+
+export function buildingsAbout(buildings: BuildingSource): BuildingsAbout {
+  const date = finnishDate(buildings.date);
+  return {
+    heading: tb('about.buildings.heading'),
+    source: tb('about.buildings.source', { date }),
+    licence: tb('about.buildings.licence'),
+    release: { text: tb('about.buildings.release', { tag: buildings.tag }), url: buildings.url },
+    countsHeading: tb('about.buildings.countsHeading'),
+    counts: [
+      tb('about.buildings.counts.types'),
+      tb('about.buildings.counts.place'),
+      tb('about.buildings.counts.snapshot', { date }),
+    ],
+    limitsHeading: tb('about.buildings.limitsHeading'),
+    limitations: [
+      tb('about.buildings.limit.unknown'),
+      tb('about.buildings.limit.permits'),
+      tb('about.buildings.limit.started'),
+      tb('about.buildings.limit.quality'),
     ],
   };
 }

@@ -3,14 +3,16 @@
 // only if every asset matches; otherwise lists every asset that is missing or differs.
 //   --kind stats (default)  data/stats.lock.json: the bundle and every source file
 //   --kind layers           data/layers.lock.json: the distance layer release
+//   --kind buildings        data/buildings.lock.json: the building release
 //
-// Usage: npm run etl:verify-release [-- --kind layers]
+// Usage: npm run etl:verify-release [-- --kind layers|buildings]
 
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { parseArgs } from 'node:util';
 
+import { BUILDINGS_LOCK, type BuildingsLock, parseBuildingsLock } from './buildings/lock.ts';
 import { ensureLockedAsset, type LockedAsset } from './locked-asset.ts';
 import { parseLock, type StatsLock } from './normalise/lock.ts';
 import { LAYERS_LOCK, type LayersLock, parseLayersLock } from './layers/lock.ts';
@@ -48,6 +50,14 @@ export async function verifyRelease(
 /** The same for a distance layer release. */
 export async function verifyLayersRelease(
   lock: LayersLock,
+  doFetch: typeof fetch = fetch,
+): Promise<VerifyResult> {
+  return verifyAssets(lock.tag, lock.assets, doFetch);
+}
+
+/** The same for a building release. */
+export async function verifyBuildingsRelease(
+  lock: BuildingsLock,
   doFetch: typeof fetch = fetch,
 ): Promise<VerifyResult> {
   return verifyAssets(lock.tag, lock.assets, doFetch);
@@ -96,11 +106,14 @@ async function main(): Promise<void> {
   if (values.kind === 'layers') {
     const json: unknown = JSON.parse(readFileSync(join(root, LAYERS_LOCK), 'utf8'));
     result = await verifyLayersRelease(parseLayersLock(json, LAYERS_LOCK));
+  } else if (values.kind === 'buildings') {
+    const json: unknown = JSON.parse(readFileSync(join(root, BUILDINGS_LOCK), 'utf8'));
+    result = await verifyBuildingsRelease(parseBuildingsLock(json, BUILDINGS_LOCK));
   } else if (values.kind === 'stats') {
     const json: unknown = JSON.parse(readFileSync(join(root, 'data', 'stats.lock.json'), 'utf8'));
     result = await verifyRelease(parseLock(json, 'data/stats.lock.json'));
   } else {
-    throw new Error(`--kind ${values.kind}: expected stats or layers`);
+    throw new Error(`--kind ${values.kind}: expected stats, layers or buildings`);
   }
   console.log(result.lines.join('\n'));
   if (!result.ok) process.exitCode = 1;

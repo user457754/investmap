@@ -12,7 +12,7 @@ import { periodFrequency, type DataManifest } from '../core/data-manifest.ts';
 import type { Level } from '../core/level.ts';
 import type { CountMode, LayerDistances } from '../core/distance-layers.ts';
 import { groupOf, type StatChoice } from '../core/filters.ts';
-import { mapMetric, type MetricGroup } from '../core/map-metrics.ts';
+import { BUILDING_SOURCE, mapMetric, type MetricGroup } from '../core/map-metrics.ts';
 import { isPreliminary } from '../core/selection.ts';
 import { COUNT_COLOUR, OUTLINE_COLOUR, OUTLINE_WIDTH } from '../distance-layers/style.ts';
 import { fiFilters, tf, type FiltersMessageId } from '../i18n/fi-filters.ts';
@@ -52,7 +52,7 @@ export function rangeText(choice: StatChoice): string {
   const unit = mapMetric(choice.selection.metric).unit;
   const { min, max } = choice;
   if (min !== undefined && max !== undefined) {
-    return tf('conditions.between', { min: formatNumber(min), max: formatValue(max, unit) });
+    return tf('conditions.between', { min: formatNumber(min, unit), max: formatValue(max, unit) });
   }
   if (min !== undefined) return tf('conditions.atLeast', { value: formatValue(min, unit) });
   if (max !== undefined) return tf('conditions.atMost', { value: formatValue(max, unit) });
@@ -193,7 +193,7 @@ export function createConditions({
         ),
         ...layerIds.map((id) => layerText(id, distances[id] ?? 0)),
       ];
-      const tables = [
+      const sources = [
         ...new Set(
           next.map(
             ({ choice }) =>
@@ -203,6 +203,11 @@ export function createConditions({
           ),
         ),
       ].filter(Boolean);
+      const tables = sources.filter((s) => s !== BUILDING_SOURCE);
+      const source = [
+        ...(tables.length > 0 ? [tf('conditions.source', { tables: tables.join(', ') })] : []),
+        ...(sources.includes(BUILDING_SOURCE) ? [tf('conditions.sourceBuildings')] : []),
+      ].join('. ');
       return {
         count: { opacity, level },
         legend: {
@@ -218,7 +223,7 @@ export function createConditions({
           range: '',
           noData: tf('conditions.noData', { count: formatNumber(missing.length) }),
           note: lines.join('\n'),
-          source: tables.length > 0 ? tf('conditions.source', { tables: tables.join(', ') }) : '',
+          source,
         },
       };
     },

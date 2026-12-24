@@ -312,3 +312,23 @@ describe('charts', () => {
     );
   });
 });
+
+test('the median building year reads as a year, in the figure and in its context', () => {
+  const figure = (v: number) => ({ period: '2026', v: [v, null, null], s: [0, 3, 3] });
+  const file: AreaSeriesFile = {
+    ...FILE,
+    latest: {
+      ...FILE.latest,
+      building_year_median: { ...figure(1975), p: [40, null, null] },
+      dwellings_completed: { ...figure(1200), p: [90, null, null] },
+    },
+    medians: { ...FILE.medians, building_year_median: [1982, null], dwellings_completed: [3, 1] },
+  };
+  const rows = (heading: string) => keyFigures(file, 0).find((g) => g.heading === heading)?.rows;
+  const [year] = rows('Rakennukset') ?? [];
+  assert.equal(year?.value, '1975');
+  assert.equal(year?.source, 'laskettu, Ryhti, Suomen ympäristökeskus, 2026');
+  assert.match(year?.context ?? '', /\b1982\b/);
+  assert.doesNotMatch(year?.context ?? '', /vuosi/);
+  assert.match(rows('Uudistuotanto')?.[0]?.value ?? '', /^1\s200 asuntoa$/);
+});

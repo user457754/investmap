@@ -7,6 +7,7 @@ import { fiKunta } from '../i18n/fi-kunta.ts';
 import { addMessages } from '../i18n/index.ts';
 import {
   dwellingLabel,
+  formatBound,
   formatNumber,
   formatValue,
   groupLabel,
@@ -30,6 +31,14 @@ describe('formatting', () => {
     assert.equal(formatValue(820, 'persons'), '820 hlö');
     assert.equal(formatValue(400, 'households'), '400 kotitaloutta');
     assert.equal(formatValue(500, 'dwellings'), '500 asuntoa');
+  });
+
+  test('a year has no thousands separator, decimals or unit', () => {
+    assert.equal(formatNumber(1975, 'year'), '1975');
+    assert.equal(formatValue(1975, 'year'), '1975');
+    assert.equal(formatValue(1974.6, 'year'), '1975');
+    assert.equal(formatBound(1989, 'year'), '1989');
+    assert.notEqual(formatNumber(1975), '1975');
   });
 
   test('every metric, group, dwelling type and unit has a text', () => {

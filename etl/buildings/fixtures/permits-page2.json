@@ -1,0 +1,111 @@
+{
+  "type": "FeatureCollection",
+  "totalFeatures": 4,
+  "numberMatched": 4,
+  "numberReturned": 2,
+  "timeStamp": "2026-12-23T04:56:41.655Z",
+  "features": [
+    {
+      "type": "Feature",
+      "id": "open_permit_building.000cc935-816b-4131-873b-3f12b4b5435a",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [24.63919215, 60.16736396]
+      },
+      "geometry_name": "point_location_geometry_data",
+      "properties": {
+        "building_key": "000cc935-816b-4131-873b-3f12b4b5435a",
+        "permanent_building_identifier": "104150845N",
+        "permanent_permit_identifier": "300095977C",
+        "municipality_number": "049",
+        "property_identifier": "04904200180005",
+        "dvv_permit_identifier": "04900024-04210022405",
+        "decision_date": "2024-05-30Z",
+        "construction_action_type": "http://uri.suomi.fi/codelist/rytj/Rakentamistoimenpide/code/01",
+        "status_of_construction_action": "http://uri.suomi.fi/codelist/rytj/rakkohteen-toimenpiteen-tila/code/1",
+        "start_date": null,
+        "construction_to_be_completed_by_extension": null,
+        "completion_date": null,
+        "expiry_date": null,
+        "main_purpose": "http://uri.suomi.fi/codelist/rytj/avoin_rakennusluokitus/code/05",
+        "demolition_date": null,
+        "facade_material": "http://uri.suomi.fi/codelist/rytj/julkisivunrakennusaine/code/05",
+        "heating_method": "http://uri.suomi.fi/codelist/rytj/lammitystapa/code/01",
+        "heating_energy_source": "http://uri.suomi.fi/codelist/rytj/lammitysenergianlahde/code/99",
+        "material_of_load_bearing_structures": "http://uri.suomi.fi/codelist/rytj/kantavanrakenteenrakennusaine/code/01",
+        "construction_method": "http://uri.suomi.fi/codelist/vtj/Rake_runkotapa/code/01",
+        "volume": 717,
+        "number_of_storeys": 2,
+        "gross_floor_area": 149,
+        "total_area": 215,
+        "floor_area": 0,
+        "is_accessible": null,
+        "point_location_srid": 3067,
+        "modified_timestamp_utc": "2026-11-11T16:07:11.536Z",
+        "voting_district_number": "070",
+        "apartment_count": 1,
+        "culture_historical_significance": null,
+        "is_protected": false,
+        "building_life_cycle_state": "http://uri.suomi.fi/codelist/rakrek/rakelinvaih/code/01"
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "open_permit_building.0013f546-5424-47ce-aafb-43e6082aa684",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [25.66340321, 61.05827619]
+      },
+      "geometry_name": "point_location_geometry_data",
+      "properties": {
+        "building_key": "0013f546-5424-47ce-aafb-43e6082aa684",
+        "permanent_building_identifier": "100259623C",
+        "permanent_permit_identifier": "3002782826",
+        "municipality_number": "098",
+        "property_identifier": "09841100060204",
+        "dvv_permit_identifier": "09800005-02860010508",
+        "decision_date": "2005-08-01Z",
+        "construction_action_type": "http://uri.suomi.fi/codelist/rytj/Rakentamistoimenpide/code/01",
+        "status_of_construction_action": "http://uri.suomi.fi/codelist/rytj/rakkohteen-toimenpiteen-tila/code/2",
+        "start_date": "2005-09-09Z",
+        "construction_to_be_completed_by_extension": null,
+        "completion_date": null,
+        "expiry_date": null,
+        "main_purpose": "http://uri.suomi.fi/codelist/rytj/avoin_rakennusluokitus/code/05",
+        "demolition_date": null,
+        "facade_material": "http://uri.suomi.fi/codelist/rytj/julkisivunrakennusaine/code/05",
+        "heating_method": "http://uri.suomi.fi/codelist/rytj/lammitystapa/code/01",
+        "heating_energy_source": "http://uri.suomi.fi/codelist/rytj/lammitysenergianlahde/code/99",
+        "material_of_load_bearing_structures": "http://uri.suomi.fi/codelist/rytj/kantavanrakenteenrakennusaine/code/04",
+        "construction_method": "http://uri.suomi.fi/codelist/vtj/Rake_runkotapa/code/02",
+        "volume": 700,
+        "number_of_storeys": 2,
+        "gross_floor_area": 224,
+        "total_area": 224,
+        "floor_area": 198,
+        "is_accessible": null,
+        "point_location_srid": 3067,
+        "modified_timestamp_utc": "2026-11-11T16:42:47.643Z",
+        "voting_district_number": "004",
+        "apartment_count": 1,
+        "culture_historical_significance": null,
+        "is_protected": false,
+        "building_life_cycle_state": "http://uri.suomi.fi/codelist/rakrek/rakelinvaih/code/02"
+      }
+    }
+  ],
+  "links": [
+    {
+      "title": "previous page",
+      "type": "application/json",
+      "rel": "previous",
+      "href": "https://ryhti.test/collections/open_permit_building/items?f=application%2Fjson&limit=2&filter=F"
+    }
+  ],
+  "crs": {
+    "type": "name",
+    "properties": {
+      "name": "urn:ogc:def:crs:EPSG::4326"
+    }
+  }
+}

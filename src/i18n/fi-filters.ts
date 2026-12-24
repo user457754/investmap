@@ -30,6 +30,7 @@ export const fiFilters = {
   'conditions.layer.daycare': 'Päiväkoti alle {km} km tietä pitkin',
   'conditions.layer': 'Alle {km} km tietä pitkin',
   'conditions.source': 'Lähde: Tilastokeskus, taulukot {tables}, CC BY 4.0',
+  'conditions.sourceBuildings': 'Rakennustiedot: Ryhti, Suomen ympäristökeskus, CC BY 4.0',
 } as const;
 
 export type FiltersMessageId = keyof typeof fiFilters;

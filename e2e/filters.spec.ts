@@ -64,6 +64,13 @@ function waitForIdle(page: Page): Promise<unknown> {
   );
 }
 
+/** Skips a test of the building figures when the site was built without a building release. */
+async function needsBuildings(page: Page): Promise<void> {
+  const response = await page.request.get('/data-manifest.json');
+  const { metrics } = (await response.json()) as { metrics: Record<string, unknown> };
+  test.skip(!('building_year_median' in metrics), 'the site has no building release');
+}
+
 const hash = (page: Page) => page.evaluate(() => location.hash);
 const heading = (page: Page) => page.locator('#legend-heading');
 const ticked = (page: Page) => page.locator('#controls .sgroup > legend input:checked');
@@ -246,6 +253,52 @@ test.describe('statistic groups on a desktop', () => {
     );
     // The key figures follow.
     await expect(page.locator('#area-panel')).toContainText('Asukkaat');
+  });
+
+  test('Building year and supply: two conditions with their limits, and Ryhti as the source', async ({
+    page,
+  }) => {
+    // Three recolourings take about 30 s on a slow machine.
+    test.setTimeout(60_000);
+    await needsBuildings(page);
+    const session = await openMap(page, JYVASKYLA);
+    await page.locator('#g-prices-on').uncheck();
+    await expect(ticked(page)).toHaveCount(0);
+
+    await page.locator('#g-buildings-on').check();
+    await page.locator('#g-buildings-metric').selectOption('building_year_median');
+    await page.locator('#g-buildings-range-min').fill('1990');
+    await page.locator('#g-buildings-range-min').press('Enter');
+    // A year has no thousands separator.
+    await expect(page.locator('#g-buildings-range-min')).toHaveValue('1990');
+    await page.locator('#g-supply-on').check();
+    await page.locator('#g-supply-metric').selectOption('supply_share');
+    await page.locator('#g-supply-range-min').fill('3');
+    await page.locator('#g-supply-range-min').press('Enter');
+
+    for (const id of ['buildings', 'supply']) {
+      const count = await page.locator(`#g-${id}-range .srange-count`).textContent();
+      const [within = 0, total = 0] = (count ?? '')
+        .split('/')
+        .map((part) => Number(part.replace(/\D/g, '')));
+      expect(within).toBeGreaterThan(0);
+      expect(within).toBeLessThan(total);
+    }
+    await expect(heading(page)).toHaveText('2 ehtoa');
+    await expect(page.locator('#legend-classes li').first()).toHaveText('2/2 ehtoa täyttyy');
+    await expect(page.locator('#legend-note')).toHaveText(
+      /Asuntojen mediaanirakennusvuosi, \d{4}: vähintään 1990\s+Tuleva tarjonta, % asuntokannasta, \d{4}: vähintään 3\s%/,
+    );
+    await expect(page.locator('#legend-source')).toHaveText(
+      'Rakennustiedot: Ryhti, Suomen ympäristökeskus, CC BY 4.0',
+    );
+    await expect.poll(() => hash(page)).toContain('s=building_year_median:1990-,supply_share:3-&');
+    // With a Statistics Finland figure too, both sources are named.
+    await page.locator('#g-income-on').check();
+    await expect(page.locator('#legend-source')).toHaveText(
+      /Tilastokeskus, taulukot 12f1, CC BY 4\.0\. Rakennustiedot: Ryhti/,
+    );
+    expect(session.errors).toEqual([]);
   });
 
   test('Failed value file: the Tulot group shows an error, the other condition is counted', async ({

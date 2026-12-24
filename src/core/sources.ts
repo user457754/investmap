@@ -4,7 +4,8 @@
 // Statistics Finland's update time (tables only) and the time it was fetched. When the build has
 // a grocery shop release, it also names that release, its OpenStreetMap extract time, its shop
 // count and the release page, and likewise the schools and daycares with the school register's
-// year and the day the service register was read.
+// year and the day the service register was read. When it has a building release, it names that
+// release, the date of the building package and the release page.
 // The app validates it, since it arrives over the network.
 
 export type SourceKind = 'table' | 'classification';
@@ -30,6 +31,16 @@ export interface ShopSource {
   url: string;
 }
 
+/** The building release the building and permit figures were built from. */
+export interface BuildingSource {
+  /** Release tag, e.g. `buildings-2026-12-23-45cab80c`. */
+  tag: string;
+  /** The date the building package was published, `YYYY-MM-DD`. */
+  date: string;
+  /** The release page of the tag. */
+  url: string;
+}
+
 /** The school and daycare layers of a layer release. */
 export interface PlacesSource {
   /** Release tag, e.g. `layers-2026-12-23-396c3536`. */
@@ -48,6 +59,7 @@ export interface SourcesFile {
   release: { tag: string; date: string };
   sources: Source[];
   shops?: ShopSource;
+  buildings?: BuildingSource;
   places?: PlacesSource;
 }
 
@@ -85,6 +97,7 @@ export function releaseDate(tag: string): string {
 
 const SHOPS_TAG = /^(?:shops|layers)-\d{4}-\d{2}-\d{2}-[0-9a-f]{8}$/;
 const LAYERS_TAG = /^layers-\d{4}-\d{2}-\d{2}-[0-9a-f]{8}$/;
+const BUILDINGS_TAG = /^buildings-\d{4}-\d{2}-\d{2}-[0-9a-f]{8}$/;
 const RELEASE_PAGE = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/releases\/tag\/([\w.-]+)$/;
 
 /** The release page of an asset URL `https://github.com/<o>/<r>/releases/download/<tag>/<file>`. */
@@ -98,17 +111,15 @@ export function releasePage(assetUrl: string): string {
 
 /**
  * Builds the sources file from the lock file's tag and source entries, in lock order, and the
- * shops and the schools and daycares of the layer release when it has them.
+ * shops, the schools and daycares of the layer release and the building release when it has them.
  */
 export function sourcesFile(
   tag: string,
   sources: readonly LockedSource[],
-  shops?: ShopSource,
-  places?: PlacesSource,
+  releases: Pick<SourcesFile, 'shops' | 'places' | 'buildings'> = {},
 ): SourcesFile {
   return parseSources({
-    ...(shops ? { shops } : {}),
-    ...(places ? { places } : {}),
+    ...releases,
     release: { tag, date: releaseDate(tag) },
     sources: sources.map((s) => ({
       id: s.table,
@@ -154,6 +165,7 @@ export function parseSources(json: unknown): SourcesFile {
     release: { tag: tag as string, date: date as string },
     sources: parsed,
     ...shopSourceField((json as Record<string, unknown>)['shops'], fail),
+    ...buildingSourceField((json as Record<string, unknown>)['buildings'], fail),
     ...placesSourceField((json as Record<string, unknown>)['places'], fail),
   };
 }
@@ -169,6 +181,19 @@ function shopSourceField(shops: unknown, fail: () => never): { shops?: ShopSourc
   return {
     shops: { tag, osm, count, url },
   };
+}
+
+function buildingSourceField(
+  buildings: unknown,
+  fail: () => never,
+): { buildings?: BuildingSource } {
+  if (buildings === undefined) return {};
+  if (!isObject(buildings)) return fail();
+  const { tag, date, url } = buildings;
+  if (typeof tag !== 'string' || !BUILDINGS_TAG.test(tag)) return fail();
+  if (typeof date !== 'string' || !isDate(date)) return fail();
+  if (typeof url !== 'string' || RELEASE_PAGE.exec(url)?.[1] !== tag) return fail();
+  return { buildings: { tag, date, url } };
 }
 
 const isCount = (x: unknown): x is number => typeof x === 'number' && Number.isInteger(x) && x >= 0;

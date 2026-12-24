@@ -1,4 +1,4 @@
-# Monthly statistics and distance layer update.
+# Monthly statistics, distance layer and building update.
 #
 # Statistics: fetches the Statistics Finland tables and classifications,
 # normalises them, and when the data changed publishes the statistics release, verifies it, and
@@ -17,6 +17,10 @@
 # file (data/layers.lock.json), branch (`etl/layers-update`) and issue label (`layers-update`).
 # They do not depend on the statistics jobs, and the statistics jobs do not depend on them. The
 # workflow's concurrency group keeps two updates from running at once.
+#
+# Buildings: the jobs buildings-update, buildings-publish and buildings-report do the same for the
+# Ryhti building figures, with their own release, lock file (data/buildings.lock.json), branch
+# (`etl/buildings-update`) and issue label (`buildings-update`), and depend on no other job.
 name: Data update
 
 on:
@@ -595,4 +599,263 @@ jobs:
             gh label create "$LABEL" --color d93f0b \
               --description 'Failed scheduled distance layer update' 2> /dev/null || true
             gh issue create --title 'Distance layer update failed' --label "$LABEL" --body-file "$body"
+          fi
+
+  # Buildings from Ryhti: the same pattern again, with their own release
+  # (`buildings-<date>-<sha8>`), lock file (data/buildings.lock.json), branch
+  # (`etl/buildings-update`) and issue label (`buildings-update`). They depend on no statistics or
+  # layer job, and none of those depends on them.
+  buildings-update:
+    name: buildings-update
+    runs-on: ubuntu-latest
+    # A run takes 3-10 minutes: a 290 MB download, 3.8 M rows and about 15 permit pages.
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    outputs:
+      changed: ${{ steps.process.outputs.changed }}
+      tag: ${{ steps.process.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install
+        run: |
+          LOGS="$RUNNER_TEMP/logs"
+          mkdir -p "$LOGS"
+          printf '%s\n%s\n' 'Install' install.log > "$LOGS/step"
+          npm ci 2>&1 | tee "$LOGS/install.log"
+
+      # Downloads the Ryhti package and the locked postal code geometry, reads the permit service,
+      # makes the figures and checks them; writes the release files only when a series changed.
+      - name: Process
+        id: process
+        run: |
+          LOGS="$RUNNER_TEMP/logs"
+          printf '%s\n%s\n' 'Process' process.log > "$LOGS/step"
+          npm run etl:buildings -- --repo "$GITHUB_REPOSITORY" --work "$RUNNER_TEMP/buildings-work" \
+            --result .cache/buildings/result.json 2>&1 | tee "$LOGS/process.log"
+          status="$(node -p "require('./.cache/buildings/result.json').status")"
+          tag="$(node -p "require('./.cache/buildings/result.json').tag")"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if [ "$status" = released ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            mkdir -p out
+            cp -r ".cache/buildings/$tag" out/release
+            cp data/buildings.lock.json .cache/buildings/result.json out/
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Upload the release files
+        if: steps.process.outputs.changed == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: buildings-release
+          path: out
+          retention-days: 2
+          if-no-files-found: error
+
+      - name: Upload the logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: buildings-update-logs
+          path: ${{ runner.temp }}/logs
+          retention-days: 7
+          if-no-files-found: ignore
+
+  buildings-publish:
+    name: buildings-publish
+    needs: buildings-update
+    # Only on main: a manual start on another branch may run other code, and never publishes.
+    if: >-
+      needs.buildings-update.outputs.changed == 'true' && !inputs.dry_run &&
+      github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # Its own group as well: two publishes of the building branch never overlap.
+    concurrency:
+      group: buildings-publish
+      cancel-in-progress: false
+    permissions:
+      contents: write # release and branch
+      pull-requests: write # open or edit the update pull request
+    env:
+      TAG: ${{ needs.buildings-update.outputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+      BRANCH: etl/buildings-update
+    steps:
+      # As in `publish`: credentials are kept to push the branch, and only `main`'s own scripts run,
+      # which use Node's standard library alone, so no npm dependency sees the token.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: buildings-release
+          path: ${{ runner.temp }}/buildings
+
+      - name: Publish the release
+        run: |
+          LOGS="$RUNNER_TEMP/logs"
+          mkdir -p "$LOGS"
+          printf '%s\n%s\n' 'Publish the release' publish.log > "$LOGS/step"
+          {
+            buildings="$RUNNER_TEMP/buildings"
+            [ "$(node -p "require('$buildings/result.json').tag")" = "$TAG" ]
+            if gh release view "$TAG" > /dev/null 2>&1; then
+              # A rerun: the existing release is never replaced; verification decides.
+              echo "Release $TAG exists; checking it instead of creating it."
+            else
+              mapfile -t files < <(node -e "
+                const r = require('$buildings/result.json');
+                for (const f of r.files) console.log('$buildings/release/' + f);")
+              node -p "require('$buildings/result.json').notes" > "$RUNNER_TEMP/notes.md"
+              gh release create "$TAG" "${files[@]}" \
+                --title "$(node -p "require('$buildings/result.json').title")" \
+                --notes-file "$RUNNER_TEMP/notes.md"
+            fi
+          } 2>&1 | tee "$LOGS/publish.log"
+
+      - name: Verify the release
+        run: |
+          LOGS="$RUNNER_TEMP/logs"
+          printf '%s\n%s\n' 'Verify the release' verify.log > "$LOGS/step"
+          cp "$RUNNER_TEMP/buildings/buildings.lock.json" data/buildings.lock.json
+          npm run etl:verify-release -- --kind buildings 2>&1 | tee "$LOGS/verify.log"
+
+      - name: Push the update branch
+        run: |
+          LOGS="$RUNNER_TEMP/logs"
+          printf '%s\n%s\n' 'Push the update branch' branch.log > "$LOGS/step"
+          {
+            git fetch --no-tags origin "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH" || true
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git checkout -B "$BRANCH" origin/main
+            git add data/buildings.lock.json
+            git commit -m "Update buildings to $TAG"
+            # Replace the branch only if it is still what was just fetched (or still absent).
+            expect="$(git rev-parse -q --verify "refs/remotes/origin/$BRANCH" || true)"
+            git push --force-with-lease="refs/heads/$BRANCH:$expect" origin "HEAD:refs/heads/$BRANCH"
+          } 2>&1 | tee "$LOGS/branch.log"
+
+      - name: Open or update the pull request
+        run: |
+          LOGS="$RUNNER_TEMP/logs"
+          printf '%s\n%s\n' 'Open or update the pull request' pr.log > "$LOGS/step"
+          {
+            run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            title="$(node etl/update/pr-body.ts --kind buildings \
+              --result "$RUNNER_TEMP/buildings/result.json" --repo "$GITHUB_REPOSITORY" \
+              --run-url "$run_url" --body "$RUNNER_TEMP/body.md")"
+            number="$(gh pr list --head "$BRANCH" --base main --state open \
+              --json number --jq '.[0].number // empty')"
+            if [ -n "$number" ]; then
+              gh pr edit "$number" --title "$title" --body-file "$RUNNER_TEMP/body.md"
+            else
+              gh pr create --base main --head "$BRANCH" --title "$title" \
+                --body-file "$RUNNER_TEMP/body.md"
+            fi
+          } 2>&1 | tee "$LOGS/pr.log"
+
+      - name: Upload the logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: buildings-publish-logs
+          path: ${{ runner.temp }}/logs
+          retention-days: 7
+          if-no-files-found: ignore
+
+  buildings-report:
+    name: buildings-report
+    needs: [buildings-update, buildings-publish]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      LABEL: buildings-update
+      UPDATE: ${{ needs.buildings-update.result }}
+      PUBLISH: ${{ needs.buildings-publish.result }}
+    steps:
+      - name: Download the update logs
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          name: buildings-update-logs
+          path: ${{ runner.temp }}/logs/update-logs
+
+      - name: Download the publish logs
+        if: needs.buildings-publish.result == 'failure'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          name: buildings-publish-logs
+          path: ${{ runner.temp }}/logs/publish-logs
+
+      - name: Open, comment on or close the issue
+        run: |
+          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          open="$(gh issue list --label "$LABEL" --state open --json number --jq '.[0].number // empty')"
+
+          if [ "$UPDATE" = success ] && { [ "$PUBLISH" = success ] || [ "$PUBLISH" = skipped ]; }; then
+            if [ -n "$open" ]; then
+              gh issue close "$open" --comment "The building update succeeded again: $run_url"
+            fi
+            exit 0
+          fi
+          if [ "$UPDATE" = cancelled ] || [ "$PUBLISH" = cancelled ]; then
+            echo "The run was cancelled; no issue."
+            exit 0
+          fi
+
+          job=buildings-update
+          dir="$RUNNER_TEMP/logs/update-logs"
+          if [ "$PUBLISH" = failure ]; then
+            job=buildings-publish
+            dir="$RUNNER_TEMP/logs/publish-logs"
+          fi
+          step="(a step before the logs started)"
+          tail_text="No log was recorded; see the run."
+          if [ -f "$dir/step" ]; then
+            step="$(sed -n 1p "$dir/step")"
+            log="$dir/$(sed -n 2p "$dir/step")"
+            [ -f "$log" ] && tail_text="$(tail -n 40 "$log")"
+          fi
+          body="$RUNNER_TEMP/issue.md"
+          {
+            echo "The building update failed in the \`$job\` job, step **$step**."
+            echo
+            echo "Run: $run_url"
+            echo
+            echo "Last 40 lines of the step's output:"
+            echo
+            echo '````'
+            echo "$tail_text"
+            echo '````'
+          } > "$body"
+
+          if [ -n "$open" ]; then
+            gh issue comment "$open" --body-file "$body"
+          else
+            gh label create "$LABEL" --color d93f0b \
+              --description 'Failed scheduled building update' 2> /dev/null || true
+            gh issue create --title 'Building update failed' --label "$LABEL" --body-file "$body"
           fi

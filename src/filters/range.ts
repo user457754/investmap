@@ -74,7 +74,7 @@ export function drawRange(host: HTMLElement, options: RangeOptions): void {
 function makeRange(host: HTMLElement, first: RangeOptions, key: string): Drawn {
   const unit = mapMetric(first.choice.selection.metric).unit;
   const { lo: low, hi: high, total } = extent(first);
-  const step = niceStep(low, high);
+  const step = unit === 'year' ? 1 : niceStep(low, high);
   const lo = Math.floor(low / step) * step;
   const hi = Math.max(lo + step, Math.ceil(high / step) * step);
   const id = host.id;
@@ -128,11 +128,11 @@ function makeRange(host: HTMLElement, first: RangeOptions, key: string): Drawn {
     upper.value = String(max ?? hi);
     lower.setAttribute('aria-valuetext', formatValue(min ?? lo, unit));
     upper.setAttribute('aria-valuetext', formatValue(max ?? hi, unit));
-    const shown = (v: number | undefined) => (v === undefined ? '' : formatNumber(v));
+    const shown = (v: number | undefined) => (v === undefined ? '' : formatNumber(v, unit));
     if (document.activeElement !== minField) minField.value = shown(min);
     if (document.activeElement !== maxField) maxField.value = shown(max);
-    minField.placeholder = formatNumber(lo);
-    maxField.placeholder = formatNumber(hi);
+    minField.placeholder = formatNumber(lo, unit);
+    maxField.placeholder = formatNumber(hi, unit);
     const n = { count: formatNumber(countWithin(options, min, max)), total: formatNumber(total) };
     count.textContent = tf('filters.count', n);
     // Only a change by the user restarts the announcement; the redraw that follows it must not

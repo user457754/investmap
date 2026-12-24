@@ -2,8 +2,10 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
 import { KUNTA_METRICS } from './kunta-metrics.ts';
+import { BUILDING_TABLE, buildingSeries } from '../../etl/buildings/series.ts';
 import { CATALOGUE } from '../../etl/normalise/catalogue.ts';
 import {
+  BUILDING_SOURCE,
   DEFAULT_METRIC,
   METRIC_GROUPS,
   METRIC_IDS,
@@ -15,9 +17,27 @@ import {
   seriesId,
 } from './map-metrics.ts';
 
+const BUILDINGS = MAP_METRICS.filter((m) => m.sources.year === BUILDING_SOURCE);
+
 describe('map metrics', () => {
+  test('the building metrics are the building series, with the same units, in two groups', () => {
+    assert.equal(BUILDING_SOURCE, BUILDING_TABLE);
+    assert.deepEqual(
+      BUILDINGS.map((m) => [m.id, m.series, m.unit]),
+      buildingSeries(2026).map((s) => [s.id, s.id, s.unit]),
+    );
+    const inGroup = (group: string) => MAP_METRICS.filter((m) => m.group === group);
+    assert.deepEqual([...inGroup('buildings'), ...inGroup('supply')], BUILDINGS);
+    assert.equal(inGroup('buildings')[0]?.id, 'building_year_median');
+    assert.equal(inGroup('supply')[0]?.id, 'dwellings_completed');
+    for (const m of BUILDINGS) {
+      assert.equal(m.kind, m.unit === '%' ? 'share' : 'level', m.id);
+      assert.equal(m.derived, undefined, m.id);
+    }
+  });
+
   test('every published yearly series is a catalogued statistics series with the same unit and table', () => {
-    for (const metric of MAP_METRICS.filter((m) => !m.derived)) {
+    for (const metric of MAP_METRICS.filter((m) => !m.derived && !BUILDINGS.includes(m))) {
       for (const id of allSeries(metric, 'year')) {
         const spec = CATALOGUE.series.find((s) => s.id === id);
         assert.ok(spec, `${metric.id}: ${id} is not catalogued`);
@@ -82,9 +102,9 @@ describe('map metrics', () => {
     assert.ok(!all.some((id) => id.startsWith('rent_obs')));
   });
 
-  test('derived and change metrics are in %, and other published ones are levels', () => {
+  test('derived, change and building share metrics are in %, and other published ones are levels', () => {
     for (const m of MAP_METRICS) {
-      if (m.derived || m.kind === 'change') {
+      if (m.derived || m.kind === 'change' || (BUILDINGS.includes(m) && m.unit === '%')) {
         assert.equal(m.unit, '%', m.id);
         assert.notEqual(m.kind, 'level', m.id);
       } else {
@@ -102,7 +122,7 @@ describe('map metrics', () => {
     const kuntaOnly = KUNTA_METRICS.filter((k) => !MAP_METRICS.some((m) => m.id === k.id));
     const runs = (list: readonly { group: string }[]) =>
       list.map((m) => m.group).filter((g, i, all) => g !== all[i - 1]);
-    assert.deepEqual(runs(MAP_METRICS), METRIC_GROUPS.slice(0, 6));
+    assert.deepEqual(runs(MAP_METRICS), METRIC_GROUPS.slice(0, 8));
     assert.deepEqual(runs(kuntaOnly), ['population', 'migration', 'jobs', 'safety']);
     // At the Kunta level too, each group's statistics are next to each other.
     const kunta = runs(KUNTA_METRICS);

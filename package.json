@@ -20,6 +20,7 @@
     "etl:verify-release": "node etl/verify-release.ts",
     "etl:shops": "node --max-old-space-size=10240 etl/layers/run.ts",
     "etl:shops:smoke": "node etl/layers/smoke.ts",
+    "etl:buildings": "node etl/buildings/run.ts",
     "build": "node node_modules/vite/bin/vite.js build && node scripts/build-data.ts && node scripts/headers.ts",
     "check:sizes": "node scripts/check-sizes.ts",
     "e2e": "node node_modules/@playwright/test/cli.js test",

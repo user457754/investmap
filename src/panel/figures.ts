@@ -5,6 +5,7 @@
 import type { AreaSeriesFile } from '../core/area-series.ts';
 import { STATE_COARSE, STATE_OK, STATE_SUPPRESSED } from '../core/classify.ts';
 import {
+  BUILDING_SOURCE,
   MAP_METRICS,
   METRIC_GROUPS,
   PRICE_TYPES,
@@ -35,7 +36,7 @@ export interface FigureRow {
   value: string;
   /** Price rows: the number of sales of the same type and period, e.g. "179 kauppaa". */
   sales?: string;
-  /** The source table and the period, e.g. "taulukko 13mu, 2025". */
+  /** The source table, or the building register, and the period, e.g. "taulukko 13mu, 2025". */
   source: string;
   /** The municipal median and national percentile, or the region's value as context. */
   context?: string;
@@ -105,6 +106,12 @@ export function contextText(
     : t('panel.percentile', { percentile: p });
 }
 
+function yearlySource(metric: MapMetric, period: string): string {
+  const table = metric.sources.year ?? '';
+  if (table === BUILDING_SOURCE) return t('panel.sourceBuildings', { period });
+  return t(metric.derived ? 'panel.sourceDerived' : 'panel.source', { table, period });
+}
+
 function yearlyRow(
   file: AreaSeriesFile,
   i: number,
@@ -121,10 +128,7 @@ function yearlyRow(
   const row: FigureRow = {
     label: rowLabel(metric, dwellingType),
     value: valueText(v, s, metric.unit),
-    source: t(metric.derived ? 'panel.sourceDerived' : 'panel.source', {
-      table: metric.sources.year ?? '',
-      period,
-    }),
+    source: yearlySource(metric, period),
     flags: [],
   };
   const municipality = file.m[i] ?? -1;
@@ -351,7 +355,7 @@ export function chartSummary(series: ChartSeries): string | null {
   const text =
     range.low === range.high
       ? formatValue(range.high, series.unit)
-      : `${formatNumber(range.low)}–${formatValue(range.high, series.unit)}`;
+      : `${formatNumber(range.low, series.unit)}–${formatValue(range.high, series.unit)}`;
   return range.from === range.to
     ? t('panel.chart.summaryOne', { title: series.title, from: range.from, range: text })
     : t('panel.chart.summary', {

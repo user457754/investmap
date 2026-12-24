@@ -1,6 +1,7 @@
 // The "About the data" view: a modal dialog with the sources and their update dates, the licence,
-// the basemap's sources, the grocery shop data, the schools and daycares and the municipality data
-// when the site has them, the limitations of the data, the privacy note and the full disclaimer.
+// the basemap's sources, the building data, the grocery shop data, the schools and daycares and the
+// municipality data when the site has them, the limitations of the data, the privacy note and the
+// full disclaimer.
 // Loaded on demand when the view is first opened; the sources file is loaded then too. Data is
 // inserted as text only.
 
@@ -9,6 +10,7 @@ import { t, type MessageId } from '../i18n/index.ts';
 import {
   KUNTA_ABOUT,
   LIMITATIONS,
+  buildingsAbout,
   dateLines,
   placesAbout,
   shopAbout,
@@ -34,23 +36,32 @@ function build(heading: MessageId, content: HTMLElement[]): HTMLElement {
   return s;
 }
 
+/** A paragraph with the link to a release's page. */
+function releaseLine(release: { text: string; url: string }): HTMLElement {
+  const link = el('a', release.text);
+  link.href = release.url;
+  link.rel = 'noopener';
+  const line = el('p');
+  line.append(link);
+  return line;
+}
+
+function bullets(lines: readonly string[]): HTMLElement {
+  const list = el('ul');
+  list.append(...lines.map((line) => el('li', line)));
+  return list;
+}
+
 /** Fills a part about places on the map: sources, the release link and the limitations. */
 function fillPlaces(section: HTMLElement, about: PlacesAbout | undefined): void {
   section.hidden = !about;
   if (!about) return;
-  const release = el('a', about.release.text);
-  release.href = about.release.url;
-  release.rel = 'noopener';
-  const releaseLine = el('p');
-  releaseLine.append(release);
-  const limits = el('ul');
-  limits.append(...about.limitations.map((line) => el('li', line)));
   section.replaceChildren(
     el('h3', about.heading),
     ...about.sources.map((line) => el('p', line)),
-    releaseLine,
+    releaseLine(about.release),
     el('h4', about.limitsHeading),
-    limits,
+    bullets(about.limitations),
   );
 }
 
@@ -59,6 +70,8 @@ interface View {
   dates: HTMLElement;
   sources: HTMLElement;
   areas: HTMLElement;
+  /** The building data's section, hidden when the site has no building data. */
+  buildings: HTMLElement;
   /** The shop data's section, hidden when the site has no shop data. */
   shops: HTMLElement;
   /** The schools' and daycares' section, hidden when the site has neither. */
@@ -85,6 +98,8 @@ function createView(): View {
   const dates = el('div', undefined, 'about-dates');
   const sources = el('div', undefined, 'about-sources');
   const areas = el('p');
+  const buildings = el('section', undefined, 'about-buildings');
+  buildings.hidden = true;
   const shops = el('section', undefined, 'about-shops');
   shops.hidden = true;
   const places = el('section', undefined, 'about-places');
@@ -107,6 +122,7 @@ function createView(): View {
       areas,
       el('p', t('about.basemap')),
     ]),
+    buildings,
     shops,
     places,
     kunta,
@@ -119,7 +135,7 @@ function createView(): View {
   });
   dialog.addEventListener('close', () => opener?.focus());
   document.body.append(dialog);
-  return { dialog, dates, sources, areas, shops, places, kunta, loaded: false };
+  return { dialog, dates, sources, areas, buildings, shops, places, kunta, loaded: false };
 }
 
 async function fill(v: View): Promise<void> {
@@ -138,6 +154,20 @@ async function fill(v: View): Promise<void> {
       }),
     );
     v.sources.replaceChildren(list);
+    if (file.buildings) {
+      const about = buildingsAbout(file.buildings);
+      v.buildings.replaceChildren(
+        el('h3', about.heading),
+        el('p', about.source),
+        el('p', about.licence),
+        releaseLine(about.release),
+        el('h4', about.countsHeading),
+        bullets(about.counts),
+        el('h4', about.limitsHeading),
+        bullets(about.limitations),
+      );
+    }
+    v.buildings.hidden = !file.buildings;
     fillPlaces(v.shops, file.shops && shopAbout(file.shops));
     fillPlaces(v.places, file.places && placesAbout(file.places));
     v.kunta.hidden = !manifest.kunta;

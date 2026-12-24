@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
+import type { BuildingsResultFile } from '../buildings/run.ts';
 import type { LayersResultFile } from '../layers/run.ts';
 import type { ResultFile } from '../normalise-data.ts';
 import { BODY_LIMIT, prBody, prTitle } from './pr-body.ts';
@@ -164,5 +166,46 @@ test('a statistics result is not described as layers', () => {
   assert.throws(
     () => prBody({ kind: 'layers', result: result('r'), repo: 'o/r', runUrl: RUN }),
     /not a layer result file/,
+  );
+});
+
+test('a building update: its own title, the review steps, a coverage table, then the report', () => {
+  const result = JSON.parse(
+    readFileSync(new URL('fixtures/buildings-result.json', import.meta.url), 'utf8'),
+  ) as Extract<BuildingsResultFile, { status: 'released' }>;
+  const { tag } = result;
+  const body = prBody({ kind: 'buildings', result, repo: 'o/r', runUrl: RUN });
+  assert.equal(prTitle(tag, 'buildings'), 'Update buildings to buildings-2027-01-04-0123abcd');
+  assert.match(body, /^To review: click \*\*Approve and run workflows\*\*/);
+  assert.ok(
+    body.indexOf('- [ ] No series lost many areas') <
+      body.indexOf(`[${tag}](https://github.com/o/r/releases/tag/${tag})`),
+  );
+  assert.ok(body.includes('`data/buildings.lock.json`'));
+  assert.ok(
+    body.includes('Rakennetun ympäristön tietojärjestelmä Ryhti / Lähde: Syke, under CC BY 4.0'),
+  );
+  assert.ok(body.includes('| `building_year_median` | 2026 | 2986 | +1 |'));
+  assert.ok(body.includes('| `district_heating_share` | 2026 | 2965 | −2 |'));
+  assert.ok(body.includes('| `dwellings_completed` | 2025 | 3004 | 0 |'));
+  assert.ok(body.includes('Dwellings outside every postal code area: 0.10 %.'));
+  assert.ok(body.indexOf('## Coverage') < body.indexOf('## Report'));
+  assert.ok(body.includes(`\`\`\`\n${result.report}\n\`\`\`\n`));
+  assert.ok(!body.includes('statistics') && !body.includes('layer'));
+});
+
+test('a first building release shows its series as new', () => {
+  const result = JSON.parse(
+    readFileSync(new URL('fixtures/buildings-result.json', import.meta.url), 'utf8'),
+  ) as Extract<BuildingsResultFile, { status: 'released' }>;
+  const first = { ...result, coverage: result.coverage.map((c) => ({ ...c, change: null })) };
+  const body = prBody({ kind: 'buildings', result: first, repo: 'o/r', runUrl: RUN });
+  assert.ok(body.includes('| `supply_share` | 2026 | 2986 | new |'));
+});
+
+test('the building body refuses a result file of another kind', () => {
+  assert.throws(
+    () => prBody({ kind: 'buildings', result: layersResult(), repo: 'o/r', runUrl: RUN }),
+    /layers-2027-01-03-0123abcd: not a building result file/,
   );
 });

@@ -152,8 +152,37 @@ describe('conditions', () => {
     assert.equal(plain(rangeText(PRICE)), 'enintään 2 500 €/m²');
     assert.equal(plain(rangeText(INCOME)), 'vähintään 26 606 €/v');
     assert.equal(plain(rangeText({ ...PRICE, min: 1000 })), '1 000–2 500 €/m²');
+    const built: StatChoice = {
+      selection: { metric: 'building_year_median', dwellingType: 'flat2', period: '2026' },
+      min: 1990,
+    };
+    assert.equal(rangeText(built), 'vähintään 1990');
+    assert.equal(rangeText({ ...built, max: 2005 }), '1990–2005');
     assert.equal(layerText('shops', 5), 'Ruokakauppa alle 5 km tietä pitkin');
     assert.equal(layerText('schools', 2), 'Alle 2 km tietä pitkin');
+  });
+
+  test('the source line names Statistics Finland with its tables, Ryhti for building figures, or both', () => {
+    const { map, zoneOutline } = fakeMap();
+    const built: StatCondition = {
+      choice: {
+        selection: { metric: 'building_year_median', dwellingType: 'flat2', period: '2026' },
+        min: 1990,
+      },
+      values: { v: [1995, 1980, 2001, null], s: [STATE_OK, STATE_OK, STATE_OK, STATE_OK] },
+      zones: null,
+    };
+    const [, income] = STATS;
+    assert.ok(income);
+    const conditions = createConditions({ map, manifest: MANIFEST, ids: IDS, zoneOutline });
+    const source = (stats: StatCondition[]) => conditions.render(...input(stats), {}).legend.source;
+    const ryhti = 'Rakennustiedot: Ryhti, Suomen ympäristökeskus, CC BY 4.0';
+    assert.equal(source([income]), 'Lähde: Tilastokeskus, taulukot 12f1, CC BY 4.0');
+    assert.equal(source([built]), ryhti);
+    assert.equal(
+      source([income, built]),
+      `Lähde: Tilastokeskus, taulukot 12f1, CC BY 4.0. ${ryhti}`,
+    );
   });
 
   test('one fill per condition under the hatching, the value colours transparent, and the outline', () => {
