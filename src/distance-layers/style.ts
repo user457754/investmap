@@ -14,12 +14,11 @@ import type {
   FillLayerSpecification,
   FilterSpecification,
   LayerSpecification,
-  LineLayerSpecification,
+  SymbolLayerSpecification,
   VectorSourceSpecification,
 } from 'maplibre-gl';
 
-import type { Level } from '../core/level.ts';
-import type { DistanceLayer } from './types.ts';
+import type { DistanceLayer, DotShape } from './types.ts';
 
 /** The tiles' zoom range, the same for every distance layer. */
 export const TILE_ZOOM = { min: 4, max: 10 } as const;
@@ -46,7 +45,6 @@ const ROLE = 'distance-layer-role';
 export const sourceId = (layer: DistanceLayer): string => layer.id;
 export const dimLayerId = (layer: DistanceLayer): string => `${layer.id}-dim`;
 export const dotLayerId = (layer: DistanceLayer): string => `${layer.id}-dot`;
-export const outlineLayerId = (layer: DistanceLayer): string => `${layer.id}-outline`;
 
 export function layerSource(layer: DistanceLayer, tilesUrl: string): VectorSourceSpecification {
   return {
@@ -68,26 +66,6 @@ export function countFilter(km: number): ExpressionSpecification {
   return ['<=', ['get', 'km'], km];
 }
 
-/**
- * The zone's edge within `km`, inside the areas of `level` that meet every statistic condition. Each
- * zone piece names its postal code area in `pno` and its municipality in `kunta`.
- */
-export function outlineLayer(
-  layer: DistanceLayer,
-  km: number,
-  allMet: readonly number[],
-  level: Level = 'pno',
-): LineLayerSpecification {
-  return {
-    id: outlineLayerId(layer),
-    type: 'line',
-    source: sourceId(layer),
-    'source-layer': layer.zonesLayer,
-    filter: ['all', countFilter(km), ['in', ['get', level], ['literal', [...allMet]]]],
-    paint: { 'line-color': OUTLINE_COLOUR, 'line-width': OUTLINE_WIDTH },
-  };
-}
-
 export function dimLayer(layer: DistanceLayer, km: number): FillLayerSpecification {
   return {
     id: dimLayerId(layer),
@@ -100,7 +78,47 @@ export function dimLayer(layer: DistanceLayer, km: number): FillLayerSpecificati
   };
 }
 
-export function dotLayer(layer: DistanceLayer): CircleLayerSpecification {
+/** The name of a layer's dot image in the map's style; circles are drawn without one. */
+export const dotImageId = (layer: DistanceLayer): string => `${layer.id}-dot`;
+/** The dot image's size in CSS pixels, at which a dot is drawn from zoom 13. */
+export const DOT_SIZE = 16;
+
+/** The corners of a dot shape in a square of `size`, its white edge's room included. */
+export function shapeCorners(shape: Exclude<DotShape, 'circle'>, size: number): [number, number][] {
+  const at = (x: number, y: number): [number, number] => [x * size, y * size];
+  switch (shape) {
+    case 'square':
+      return [at(0.17, 0.17), at(0.83, 0.17), at(0.83, 0.83), at(0.17, 0.83)];
+    case 'diamond':
+      return [at(0.5, 0.07), at(0.93, 0.5), at(0.5, 0.93), at(0.07, 0.5)];
+    case 'triangle':
+      return [at(0.5, 0.1), at(0.94, 0.87), at(0.06, 0.87)];
+  }
+}
+
+/**
+ * The layer's dots: circles for a round one, else the layer's dot image, which the overlay draws.
+ * Every dot shows, over each other and over labels where they meet.
+ */
+export function dotLayer(
+  layer: DistanceLayer,
+): CircleLayerSpecification | SymbolLayerSpecification {
+  if (layer.dotShape !== 'circle') {
+    return {
+      id: dotLayerId(layer),
+      type: 'symbol',
+      source: sourceId(layer),
+      'source-layer': layer.pointsLayer,
+      minzoom: layer.dotMinZoom,
+      metadata: { [ROLE]: 'dot' },
+      layout: {
+        'icon-image': dotImageId(layer),
+        'icon-size': ['interpolate', ['linear'], ['zoom'], layer.dotMinZoom, 0.5, 13, 1],
+        'icon-allow-overlap': true,
+        'icon-ignore-placement': true,
+      },
+    };
+  }
   return {
     id: dotLayerId(layer),
     type: 'circle',
@@ -126,9 +144,9 @@ const isDot = (l: StyleLayer): boolean =>
 
 /**
  * Where a layer's style layers go: the dimming below the first label (symbol) layer and below
- * every layer's dots, the dots below the first label layer. So the statistics stay under the
+ * every layer's dots, the dots below the first label layer; dots drawn as symbols are no labels. So the statistics stay under the
  * dimming and place names above it. Undefined puts it on top (the fallback style has no labels).
  */
 export function beforeId(layers: readonly StyleLayer[], kind: 'dim' | 'dot'): string | undefined {
-  return layers.find((l) => l.type === 'symbol' || (kind === 'dim' && isDot(l)))?.id;
+  return layers.find((l) => (isDot(l) ? kind === 'dim' : l.type === 'symbol'))?.id;
 }

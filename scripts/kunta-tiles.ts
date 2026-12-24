@@ -9,7 +9,7 @@ import { readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 
 import type { Run } from './build-data.ts';
-import { checkOgr2ogr } from './shop-tiles.ts';
+import { checkOgr2ogr } from './layer-tiles.ts';
 
 export const KUNTA_TILE_LAYER = 'kunta';
 /** Largest allowed difference between a municipality's area and its postal code areas' sum. */

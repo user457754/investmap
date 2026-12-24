@@ -9,7 +9,10 @@ export const fiShops = {
   'shops.distance': 'Etäisyys tietä pitkin',
   'shops.km': '{km} km',
   'shops.m': '{m} m',
-  'shops.legend': 'Kirkas alue: ruokakauppa alle {distance} tietä pitkin',
+  'shops.within': 'ruokakauppa alle {distance}',
+  // The legend line of every distance layer; {places} joins the layers that are on.
+  'layers.legend': 'Kirkas alue: {places} tietä pitkin',
+  'layers.and': '{first} ja {last}',
   'shops.list': 'Näkyvät kaupat',
   'shops.listCount': 'Näkyvät kaupat ({count})',
   'shops.listMore': 'Näytetään {shown} / {total} kauppaa.',

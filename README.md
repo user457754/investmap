@@ -51,8 +51,8 @@ There is no server code, no cookies and no third-party scripts.
 
 Requires Node 26 (see `.nvmrc`) and [tippecanoe](https://github.com/felt/tippecanoe) v2.53.0 on
 the `PATH` for the map tiles (CI builds it from the tag's source), and GDAL's `ogr2ogr` with
-SpatiaLite (Debian/Ubuntu: `gdal-bin`), which cuts the grocery shop zones along the postal code
-areas. The cut takes a few minutes and is kept in `.cache/shop-split/`.
+SpatiaLite (Debian/Ubuntu: `gdal-bin`), which cuts the distance layers' zones along the postal code
+areas. The cut takes a few minutes and is kept in `.cache/shop-split/`, one file per layer.
 
 ```sh
 npm ci

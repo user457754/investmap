@@ -5,7 +5,7 @@
 // A point exactly on an edge between two areas lands in one of them, always the same one: the
 // crossing test counts an edge for `y` in [y1, y2) and `x` strictly left of it.
 
-import { fromTm35 } from '../shops/tm35fin.ts';
+import { fromTm35 } from '../layers/tm35fin.ts';
 
 type Position = readonly number[];
 type Ring = readonly Position[];

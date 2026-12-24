@@ -3,7 +3,12 @@ import { describe, test } from 'node:test';
 
 import { placeList, type PlaceFeatureLike } from './list.ts';
 
-const FIELDS = { titleField: 'name', detailField: 'chain', unnamed: 'Nimetön kauppa' };
+const FIELDS = {
+  idField: 'id',
+  titleField: 'name',
+  detailField: 'chain',
+  unnamed: 'Nimetön kauppa',
+};
 const shop = (id: number, name: string | null, chain: string | null): PlaceFeatureLike => ({
   properties: { type: 'node', id, name, chain },
   geometry: { type: 'Point', coordinates: [25.7 + id / 1000, 62.2] },
@@ -52,5 +57,21 @@ describe('list of places in view', () => {
       FIELDS,
     );
     assert.equal(total, 0);
+  });
+
+  test("each layer's own id property tells its places apart, and the source is kept", () => {
+    const daycare = (id: string, source: string): PlaceFeatureLike => ({
+      properties: { name: 'Päiväkoti', source, source_id: id },
+      geometry: { type: 'Point', coordinates: [25.7, 62.2] },
+    });
+    const { total, places } = placeList(
+      [daycare('a', 'ptv'), daycare('a', 'ptv'), daycare('b', 'osm')],
+      { idField: 'source_id', titleField: 'name', unnamed: '' },
+    );
+    assert.equal(total, 2);
+    assert.deepEqual(
+      places.map((p) => p.source),
+      ['ptv', 'osm'],
+    );
   });
 });

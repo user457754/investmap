@@ -20,13 +20,14 @@ import { selectionTitle, type LegendModel } from '../map/legend.ts';
 import { formatNumber, formatValue } from '../map/format.ts';
 import { FILL_OPACITY, levelLayers } from '../map/style.ts';
 import { valueAt, within, type StatData } from '../filters/values.ts';
+import type { ZoneOutline } from './edge.ts';
 
 export interface StatCondition extends StatData {
   choice: StatChoice;
 }
 
 export interface ConditionsResult {
-  /** What the distance layers draw: their condition layer and, with an outline, the areas. */
+  /** What the distance layers draw: their condition layer. */
   count: CountMode;
   legend: LegendModel;
 }
@@ -98,12 +99,20 @@ export interface ConditionsOptions {
   ids: readonly number[];
   /** The level whose areas are drawn; the postal code areas by default. */
   level?: Level;
+  /** Draws the outline when a distance layer is on. */
+  zoneOutline: ZoneOutline;
 }
 
 const condId = (k: number) => `cond-${k}`;
 const OUTLINE = 'cond-outline';
 
-export function createConditions({ map, manifest, ids, level = 'pno' }: ConditionsOptions) {
+export function createConditions({
+  map,
+  manifest,
+  ids,
+  level = 'pno',
+  zoneOutline,
+}: ConditionsOptions) {
   const layer = levelLayers(level);
   let shown = 0;
   let stats: readonly StatCondition[] = [];
@@ -159,7 +168,7 @@ export function createConditions({ map, manifest, ids, level = 'pno' }: Conditio
       });
       shown = next.length;
       // The outline of the places that meet everything: the areas themselves without distance
-      // layers, else each distance layer's zone edge inside those areas.
+      // layers, else the edge of what every layer's zone covers inside those areas.
       const outline = n >= 2;
       if (outline && layerIds.length === 0) {
         map.addLayer(
@@ -174,6 +183,7 @@ export function createConditions({ map, manifest, ids, level = 'pno' }: Conditio
           layer.selected,
         );
       }
+      zoneOutline.set(outline && layerIds.length > 0 ? { distances, allMet, level } : null);
 
       const steps = Array.from({ length: n }, (_, j) => n - j);
       const lines = [
@@ -199,7 +209,7 @@ export function createConditions({ map, manifest, ids, level = 'pno' }: Conditio
         ...(sources.includes(BUILDING_SOURCE) ? [tf('conditions.sourceBuildings')] : []),
       ].join('. ');
       return {
-        count: { opacity, allMet: outline && layerIds.length > 0 ? allMet : null, level },
+        count: { opacity, level },
         legend: {
           title: n === 1 ? tf('conditions.summaryOne') : tf('conditions.summary', { count: n }),
           classes: [
@@ -242,6 +252,7 @@ export function createConditions({ map, manifest, ids, level = 'pno' }: Conditio
     /** Back to value mode: the condition layers go and the value colours show again. */
     clear(): void {
       removeLayers(0);
+      zoneOutline.set(null);
       map.setPaintProperty(layer.fill, 'fill-opacity', FILL_OPACITY);
       stats = [];
       distances = {};

@@ -9,6 +9,7 @@
 // The app validates it, since it arrives over the network.
 
 import type { AreaIndex } from './area-index.ts';
+import { LAYER_IDS, type LayerId } from './distance-layers.ts';
 import {
   allSeries,
   isDwellingType,
@@ -72,7 +73,7 @@ export interface DefaultSelection {
   period: string;
 }
 
-export interface DataManifest {
+export interface DataManifest extends Partial<Record<LayerId, LayerTiles>> {
   version: typeof MANIFEST_VERSION;
   /** Build date, YYYY-MM-DD. */
   generated: string;
@@ -92,8 +93,6 @@ export interface DataManifest {
   sources?: string;
   /** Two-digit postal code prefix → its area series file, e.g. `data/s/40.0123abcd.json`. */
   series?: Record<string, string>;
-  /** The grocery shop layer, when the build has a shop release. */
-  shops?: ShopsManifest;
   /**
    * The Kunta level, when the statistics release has municipality series: only checked to be an
    * object here, so that start-up does not carry its parser. The Kunta level's code checks it with
@@ -103,10 +102,11 @@ export interface DataManifest {
 }
 
 /**
- * The grocery shop layer's tiles. Its release (tag, extract time, shop count) is named in the
- * sources file, which only the "About the data" view loads.
+ * The tiles of a distance layer (grocery shops, schools, daycares), under the layer's id in the
+ * manifest when the build's layer release has it. The release (tag, extract time, count) is named
+ * in the sources file, which only the "About the data" view loads.
  */
-export interface ShopsManifest {
+export interface LayerTiles {
   /** Tile URL template relative to the site root, e.g. `k/0123abcd/{z}/{x}/{y}.pbf`. */
   tiles: string;
   /** The shortest distance in km the release has a band for: 0.5, or 1 for older releases. */
@@ -284,7 +284,7 @@ export function parseManifest(json: unknown): DataManifest {
     ...searchField(json['search']),
     ...sourcesField(json['sources']),
     ...areaSeriesField(json['series']),
-    ...shopsField(json['shops']),
+    ...layerFields(json),
     ...(isObject(json['kunta']) ? { kunta: json['kunta'] } : {}),
   };
 }
@@ -426,19 +426,23 @@ function areaSeriesField(series: unknown): { series?: Record<string, string> } {
   return { series: series as Record<string, string> };
 }
 
-// --- Shop overlay ------------------------------------------------------------------------------
+// --- Distance layers ---------------------------------------------------------------------------
 
-export const SHOP_TILES_PATH = /^k\/[0-9a-f]{8}\/\{z\}\/\{x\}\/\{y\}\.pbf$/;
+export const LAYER_TILES_PATH = /^k\/[0-9a-f]{8}\/\{z\}\/\{x\}\/\{y\}\.pbf$/;
 
-function shopsField(shops: unknown): { shops?: ShopsManifest } {
-  if (shops === undefined) return {};
-  const tiles = isObject(shops) ? shops['tiles'] : undefined;
-  if (typeof tiles !== 'string' || !SHOP_TILES_PATH.test(tiles)) invalid();
-  // Manifests from before band 0.5 have no `minKm`: their shortest band is 1 km.
-  const given = isObject(shops) ? shops['minKm'] : undefined;
-  const minKm = given === undefined ? 1 : given;
-  if (minKm !== 0.5 && minKm !== 1) invalid();
-  return { shops: { tiles, minKm } };
+function layerFields(json: Record<string, unknown>): Partial<Record<LayerId, LayerTiles>> {
+  const layers: Partial<Record<LayerId, LayerTiles>> = {};
+  for (const id of LAYER_IDS) {
+    const layer = json[id];
+    if (layer === undefined) continue;
+    if (!isObject(layer)) invalid();
+    // Manifests from before band 0.5 have no `minKm`: their shortest band is 1 km.
+    const { tiles, minKm = 1 } = layer;
+    if (typeof tiles !== 'string' || !LAYER_TILES_PATH.test(tiles)) invalid();
+    if (minKm !== 0.5 && minKm !== 1) invalid();
+    layers[id] = { tiles, minKm };
+  }
+  return layers;
 }
 
 /** The area series file of a postal code, if the manifest names one for its prefix. */

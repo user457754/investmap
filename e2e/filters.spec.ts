@@ -202,7 +202,8 @@ test.describe('statistic groups on a desktop', () => {
     expect(at('shops-dim')).toBeGreaterThan(at('cond-1'));
     expect(at(NO_DATA_LAYER)).toBeGreaterThan(at('shops-dim'));
     expect(at('pno-line')).toBeGreaterThan(at(NO_DATA_LAYER));
-    expect(at('shops-outline')).toBeGreaterThan(at('pno-line'));
+    expect(at('cond-edge')).toBeGreaterThan(at('pno-line'));
+    expect(at('shops-dot')).toBeGreaterThan(at('cond-edge'));
     const paint = await page.evaluate((fill) => {
       const map = (window as unknown as E2eWindow).__investmap?.map;
       return {
@@ -224,6 +225,7 @@ test.describe('statistic groups on a desktop', () => {
     await expect(heading(page)).toHaveText('2 ehtoa');
     await waitForIdle(page);
     expect(await layerIds(page)).toContain('cond-outline');
+    expect(await layerIds(page)).not.toContain('cond-edge');
     expect(session.errors).toEqual([]);
   });
 

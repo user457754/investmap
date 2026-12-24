@@ -247,6 +247,32 @@ describe('link state', () => {
       }
     });
 
+    test('Shops and schools in the link: every layer has its key, in the order of the switches', () => {
+      const view = { zoom: 11, lat: 62.242, lon: 25.747 };
+      assert.equal(
+        serialiseLink({ ...DEFAULT_STATE, layers: { school: 3, shops: 5 }, view }),
+        'v=2&s=price_m2.flat2&shops=5&school=3&map=11/62.2420/25.7470',
+      );
+      const all = { daycare: 0.5, upper: 10, school: 3, shops: 5 };
+      const hash = serialiseLink({ ...DEFAULT_STATE, code: '40100', layers: all, view });
+      assert.equal(
+        hash,
+        'v=2&s=price_m2.flat2&pno=40100&shops=5&school=3&upper=10&daycare=0.5&map=11/62.2420/25.7470',
+      );
+      assert.deepEqual(resolve(`#${hash}`), { ...DEFAULT_STATE, code: '40100', layers: all, view });
+    });
+
+    test('Invalid value: a bad school or daycare distance is dropped and the other layers stay', () => {
+      for (const id of ['school', 'upper', 'daycare']) {
+        for (const value of ['0', '21', '1.5', 'abc', '', '-3']) {
+          const state = resolve(`#v=2&s=price_m2.flat2&shops=5&${id}=${value}`);
+          assert.deepEqual(state.layers, { shops: 5 }, `${id}=${value}`);
+          assert.equal(serialiseLink(state), 'v=2&s=price_m2.flat2&shops=5', `${id}=${value}`);
+        }
+        assert.equal(hasLinkState(parseLink(`#${id}=5`)), true);
+      }
+    });
+
     test('a layer that is off writes no key, and an unknown layer is not written', () => {
       assert.equal(
         serialiseLink({ ...DEFAULT_STATE, layers: { schools: 3 } }),

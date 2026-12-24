@@ -1,0 +1,184 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "id": "oppilaitokset.1",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [392861, 6699246]
+      },
+      "geometry_name": "geom",
+      "properties": {
+        "id": 1,
+        "oltyp_nimi": "Peruskoulut",
+        "til_vuosi": 2025,
+        "tunn": "08888",
+        "onimi": "Tusby träsk svenska skola",
+        "olo": "0",
+        "oltyp": "11",
+        "euref_x": 392861,
+        "euref_y": 6699246
+      },
+      "bbox": [392861, 6699246, 392861, 6699246]
+    },
+    {
+      "type": "Feature",
+      "id": "oppilaitokset.2",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [340457, 7007582]
+      },
+      "geometry_name": "geom",
+      "properties": {
+        "id": 2,
+        "oltyp_nimi": "Peruskoulut",
+        "til_vuosi": 2025,
+        "tunn": "08871",
+        "onimi": "Aapiskujan koulu",
+        "olo": "0",
+        "oltyp": "11",
+        "euref_x": 340457,
+        "euref_y": 7007582
+      },
+      "bbox": [340457, 7007582, 340457, 7007582]
+    },
+    {
+      "type": "Feature",
+      "id": "oppilaitokset.186",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [373288, 6677740]
+      },
+      "geometry_name": "geom",
+      "properties": {
+        "id": 186,
+        "oltyp_nimi": "Peruskoulut",
+        "til_vuosi": 2025,
+        "tunn": "03175",
+        "onimi": "Granhultsskolan",
+        "olo": "1",
+        "oltyp": "11",
+        "euref_x": 373288,
+        "euref_y": 6677740
+      },
+      "bbox": [373288, 6677740, 373288, 6677740]
+    },
+    {
+      "type": "Feature",
+      "id": "oppilaitokset.17",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [400989, 7082126]
+      },
+      "geometry_name": "geom",
+      "properties": {
+        "id": 17,
+        "oltyp_nimi": "Peruskoulut",
+        "til_vuosi": 2025,
+        "tunn": "06566",
+        "onimi": "Aittolan koulu",
+        "olo": "2",
+        "oltyp": "11",
+        "euref_x": 400989,
+        "euref_y": 7082126
+      },
+      "bbox": [400989, 7082126, 400989, 7082126]
+    },
+    {
+      "type": "Feature",
+      "id": "oppilaitokset.4",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [372932, 6756820]
+      },
+      "geometry_name": "geom",
+      "properties": {
+        "id": 4,
+        "oltyp_nimi": "Peruskouluasteen erityiskoulut",
+        "til_vuosi": 2025,
+        "tunn": "03874",
+        "onimi": "Aavan koulu",
+        "olo": "0",
+        "oltyp": "12",
+        "euref_x": 372932,
+        "euref_y": 6756820
+      },
+      "bbox": [372932, 6756820, 372932, 6756820]
+    },
+    {
+      "type": "Feature",
+      "id": "oppilaitokset.18",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [331679, 6784866]
+      },
+      "geometry_name": "geom",
+      "properties": {
+        "id": 18,
+        "oltyp_nimi": "Lukiot",
+        "til_vuosi": 2025,
+        "tunn": "00827",
+        "onimi": "Akaan lukio",
+        "olo": "0",
+        "oltyp": "15",
+        "euref_x": 331679,
+        "euref_y": 6784866
+      },
+      "bbox": [331679, 6784866, 331679, 6784866]
+    },
+    {
+      "type": "Feature",
+      "id": "oppilaitokset.143",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [431128, 6743015]
+      },
+      "geometry_name": "geom",
+      "properties": {
+        "id": 143,
+        "oltyp_nimi": "Lukiot",
+        "til_vuosi": 2025,
+        "tunn": "00594",
+        "onimi": "Erkko-lukio",
+        "olo": "2",
+        "oltyp": "15",
+        "euref_x": 431128,
+        "euref_y": 6743015
+      },
+      "bbox": [431128, 6743015, 431128, 6743015]
+    },
+    {
+      "type": "Feature",
+      "id": "oppilaitokset.55",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [382388, 6675764]
+      },
+      "geometry_name": "geom",
+      "properties": {
+        "id": 55,
+        "oltyp_nimi": "Perus- ja lukioasteen koulut",
+        "til_vuosi": 2025,
+        "tunn": "03391",
+        "onimi": "Apollon yhteiskoulu",
+        "olo": "0",
+        "oltyp": "19",
+        "euref_x": 382388,
+        "euref_y": 6675764
+      },
+      "bbox": [382388, 6675764, 382388, 6675764]
+    }
+  ],
+  "totalFeatures": 8,
+  "numberMatched": 8,
+  "numberReturned": 8,
+  "timeStamp": "2026-12-23T04:05:25.973Z",
+  "crs": {
+    "type": "name",
+    "properties": {
+      "name": "urn:ogc:def:crs:EPSG::3067"
+    }
+  },
+  "bbox": [88233, 6638834, 701227, 7775232]
+}

@@ -1,0 +1,274 @@
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+
+import type { PipelineResult } from './pipeline.ts';
+import { referenceLayer } from './check.ts';
+import { layerCounts, readPrevious, readReferences, releaseNotes, reportLines } from './run.ts';
+
+test('the release notes name the licence, the attribution, the timestamp and the files', () => {
+  const notes = releaseNotes('2026-12-18T21:21:19Z', [
+    'shops.geojson.gz',
+    'zones.geojson.gz',
+    'summary.json',
+  ]);
+  assert.match(notes, /Open Database License 1\.0/);
+  assert.match(notes, /© OpenStreetMap contributors/);
+  assert.match(notes, /OpenStreetMap data of 2026-12-18T21:21:19Z/);
+  assert.match(notes, /Files: shops\.geojson\.gz, zones\.geojson\.gz, summary\.json\.$/);
+});
+
+test('with the other sources, the notes credit the school register and PTV with their licences', () => {
+  const notes = releaseNotes('2026-12-18T21:21:19Z', ['summary.json'], {
+    schools: {
+      name: 'Tilastokeskus, oppilaitosrekisteri',
+      url: 'https://geo.stat.fi/x',
+      year: 2025,
+      read: 2501,
+      licence: 'CC-BY-4.0',
+    },
+    ptv: {
+      name: 'Suomi.fi-palvelutietovaranto',
+      api: 'https://api.palvelutietovaranto.suomi.fi/api/v11',
+      readDate: '2026-12-23',
+      licence: 'CC0-1.0',
+    },
+  });
+  assert.match(
+    notes,
+    /Tilastokeskus' register of educational institutions \(statistics year 2025\), licensed under CC BY 4\.0/,
+  );
+  assert.match(
+    notes,
+    /Suomi\.fi-palvelutietovaranto \(read on 2026-12-23\), released there under CC0 1\.0/,
+  );
+  assert.match(notes, /Open Database License 1\.0/);
+  assert.match(notes, /Files: summary\.json\.$/);
+});
+
+test('the report gives the count and its change, what was left out, unsnapped shops and references', () => {
+  const result = {
+    summary: {
+      source: { url: 'u', bytes: 781257596, sha256: 'abc', md5: 'm', osm: '2026-12-18T21:21:19Z' },
+      licence: 'ODbL-1.0',
+      attribution: '© OpenStreetMap contributors',
+      tools: { osmium: '1.18.0', gdal: '3.10.3' },
+      network: {
+        roads: 1,
+        excludedRoads: 2,
+        roadKm: 3,
+        ferries: 93,
+        footFerries: 5,
+        ferryKm: 2503,
+        missingRefs: 0,
+      },
+      grid: { cellMetres: 100, bufferMetres: 300 },
+      layers: {
+        shops: {
+          label: 'Ruokakaupat',
+          total: 2850,
+          unsnapped: [{ type: 'node', id: 104, name: 'Saaren kauppa' }],
+          zones: { bands: [0.5, 1, 2, 21], features: 10 },
+          byKind: { supermarket: 1230, grocery: 11, convenience: 1609 },
+          byChain: { '(none)': 500, 'K-Market': 720 },
+          excluded: { closed: 3, fuel: 20, brand: 40, kiosk: 30 },
+          duplicatesRemoved: 12,
+        },
+      },
+    },
+    references: [
+      {
+        point: { name: 'Inari', lon: 27, lat: 68.9, km: 0.4, shop: 'K-Market' },
+        km: 0.5,
+        shop: 'K-Market',
+      },
+    ],
+  } as unknown as PipelineResult;
+  const lines = reportLines(result, {
+    tag: 'shops-2026-11-19-0123abcd',
+    layers: { shops: 2838 },
+  }).join('\n');
+  assert.match(lines, /Grocery shops: 2850 \(\+12 since shops-2026-11-19-0123abcd\)\./);
+  assert.match(
+    lines,
+    /left out: closed 3, fuel station 20, brand not a grocery chain 40, kiosk-like name 30/,
+  );
+  assert.match(lines, /node\/104 Saaren kauppa/);
+  assert.match(lines, /Zones: bands 0\.5, 1, 2 km, and 21 beyond 20 km, 10 polygons\./);
+  assert.match(lines, /- Inari: 0\.5 km \/ 0\.4 km, nearest shop K-Market/);
+  assert.match(reportLines(result, undefined).join('\n'), /2850 \(first release\)/);
+  assert.doesNotMatch(lines, /Comprehensive schools|Daycares/);
+});
+
+test('the report gives the school and daycare layers with their changes and gaps', () => {
+  const zones = { bands: [0.5, 1, 21], features: 3 };
+  const result = {
+    summary: {
+      source: { url: 'u', bytes: 1, sha256: 'abc', md5: 'm', osm: '2026-12-18T21:21:19Z' },
+      network: { roads: 1, excludedRoads: 0, roadKm: 1, ferries: 1, footFerries: 0, ferryKm: 1 },
+      sources: { ptv: { readDate: '2026-12-23' } },
+      layers: {
+        shops: {
+          total: 2850,
+          unsnapped: [],
+          zones,
+          byKind: { supermarket: 1, grocery: 1, convenience: 1 },
+          byChain: {},
+          excluded: { closed: 0, fuel: 0, brand: 0, kiosk: 0 },
+          duplicatesRemoved: 0,
+        },
+        school: {
+          total: 1965,
+          unsnapped: [{ type: 'school', id: '08888', name: 'Tusby träsk svenska skola' }],
+          zones,
+          year: 2025,
+          byKind: { peruskoulu: 1900, 'perus- ja lukioasteen koulu': 65 },
+          leftOutByStatus: { '1': 12, '2': 3 },
+        },
+        upper: { total: 373, unsnapped: [], zones, year: 2025, byKind: { lukio: 308 } },
+        daycare: {
+          total: 3200,
+          unsnapped: [],
+          zones,
+          bySource: { ptv: 2900, osm: 300 },
+          noPtv: ['035', '043'],
+          osmUnplaced: 2,
+          ptv: {
+            listed: 37400,
+            missing: 3,
+            serviceLocations: 36000,
+            byName: 560,
+            byNameOnly: 480,
+            notOpen: [{ id: 'b', name: 'Päiväkoti Crusell', opens: '2027-08-01' }],
+            notDaycares: 33000,
+            preschoolOnly: 150,
+            offices: [{ id: 'a', name: 'Varhaiskasvatustoimisto' }],
+            noAddress: [],
+          },
+          osm: { seen: 2600, closed: 4, duplicates: 2296, added: 300 },
+        },
+      },
+    },
+    references: [
+      {
+        point: { layer: 'school', name: 'Kuokkala', lon: 25.7, lat: 62.2, km: 1.1 },
+        km: 1.2,
+        shop: 'Kuokkalan koulu',
+      },
+    ],
+  } as unknown as PipelineResult;
+  const lines = reportLines(result, {
+    tag: 'layers-2026-11-19-0123abcd',
+    layers: { shops: 2838, school: 1970, daycare: 3100 },
+  }).join('\n');
+  assert.match(
+    lines,
+    /Comprehensive schools: 1965 \(-5 since layers-2026-11-19-0123abcd\), register year 2025\./,
+  );
+  assert.match(lines, /school\/08888 Tusby träsk svenska skola/);
+  assert.match(lines, /Upper secondary schools: 373 \(first release\), register year 2025\./);
+  assert.match(lines, /left out by status code: 1: 12, 2: 3/);
+  assert.match(
+    lines,
+    /Daycares: 3200 \(\+100 since layers-2026-11-19-0123abcd\): 2900 from PTV \(read on 2026-12-23\), 300 OpenStreetMap kindergartens added\./,
+  );
+  assert.match(
+    lines,
+    /3 unreadable; 560 found by name and service class, 480 by name alone; left out:/,
+  );
+  assert.match(lines, /pre-school only 150, office 1, not open yet 1, no usable address 0/);
+  assert.match(lines, /within 75 m of a PTV daycare 2296, without a municipality 2/);
+  assert.match(lines, /municipalities with no PTV daycare: 2 \(035, 043\)/);
+  assert.match(lines, /- Kuokkala: 1\.2 km \/ 1\.1 km, school, nearest Kuokkalan koulu/);
+});
+
+test('the result file counts each layer, its change and the municipalities PTV lacks, by name', () => {
+  const place = { type: 'node', id: 1, name: null };
+  const result = {
+    summary: {
+      layers: {
+        shops: { label: 'Ruokakaupat', total: 2850, unsnapped: [place] },
+        daycare: {
+          label: 'Päiväkodit',
+          total: 7,
+          unsnapped: [],
+          bySource: { ptv: 4, osm: 3 },
+          byMunicipality: [
+            { code: '009', ptv: 0, osm: 3 },
+            { code: '091', ptv: 4, osm: 0 },
+          ],
+          noPtv: ['009'],
+        },
+      },
+    },
+  } as unknown as PipelineResult;
+  const names = new Map([['009', 'Alavieska']]);
+  const previous = { tag: 'shops-2026-12-19-37fb5cd9', layers: { shops: 2860 } };
+  assert.deepEqual(layerCounts(result, previous, names), {
+    since: 'shops-2026-12-19-37fb5cd9',
+    layers: [
+      { id: 'shops', label: 'Ruokakaupat', total: 2850, change: -10, unsnapped: 1 },
+      { id: 'daycare', label: 'Päiväkodit', total: 7, change: null, unsnapped: 0 },
+    ],
+    daycares: { ptv: 4, osm: 3, noPtv: [{ code: '009', name: 'Alavieska', osm: 3 }] },
+  });
+  assert.equal(layerCounts(result, undefined, names).since, null);
+});
+
+test('the previous counts come from the layer lock, else from the shop lock', () => {
+  const root = mkdtempSync(join(tmpdir(), 'layers-previous-'));
+  try {
+    mkdirSync(join(root, 'data'));
+    assert.equal(readPrevious(root), undefined);
+    const asset = (name: string) => ({
+      name,
+      url: `https://github.com/o/r/releases/download/t/${name}`,
+      sha256: 'b'.repeat(64),
+      bytes: 10,
+    });
+    writeFileSync(
+      join(root, 'data', 'shops.lock.json'),
+      JSON.stringify({
+        tag: 'shops-2026-12-22-23047546',
+        osm: 'x',
+        shops: 2838,
+        contentSha256: 'a'.repeat(64),
+        assets: [asset('shops.geojson.gz')],
+      }),
+    );
+    // A shop release gives the count, but never counts as unchanged.
+    assert.deepEqual(readPrevious(root), {
+      tag: 'shops-2026-12-22-23047546',
+      layers: { shops: 2838 },
+    });
+    const layers = {
+      tag: 'layers-2026-12-23-ab12cd34',
+      osm: 'x',
+      layers: { shops: 2850 },
+      contentSha256: 'c'.repeat(64),
+      assets: ['shops.points.geojson.gz', 'shops.zones.geojson.gz', 'summary.json'].map(asset),
+    };
+    writeFileSync(join(root, 'data', 'layers.lock.json'), JSON.stringify(layers));
+    assert.deepEqual(readPrevious(root), { tag: layers.tag, layers: layers.layers, lock: layers });
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('the recorded reference points name known layers, three or more for each, within the bands', () => {
+  const points = readReferences(join(import.meta.dirname, 'reference.json'));
+  const layers = new Map<string, number>();
+  for (const p of points) {
+    const layer = referenceLayer(p);
+    layers.set(layer, (layers.get(layer) ?? 0) + 1);
+    assert.ok(p.km === null || (p.km >= 0 && p.km <= 20), `${p.name}: ${p.km} km`);
+    assert.ok(
+      p.lon > 19 && p.lon < 32 && p.lat > 59.5 && p.lat < 70.2,
+      `${p.name}: outside Finland`,
+    );
+  }
+  assert.deepEqual([...layers.keys()].sort(), ['daycare', 'school', 'shops', 'upper']);
+  for (const [layer, n] of layers) assert.ok(n >= 3, `${layer}: ${n} reference points`);
+});

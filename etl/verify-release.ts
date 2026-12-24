@@ -2,10 +2,10 @@
 // temporary directory and checks each one's size and SHA-256 against the lock file. Exits with 0
 // only if every asset matches; otherwise lists every asset that is missing or differs.
 //   --kind stats (default)  data/stats.lock.json: the bundle and every source file
-//   --kind shops            data/shops.lock.json: the grocery shop release
+//   --kind layers           data/layers.lock.json: the distance layer release
 //   --kind buildings        data/buildings.lock.json: the building release
 //
-// Usage: npm run etl:verify-release [-- --kind shops|buildings]
+// Usage: npm run etl:verify-release [-- --kind layers|buildings]
 
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -15,7 +15,7 @@ import { parseArgs } from 'node:util';
 import { BUILDINGS_LOCK, type BuildingsLock, parseBuildingsLock } from './buildings/lock.ts';
 import { ensureLockedAsset, type LockedAsset } from './locked-asset.ts';
 import { parseLock, type StatsLock } from './normalise/lock.ts';
-import { parseShopsLock, SHOPS_LOCK, type ShopsLock } from './shops/lock.ts';
+import { LAYERS_LOCK, type LayersLock, parseLayersLock } from './layers/lock.ts';
 
 export interface VerifyResult {
   ok: boolean;
@@ -47,9 +47,9 @@ export async function verifyRelease(
   return verifyAssets(lock.tag, assets(lock), doFetch);
 }
 
-/** The same for a grocery shop release. */
-export async function verifyShopsRelease(
-  lock: ShopsLock,
+/** The same for a distance layer release. */
+export async function verifyLayersRelease(
+  lock: LayersLock,
   doFetch: typeof fetch = fetch,
 ): Promise<VerifyResult> {
   return verifyAssets(lock.tag, lock.assets, doFetch);
@@ -103,9 +103,9 @@ async function main(): Promise<void> {
   const { values } = parseArgs({ options: { kind: { type: 'string', default: 'stats' } } });
   const root = join(import.meta.dirname, '..');
   let result: VerifyResult;
-  if (values.kind === 'shops') {
-    const json: unknown = JSON.parse(readFileSync(join(root, SHOPS_LOCK), 'utf8'));
-    result = await verifyShopsRelease(parseShopsLock(json, SHOPS_LOCK));
+  if (values.kind === 'layers') {
+    const json: unknown = JSON.parse(readFileSync(join(root, LAYERS_LOCK), 'utf8'));
+    result = await verifyLayersRelease(parseLayersLock(json, LAYERS_LOCK));
   } else if (values.kind === 'buildings') {
     const json: unknown = JSON.parse(readFileSync(join(root, BUILDINGS_LOCK), 'utf8'));
     result = await verifyBuildingsRelease(parseBuildingsLock(json, BUILDINGS_LOCK));
@@ -113,7 +113,7 @@ async function main(): Promise<void> {
     const json: unknown = JSON.parse(readFileSync(join(root, 'data', 'stats.lock.json'), 'utf8'));
     result = await verifyRelease(parseLock(json, 'data/stats.lock.json'));
   } else {
-    throw new Error(`--kind ${values.kind}: expected stats, shops or buildings`);
+    throw new Error(`--kind ${values.kind}: expected stats, layers or buildings`);
   }
   console.log(result.lines.join('\n'));
   if (!result.ok) process.exitCode = 1;

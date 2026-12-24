@@ -133,6 +133,34 @@ test.describe('about the data', () => {
     await expect(toggle(page)).toHaveAttribute('aria-expanded', 'false');
   });
 
+  test('Schools and daycares: sources with dates, counts and licences, the release and the limitations', async ({
+    page,
+  }) => {
+    const response = await page.request.get('/data-manifest.json');
+    const manifest = (await response.json()) as Record<string, unknown>;
+    test.skip(!('school' in manifest && 'daycare' in manifest), 'the release has no such layers');
+    await openMap(page);
+    await openAbout(page);
+    const about = dialog(page).locator('.about-places');
+    await expect(about.getByRole('heading', { name: 'Koulut ja päiväkodit' })).toBeVisible();
+    for (const text of [
+      /Tilastokeskus, oppilaitosrekisteri 20\d{2}, CC BY 4\.0\. Peruskouluja on \d+ ja lukioita \d+/,
+      /Suomi\.fi-palvelutietovaranto, luettu \d+\.\d+\.\d{4}, CC0, ja OpenStreetMap \d+\.\d+\.\d{4}\. Päiväkoteja on \d+\./,
+      /© OpenStreetMap contributors, lisenssi ODbL 1\.0/,
+      /eivät erityiskoulut/,
+      /riippuu kunnasta, ja yksityisiä päiväkoteja voi puuttua/,
+      /autolla ajettavia yleisiä teitä pitkin/,
+    ]) {
+      await expect(about).toContainText(text);
+    }
+    await expect(about.getByRole('link')).toHaveAttribute(
+      'href',
+      /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/releases\/tag\/layers-\d{4}-\d{2}-\d{2}-[0-9a-f]{8}$/,
+    );
+    const scan = await new AxeBuilder({ page }).include('#about').analyze();
+    expect(scan.violations.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
+  });
+
   test('Price table listed: 13mu with its update date, and both update dates', async ({ page }) => {
     await openMap(page);
     await openAbout(page);

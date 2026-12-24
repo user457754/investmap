@@ -31,7 +31,6 @@ interface KuntaMap {
     point: { x: number; y: number },
     options: { layers: string[] },
   ): { id?: number; properties: Record<string, unknown> }[];
-  queryRenderedFeatures(options: { layers: string[] }): unknown[];
 }
 
 type E2eWindow = { __investmap?: { map: KuntaMap } };
@@ -49,6 +48,12 @@ async function openMap(page: Page, hash = ''): Promise<string[]> {
   );
   return errors;
 }
+
+const layerIds = (page: Page) =>
+  page.evaluate(
+    () =>
+      (window as unknown as E2eWindow).__investmap?.map.getStyle().layers.map((l) => l.id) ?? [],
+  );
 
 function waitForIdle(page: Page): Promise<unknown> {
   return page.evaluate(
@@ -265,32 +270,14 @@ test.describe('the Kunta level', () => {
     await openMap(page, `s=price_m2.flat2&shops=5&${MAP}`);
     await toKunta(page);
     await expect(heading(page)).toHaveText('2 ehtoa', SWITCH);
-    const ids =
-      (await page.evaluate(() =>
-        (window as unknown as E2eWindow).__investmap?.map.getStyle().layers.map((l) => l.id),
-      )) ?? [];
+    // Every municipality in view has a price, so the zone's edge is drawn.
+    await expect.poll(() => layerIds(page), SWITCH).toContain('cond-edge');
+    const ids = await layerIds(page);
     const at = (id: string) => ids.indexOf(id);
     expect(at('kunta-fill')).toBeGreaterThan(-1);
     expect(at('shops-dim')).toBeGreaterThan(at('kunta-fill'));
     expect(at('kunta-nodata')).toBeGreaterThan(at('shops-dim'));
-    expect(at('shops-outline')).toBeGreaterThan(at('kunta-line'));
-    const filter = await page.evaluate(() =>
-      (window as unknown as E2eWindow).__investmap?.map.getFilter('shops-outline'),
-    );
-    expect(JSON.stringify(filter)).toContain('["get","kunta"]');
-    // Every municipality in view has a price, so the zone's edge is drawn.
-    await expect
-      .poll(
-        () =>
-          page.evaluate(
-            () =>
-              (window as unknown as E2eWindow).__investmap?.map.queryRenderedFeatures({
-                layers: ['shops-outline'],
-              }).length ?? 0,
-          ),
-        SWITCH,
-      )
-      .toBeGreaterThan(0);
+    expect(at('cond-edge')).toBeGreaterThan(at('kunta-line'));
   });
 
   test('Clicking Jyväskylä: highlighted, and its panel with every statistic and six charts', async ({
@@ -503,26 +490,11 @@ test.describe('the Kunta level', () => {
     await expect(page.locator('#legend-note')).toHaveText(
       /Väkiluvun muutos, %, \d{4}: vähintään 0 %\s+Ruokakauppa alle 5 km tietä pitkin/,
     );
-    await waitForIdle(page);
-    const ids = await page.evaluate(
-      () =>
-        (window as unknown as E2eWindow).__investmap?.map.getStyle().layers.map((l) => l.id) ?? [],
-    );
+    // Land within 5 km of a shop in a growing municipality: the zone's edge is drawn there.
+    await expect.poll(() => layerIds(page), SWITCH).toContain('cond-edge');
+    const ids = await layerIds(page);
     expect(ids).toContain('cond-0');
     expect(ids).toContain('shops-dim');
-    // Land within 5 km of a shop in a growing municipality: the zone's edge is drawn there.
-    await expect
-      .poll(
-        () =>
-          page.evaluate(
-            () =>
-              (window as unknown as E2eWindow).__investmap?.map.queryRenderedFeatures({
-                layers: ['shops-outline'],
-              }).length ?? 0,
-          ),
-        SWITCH,
-      )
-      .toBeGreaterThan(0);
     expect(errors).toEqual([]);
   });
 

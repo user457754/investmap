@@ -17,7 +17,7 @@
 .dlayer input[type='range'] {
   width: 100%;
   margin: 0.1rem 0 0;
-  accent-color: #7a0177;
+  accent-color: var(--dot);
 }
 
 .dlayer-legend {
@@ -35,7 +35,7 @@
   height: 0.8rem;
   border: 1px solid #8c9aa8;
   background:
-    radial-gradient(circle at 25% 50%, #7a0177 0 0.2rem, #fff 0.2rem 0.3rem, transparent 0.3rem),
+    radial-gradient(circle at 25% 50%, var(--dot) 0 0.2rem, #fff 0.2rem 0.3rem, transparent 0.3rem),
     linear-gradient(90deg, #41b6c4 50%, #5d9ea5 50%);
 }
 

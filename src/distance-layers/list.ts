@@ -5,11 +5,13 @@
 export const LIST_LIMIT = 50;
 
 export interface PlaceEntry {
-  /** `<type>/<id>` of the OpenStreetMap object. */
+  /** The place's id within its layer; `<type>/<id>` for an OpenStreetMap shop. */
   key: string;
   title: string;
   /** The second line (a shop's chain), or null. */
   detail: string | null;
+  /** Where the place comes from (`ptv`, `osm`), or null when its layer has one source. */
+  source: string | null;
   lon: number;
   lat: number;
 }
@@ -20,8 +22,9 @@ export interface PlaceFeatureLike {
   geometry: { type: string; coordinates?: unknown };
 }
 
-/** Which properties make the title and the second line, and the title of a place without one. */
+/** Which properties make the id, the title and the second line, and the title of a place without one. */
 export interface PlaceFields {
+  idField: string;
   titleField: string;
   detailField?: string | undefined;
   unnamed: string;
@@ -38,12 +41,13 @@ export function placeEntry(feature: PlaceFeatureLike, fields: PlaceFields): Plac
   const [lon, lat] = coords as unknown[];
   if (typeof lon !== 'number' || typeof lat !== 'number') return null;
   const type = typeof p['type'] === 'string' ? p['type'] : 'node';
-  const id = p['id'];
+  const id = p[fields.idField];
   if (typeof id !== 'number' && typeof id !== 'string') return null;
   return {
     key: `${type}/${String(id)}`,
     title: text(p[fields.titleField]) ?? fields.unnamed,
     detail: fields.detailField ? text(p[fields.detailField]) : null,
+    source: text(p['source']),
     lon,
     lat,
   };

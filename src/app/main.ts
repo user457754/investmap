@@ -313,7 +313,7 @@ async function start(): Promise<void> {
       timing.lastTableMs = ms;
     },
   });
-  // The distance layers (grocery shops), each loaded when first turned on or opened from a link.
+  // The distance layers (shops, schools, daycares), each loaded when first turned on or opened from a link.
   // A layer turned on or off, or a new distance, can switch between value and conditions mode.
   const layers = createDistanceSwitches({
     manifest,
@@ -355,9 +355,14 @@ async function start(): Promise<void> {
     const distances = layers.distances();
     let model: LegendModel | null = null;
     if (isConditions(choices, Object.keys(distances).length)) {
-      conditionsCode ??= import('../conditions/conditions.ts').then((m) =>
-        m.createConditions({ map: areaMap.map, manifest: levelManifest, ids, level }),
-      );
+      conditionsCode ??= Promise.all([
+        import('../conditions/conditions.ts'),
+        import('../conditions/outline.ts'),
+      ]).then(([{ createConditions }, { createOutline }]) => {
+        const { map } = areaMap;
+        const zoneOutline = createOutline(map);
+        return createConditions({ map, manifest: levelManifest, ids, level, zoneOutline });
+      });
       const code = await conditionsCode;
       if (seq !== drawSeq) return;
       conditions = code;
