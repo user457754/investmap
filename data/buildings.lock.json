@@ -1,10 +1,10 @@
 {
-  "tag": "buildings-2026-12-24-d887dd8f",
+  "tag": "buildings-2026-12-25-7dc8839f",
   "package": {
     "url": "https://paikkatiedot.ymparisto.fi/geoserver/www/open_building.csv.gz",
-    "lastModified": "Thu, 24 Dec 2026 05:01:45 GMT",
-    "bytes": 290973721,
-    "sha256": "876a41f21605474a5ce4a2ab8df882b502b0806694ab4a51a7655f32611234cf"
+    "lastModified": "Fri, 25 Dec 2026 05:01:43 GMT",
+    "bytes": 290970845,
+    "sha256": "56190de0dcc6d1ba6e38fadd0a7146db6540d3264ccf72aca992ccd869912b13"
   },
   "permits": {
     "url": "https://paikkatiedot.ymparisto.fi/geoserver/ryhti_permit/ogc/features/v1/collections/open_permit_building/items",
@@ -12,24 +12,24 @@
     "features": 14718
   },
   "vintage": 2026,
-  "contentSha256": "d887dd8f83eb54db558bcffb1e65b71582d433787f9d3a80c81f759347b150b4",
+  "contentSha256": "7dc8839ff83943514e2da98076aae812d250d3de79bdac7400a7be3a2f57566e",
   "assets": [
     {
-      "name": "buildings.d887dd8f.json.gz",
-      "url": "https://github.com/user457754/investmap/releases/download/buildings-2026-12-24-d887dd8f/buildings.d887dd8f.json.gz",
-      "sha256": "4282e1b041c989bad772b5999e7567836706f095e238ce9e5059ad3b3cfe1e78",
-      "bytes": 56862
+      "name": "buildings.7dc8839f.json.gz",
+      "url": "https://github.com/user457754/investmap/releases/download/buildings-2026-12-25-7dc8839f/buildings.7dc8839f.json.gz",
+      "sha256": "1af18b436f783c2afd2ccdd7cc27e22b8c7346b3ffe075627ee9f301f8f1a075",
+      "bytes": 56861
     },
     {
       "name": "permits.geojson.gz",
-      "url": "https://github.com/user457754/investmap/releases/download/buildings-2026-12-24-d887dd8f/permits.geojson.gz",
+      "url": "https://github.com/user457754/investmap/releases/download/buildings-2026-12-25-7dc8839f/permits.geojson.gz",
       "sha256": "ed9437da7a32d01906631c2f17cbe75ece9f36e59e4abee37b0f96085ffa1528",
       "bytes": 836573
     },
     {
       "name": "summary.json",
-      "url": "https://github.com/user457754/investmap/releases/download/buildings-2026-12-24-d887dd8f/summary.json",
-      "sha256": "7809217b32090955949c4555cc9b123a436bf32dce61c93b614860bc8f102d1a",
+      "url": "https://github.com/user457754/investmap/releases/download/buildings-2026-12-25-7dc8839f/summary.json",
+      "sha256": "0d642c34137016b7955db8a370955f3e08e4c0cc14fea6570fc088419cd6ac9d",
       "bytes": 51491
     }
   ],
@@ -50,7 +50,7 @@
         "2026"
       ],
       "latestOk": 2985,
-      "sha256": "a8da389eb918a505f83a354687e701d4f1026ebe191e84ab5efa2187e430a0a7"
+      "sha256": "ab6946ab6360195cf2bf5df53680ca25c3c822d0b572966b4e6a3d8c38691b3b"
     },
     {
       "id": "dwellings_built_pre1970_share",
@@ -59,7 +59,7 @@
         "2026"
       ],
       "latestOk": 2985,
-      "sha256": "3acf5901fdc178477c3f92a3b42b02ad61aa85ef89f2a80e48db04ed14b818ee"
+      "sha256": "9bf9c7a4a6346e2326d4603c5737c7f7dd9b2d9d09242ea1b5755fa3657b64a3"
     },
     {
       "id": "district_heating_share",
