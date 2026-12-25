@@ -4,8 +4,8 @@
 // layer's: the layer's places are joined to the roads, the road distances and the zone raster
 // are computed, and GDAL turns the raster into polygons. The layers are the grocery shops, the
 // comprehensive and upper secondary schools from the school register, and the daycares from PTV
-// filled with OpenStreetMap kindergartens, the railway stations and the metro and tram stops from
-// the timetables. The register, the timetables and PTV are read first, through the sources the
+// filled with OpenStreetMap kindergartens, the railway and metro stations and the tram and bus
+// stops from the timetables. The register, the timetables and PTV are read first, through the sources the
 // caller gives, so a failing source fails the run before the long extract work. The release
 // assets, the summary and the checks follow.
 
@@ -22,6 +22,7 @@ import {
 import { createInterface } from 'node:readline';
 import { join } from 'node:path';
 
+import { distanceLayer } from '../../src/core/distance-layers.ts';
 import {
   checkNetwork,
   checkPlaces,
@@ -31,6 +32,7 @@ import {
   type ReferencePoint,
   type ReferenceResult,
 } from './check.ts';
+import { busLayer, cityStops, type BusRead } from './bus.ts';
 import type { Daycare } from './daycare-fill.ts';
 import { daycareLayer, type PtvDaycares } from './daycare-layer.ts';
 import { distanceAt, SegmentIndex, shopDistances } from './distance.ts';
@@ -54,6 +56,7 @@ import {
   writeBands,
   type Grid,
   fillOutside,
+  FINLAND_POLY,
   insideMask,
   parsePoly,
 } from './raster.ts';
@@ -71,6 +74,7 @@ import { shopLayer } from './shops.ts';
 import { PTV_API } from './ptv.ts';
 import {
   buildSummary,
+  busLayerSummary,
   daycareLayerSummary,
   schoolLayerSummary,
   transitLayerSummary,
@@ -79,10 +83,7 @@ import {
   type UnsnappedPlace,
 } from './summary.ts';
 import { toTm35 } from './tm35fin.ts';
-import { tramLayer, type TramRead } from './tram.ts';
-
-/** Finland's boundary polygon in osmium's poly format, from Geofabrik's extract definitions. */
-export const FINLAND_POLY = join(import.meta.dirname, 'finland.poly');
+import { metroLayer, splitTramRead, tramLayer, type TramRead } from './tram.ts';
 
 /**
  * The road types, ferries, shop kinds and kindergartens osmium keeps; everything else is dropped.
@@ -127,9 +128,10 @@ export interface LayerSources {
   /** The timetables, downloaded through `dir`, for service from `runDate` (`YYYY-MM-DD`) on. */
   rail: (dir: string, runDate: string) => Promise<RailRead>;
   tram: (dir: string, runDate: string) => Promise<TramRead>;
+  bus: (dir: string, runDate: string) => Promise<BusRead>;
   /** The municipality codes of data/areas.csv, in code order. */
   municipalities: readonly string[];
-  /** The municipality of a point, for the OpenStreetMap kindergartens. */
+  /** The municipality of a point, for the OpenStreetMap kindergartens and the bus stops. */
   municipalityOf: (lon: number, lat: number) => string | null;
   /** When the timetables and PTV were read; defaults to now. */
   now?: () => Date;
@@ -147,7 +149,9 @@ export interface PipelineResult {
     upper: School[];
     daycare: Daycare[];
     rail: TransitPlace[];
+    metro: TransitPlace[];
     tram: TransitPlace[];
+    bus: TransitPlace[];
   };
   /** Kindergartens in the filtered extract, for the daycare layer. */
   kindergartens: Kindergarten[];
@@ -278,12 +282,15 @@ async function runLayer<P extends LayerPoint>(
 ): Promise<LayerRun<P>> {
   const { graph, index, grid } = shared;
   const { step } = options;
+  const steps = distanceLayer(layer.id)?.steps;
+  if (steps === undefined) throw new Error(`layer ${layer.id} has no distances`);
+  const longest = Math.max(...steps);
   const points = layer.points(ctx);
   const projected = points.map((p) => {
     const [x, y] = toTm35(p.lon, p.lat);
     return { x, y };
   });
-  const distances = shopDistances(graph, index, projected);
+  const distances = shopDistances(graph, index, projected, longest * 1000);
   step(`road distances from ${points.length - distances.unsnapped.length} joined ${layer.id}`);
 
   const references: ReferenceResult[] = options.references.map((point) => {
@@ -297,7 +304,8 @@ async function runLayer<P extends LayerPoint>(
     };
   });
 
-  const bandGrid = fillOutside(bandRaster(distanceRaster(grid, graph, distances)), shared.inside);
+  const raster = distanceRaster(grid, graph, distances);
+  const bandGrid = fillOutside(bandRaster(raster, steps), shared.inside);
   const bands = bandsPresent(bandGrid);
   const vrtPath = writeBands(grid, bandGrid, join(options.work, 'bands'));
   step(
@@ -306,7 +314,7 @@ async function runLayer<P extends LayerPoint>(
 
   const geojsonl = polygonize(vrtPath, options.work);
   rmSync(join(options.work, 'bands.bin'), { force: true });
-  const zones = await writeZones(options.out, zonesAssetName(layer.id), geojsonl);
+  const zones = await writeZones(options.out, zonesAssetName(layer.id), geojsonl, steps);
   rmSync(geojsonl, { force: true });
   step(`${zones.features} zone polygons, ${zones.bytes} bytes gzipped`);
 
@@ -315,8 +323,8 @@ async function runLayer<P extends LayerPoint>(
   const problems = [
     ...layer.check(points, options.previousCount),
     ...checkPlaces(points),
-    ...checkZones({ zoneBounds: zones.bounds, bands }),
-    ...checkReferences(references),
+    ...checkZones({ zoneBounds: zones.bounds, bands }, steps),
+    ...checkReferences(references, longest),
   ].map((problem) => `${layer.id}: ${problem}`);
   return {
     points,
@@ -356,6 +364,8 @@ export async function runPipeline(options: PipelineOptions): Promise<PipelineRes
   step(`railway timetable: ${railRead.places.length} stations`);
   const tramRead = await options.sources.tram(options.work, transitDate);
   step(`metro and tram timetables: ${tramRead.places.length} stations and stops`);
+  const busRead = await options.sources.bus(options.work, transitDate);
+  step(`national timetable: ${busRead.places.length} bus stops`);
   const ptv = await options.sources.ptvDaycares();
   const ptvDate = today();
   step(
@@ -426,12 +436,18 @@ export async function runPipeline(options: PipelineOptions): Promise<PipelineRes
   const daycare = await runOne(daycares.layer);
   const fill = daycares.fill();
   if (fill === undefined) throw new Error('the daycare layer was not filled');
+  const split = splitTramRead(tramRead);
   const transit = {
     rail: { layer: railLayer(railRead), rare: railRead.rare, abroad: railRead.abroad },
-    tram: { layer: tramLayer(tramRead), rare: tramRead.rare, abroad: [] },
+    metro: { layer: metroLayer(split.metro), rare: split.metro.rare, abroad: [] },
+    tram: { layer: tramLayer(split.tram), rare: split.tram.rare, abroad: [] },
   };
   const rail = await runOne(transit.rail.layer);
+  const metro = await runOne(transit.metro.layer);
   const tram = await runOne(transit.tram.layer);
+  const cities = cityStops(busRead.places, options.sources.municipalityOf);
+  const buses = busLayer(busRead, cities);
+  const bus = await runOne(buses);
   const { points: shops, zones } = shop;
 
   const zonesOf = (run: LayerRun<LayerPoint>) => ({
@@ -439,6 +455,11 @@ export async function runPipeline(options: PipelineOptions): Promise<PipelineRes
     features: run.zones.features,
   });
   const schoolPlace = (s: School): UnsnappedPlace => ({ type: 'school', id: s.code, name: s.name });
+  const stopPlace = ({ kind, id, name }: TransitPlace): UnsnappedPlace => ({
+    type: kind,
+    id,
+    name,
+  });
   const others: Record<string, LayerSummary> = {};
   for (const [layer, run] of [
     [schools.school, school],
@@ -468,6 +489,7 @@ export async function runPipeline(options: PipelineOptions): Promise<PipelineRes
   });
   for (const [{ layer, rare, abroad }, run] of [
     [transit.rail, rail],
+    [transit.metro, metro],
     [transit.tram, tram],
   ] as const) {
     others[layer.id] = transitLayerSummary({
@@ -475,10 +497,19 @@ export async function runPipeline(options: PipelineOptions): Promise<PipelineRes
       places: run.points,
       rare,
       abroad,
-      unsnapped: run.unsnapped.map(({ kind, id, name }) => ({ type: kind, id, name })),
+      unsnapped: run.unsnapped.map(stopPlace),
       zones: zonesOf(run),
     });
   }
+  others[buses.id] = busLayerSummary({
+    label: buses.label,
+    places: bus.points,
+    rare: busRead.rare,
+    abroad: busRead.abroad,
+    cities,
+    unsnapped: bus.unsnapped.map(stopPlace),
+    zones: zonesOf(bus),
+  });
 
   const summary = buildSummary({
     source: {
@@ -515,14 +546,14 @@ export async function runPipeline(options: PipelineOptions): Promise<PipelineRes
       },
       transit: {
         readDate: transitDate,
-        timetables: [railRead.source, ...tramRead.sources],
+        timetables: [railRead.source, ...tramRead.sources, busRead.source],
         licence: 'CC-BY-4.0',
       },
     },
     others,
   });
   const summaryAsset = writeSummary(options.out, summary);
-  const runs = [shop, school, upper, daycare, rail, tram] as const;
+  const runs = [shop, school, upper, daycare, rail, metro, tram, bus] as const;
   const assets: Asset[] = [...runs.flatMap((r) => [r.pointsAsset, r.zones]), summaryAsset];
 
   const problems = [
@@ -541,7 +572,9 @@ export async function runPipeline(options: PipelineOptions): Promise<PipelineRes
       upper: upper.points,
       daycare: daycare.points,
       rail: rail.points,
+      metro: metro.points,
       tram: tram.points,
+      bus: bus.points,
     },
     kindergartens: loaded.kindergartens,
     references: runs.flatMap((r) => r.references),

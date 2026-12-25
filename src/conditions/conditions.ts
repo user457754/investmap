@@ -14,6 +14,7 @@ import type { CountMode, LayerDistances } from '../core/distance-layers.ts';
 import { groupOf, type StatChoice } from '../core/filters.ts';
 import { BUILDING_SOURCE, mapMetric, type MetricGroup } from '../core/map-metrics.ts';
 import { isPreliminary } from '../core/selection.ts';
+import { distanceText } from '../distance-layers/shops.ts';
 import { COUNT_COLOUR, OUTLINE_COLOUR, OUTLINE_WIDTH } from '../distance-layers/style.ts';
 import { fiFilters, tf, type FiltersMessageId } from '../i18n/fi-filters.ts';
 import { selectionTitle, type LegendModel } from '../map/legend.ts';
@@ -62,7 +63,8 @@ export function rangeText(choice: StatChoice): string {
 /** A distance layer's condition, e.g. "Ruokakauppa alle 5 km tietä pitkin". */
 export function layerText(id: string, km: number): string {
   const own = `conditions.layer.${id}`;
-  return tf(own in fiFilters ? (own as FiltersMessageId) : 'conditions.layer', { km });
+  const distance = distanceText(km);
+  return tf(own in fiFilters ? (own as FiltersMessageId) : 'conditions.layer', { distance });
 }
 
 /** A filter of the areas (feature ids) in `ids`; matches none for an empty list. */

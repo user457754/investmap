@@ -1,12 +1,11 @@
 // Road distance from every network node to the nearest shop: shops are joined to the nearest road
 // segment within 500 m, of a connected road network when there is one, then one Dijkstra search runs from all of them at once and stops at
-// 20 km. Distances stay Float64 throughout: a Float32 distance compared with the Float64 value
+// the layer's longest distance. Distances stay Float64 throughout: a Float32 distance compared with the Float64 value
 // just pushed to the heap would make the search skip most nodes.
 
 import type { Graph } from './graph.ts';
 
 export const SNAP_METRES = 500;
-export const MAX_METRES = 20000;
 /**
  * Pieces of network shorter than this in all, with no connection to the rest, are used only when
  * no longer one is within reach: yards and roads behind a private road, unlike a small island.
@@ -194,7 +193,9 @@ class Heap {
 }
 
 export interface Distances {
-  /** Metres to the nearest shop per node; Infinity when farther than 20 km or unreachable. */
+  /** Where the search stopped, in metres. */
+  limit: number;
+  /** Metres to the nearest shop per node; Infinity when farther than `limit` or unreachable. */
   metres: Float64Array;
   /** The index (into the shop list) of that nearest shop per node, or -1. */
   shop: Int32Array;
@@ -204,12 +205,14 @@ export interface Distances {
 
 /**
  * The multi-source search. Each shop at (x, y) seeds both ends of its nearest segment with the
- * straight-line offset plus the distance along the segment to that end.
+ * straight-line offset plus the distance along the segment to that end. The search stops at
+ * `limit` metres.
  */
 export function shopDistances(
   graph: Graph,
   index: SegmentIndex,
   shops: readonly { x: number; y: number }[],
+  limit: number,
 ): Distances {
   const n = graph.nodes.count;
   const metres = new Float64Array(n).fill(Infinity);
@@ -217,7 +220,7 @@ export function shopDistances(
   const heap = new Heap();
   const unsnapped: number[] = [];
   const seed = (node: number, d: number, s: number): void => {
-    if (d > MAX_METRES) return;
+    if (d > limit) return;
     if (d < metres[node]! || (d === metres[node]! && s < shop[node]!)) {
       metres[node] = d;
       shop[node] = s;
@@ -242,14 +245,14 @@ export function shopDistances(
     for (let k = offset[v]!; k < offset[v + 1]!; k++) {
       const u = neighbour[k]!;
       const nd = d + length[k]!;
-      if (nd <= MAX_METRES && nd < metres[u]!) {
+      if (nd <= limit && nd < metres[u]!) {
         metres[u] = nd;
         shop[u] = shop[v]!;
         heap.push(nd, u);
       }
     }
   }
-  return { metres, shop, unsnapped };
+  return { limit, metres, shop, unsnapped };
 }
 
 /**

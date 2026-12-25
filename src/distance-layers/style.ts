@@ -1,7 +1,7 @@
 // A distance layer's map source and style layers. Pure functions, no DOM and no MapLibre runtime.
 //
-// The zone tiles hold non-overlapping bands: one polygon set per step of the layer (0.5 km, from
-// data releases that have it, then every whole km to the layer's maximum), and the next band for
+// The zone tiles hold non-overlapping bands: one polygon set per step of the layer (250 and
+// 500 m, from data releases that have them, then every whole km to the layer's maximum), and the next band for
 // the rest of Finland (from data releases that have it). While a
 // layer is on at X km, every band beyond X is covered with a neutral dimming fill; inside X the
 // statistics colours are untouched. Each layer has its own dimming fill, so where several
@@ -95,6 +95,14 @@ export function shapeCorners(shape: Exclude<DotShape, 'circle'>, size: number): 
       return [at(0.5, 0.1), at(0.94, 0.87), at(0.06, 0.87)];
     case 'triangle-down':
       return [at(0.5, 0.9), at(0.06, 0.13), at(0.94, 0.13)];
+    case 'bar':
+      return [at(0.06, 0.26), at(0.94, 0.26), at(0.94, 0.74), at(0.06, 0.74)];
+    case 'star':
+      return Array.from({ length: 10 }, (_, i) => {
+        const radius = i % 2 === 0 ? 0.46 : 0.24;
+        const angle = (i * Math.PI) / 5;
+        return at(0.5 + radius * Math.sin(angle), 0.52 - radius * Math.cos(angle));
+      });
     case 'plus': {
       const [out, arm] = [0.08, 0.32];
       return [

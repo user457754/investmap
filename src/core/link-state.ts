@@ -10,8 +10,9 @@
 // written at the Kunta level (a link may hold both: the level's own key is used); view: `table` while the table view is open (any other value is
 // ignored); shops: the grocery shop layer's road distance in km, 0.5 or a whole 1-20, while the
 // layer is on (any other value is ignored; 0.5 opens at 1 km when the data has no 500 m band);
-// each distance layer of distance-layers.ts has such a key, in that
-// order; map: zoom/latitude/longitude. The link holds no period: every statistic is shown in its
+// each distance layer of distance-layers.ts has such a key, in that order, and the public
+// transport layers (rail, metro, tram, bus) take 0.25, 0.5 and a whole 1-5, and open a longer
+// one from an older link at 5; map: zoom/latitude/longitude. The link holds no period: every statistic is shown in its
 // latest one. The language is never part of the link, and `cmp` is reserved for an area
 // comparison and ignored.
 //
@@ -22,7 +23,13 @@
 // period itself is ignored. A link with a higher version is read with the version 2 rules.
 
 import type { DataManifest } from './data-manifest.ts';
-import { DISTANCE_LAYERS, isLayerKm, layerSteps, type LayerDistances } from './distance-layers.ts';
+import {
+  DISTANCE_LAYERS,
+  isLayerKm,
+  layerSteps,
+  linkKm,
+  type LayerDistances,
+} from './distance-layers.ts';
 import { choiceText, defaultChoice, parseChoices, type StatChoice } from './filters.ts';
 import type { Level } from './level.ts';
 import { isPostalCode } from './postal-code.ts';
@@ -119,10 +126,10 @@ export function parseLink(hash: string): RawLinkState {
   if (text('view') === 'table') raw.table = true;
   const layers: Record<string, number> = {};
   for (const layer of DISTANCE_LAYERS) {
-    const km = text(layer.id);
-    if (km !== undefined && /^(?:\d{1,3}|0\.5)$/.test(km) && isLayerKm(layer, Number(km))) {
-      layers[layer.id] = Number(km);
-    }
+    const value = text(layer.id);
+    if (value === undefined || !/^(?:\d{1,3}|0\.25|0\.5)$/.test(value)) continue;
+    const km = linkKm(layer, Number(value));
+    if (km !== undefined) layers[layer.id] = km;
   }
   if (Object.keys(layers).length > 0) raw.layers = layers;
   const view = text('map');
@@ -181,8 +188,8 @@ export function resolveChoices(raw: RawLinkState, manifest: DataManifest): StatC
 }
 
 /**
- * The link's distances against the data: one shorter than the layer's data has a band for (500 m
- * with a release before band 0.5) becomes the shortest it has.
+ * The link's distances against the data: one shorter than the layer's data has a band for (250 or
+ * 500 m with a release before that band) becomes the shortest it has.
  */
 export function resolveLayers(layers: LayerDistances, manifest: DataManifest): LayerDistances {
   const data = manifest as unknown as Record<string, { minKm?: number } | undefined>;

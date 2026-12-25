@@ -356,9 +356,10 @@ describe('shop overlay', () => {
     assert.equal(parseManifest(MANIFEST).shops, undefined);
   });
 
-  test('the shortest distance is 0.5 or 1 km, and 1 km for manifests before it', () => {
+  test('the shortest distance is 0.25, 0.5 or 1 km, and 1 km for manifests before it', () => {
     assert.equal(parseManifest({ ...MANIFEST, shops: { ...SHOPS, minKm: 1 } }).shops?.minKm, 1);
     assert.equal(parseManifest({ ...MANIFEST, shops: { tiles: SHOPS.tiles } }).shops?.minKm, 1);
+    assert.equal(parseManifest({ ...MANIFEST, bus: { ...SHOPS, minKm: 0.25 } }).bus?.minKm, 0.25);
     for (const minKm of [0, 2, '0.5', null]) {
       assert.throws(
         () => parseManifest({ ...MANIFEST, shops: { ...SHOPS, minKm } }),
@@ -379,6 +380,18 @@ describe('shop overlay', () => {
       () => parseManifest({ ...MANIFEST, daycare: { tiles: 't/x' } }),
       /data manifest is not valid/,
     );
+  });
+
+  test('layers that share their tiles name their own zones', () => {
+    const [rail, metro] = ['rail', 'metro'].map((id) => ({ ...SHOPS, zones: `${id}-zones` }));
+    const manifest = parseManifest({ ...MANIFEST, rail, metro });
+    assert.deepEqual([manifest.rail, manifest.metro], [rail, metro]);
+    for (const zones of ['rail-zones', 'zones', '', 7]) {
+      assert.throws(
+        () => parseManifest({ ...MANIFEST, metro: { ...SHOPS, zones } }),
+        /data manifest is not valid/,
+      );
+    }
   });
 
   test('shop tiles outside k/<hash>/ are rejected', () => {

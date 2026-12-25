@@ -18,9 +18,11 @@ import { parseArgs } from 'node:util';
 import { parseAreasCsv } from '../geometry/areas-csv.ts';
 import { municipalityList } from '../normalise/municipalities.ts';
 import { releaseAssetUrl } from '../normalise/release.ts';
+import { fetchBus } from './bus.ts';
 import type { ReferencePoint } from './check.ts';
 import { readPtvDaycares } from './daycare-layer.ts';
 import {
+  comparableCounts,
   formatLayersLock,
   lockedSources,
   LAYERS_LOCK,
@@ -35,9 +37,10 @@ import { municipalityCodes } from './ptv.ts';
 import { WINDOW_DAYS } from './gtfs.ts';
 import { MIN_SERVICE_DAYS } from './places-merge.ts';
 import { fetchRail } from './rail.ts';
-import { BANDS, OUTSIDE_BAND } from './raster.ts';
+import { OUTSIDE_BAND } from './raster.ts';
 import { fetchSchoolRegister } from './schools.ts';
 import type {
+  BusLayerSummary,
   DaycareLayerSummary,
   LeftOutPlace,
   OtherSources,
@@ -77,24 +80,27 @@ export interface LayerCounts {
   /** In the release's layer order; `change` is null for a layer `since` does not have. */
   layers: { id: string; label: string; total: number; change: number | null; unsnapped: number }[];
   daycares?: DaycareCounts;
-  /** The metro and tram layer's places by kind and source. */
+  /** The tram stops by source. */
   tram?: TransitLayerSummary['counts'];
+  /** The bus stops of the cities that are counted apart. */
+  bus?: BusLayerSummary['cities'];
 }
 
 /** The counts and tag a run compares with: those of the locked layer release. */
 export type Previous = Pick<LayersLock, 'tag' | 'layers'>;
 
+/** The locked release, with the counts a new one can be compared with. */
 export function readPrevious(root: string): LayersLock | undefined {
   const path = join(root, LAYERS_LOCK);
-  return existsSync(path)
-    ? parseLayersLock(JSON.parse(readFileSync(path, 'utf8')), LAYERS_LOCK)
-    : undefined;
+  if (!existsSync(path)) return undefined;
+  const lock = parseLayersLock(JSON.parse(readFileSync(path, 'utf8')), LAYERS_LOCK);
+  return { ...lock, layers: comparableCounts(lock.layers) };
 }
 
 /** The timetables' credit: each source, the date they were read and the licence. */
 function transitCredit({ timetables, readDate }: OtherSources['transit']): string {
   return (
-    `Railway stations and metro and tram stops from the open timetables of ` +
+    `Railway and metro stations and tram and bus stops from the open timetables of ` +
     `${timetables.map((t) => `${t.name} (${t.url})`).join(', ')}, read on ${readDate}, licensed ` +
     `under CC BY 4.0. `
   );
@@ -115,8 +121,8 @@ export function releaseNotes(
         `OpenStreetMap kindergartens. ${transitCredit(sources.transit)}`;
   return (
     `Distance layers: grocery shops, car roads and car ferries from OpenStreetMap (Geofabrik's ` +
-    `Finland extract, OpenStreetMap data of ${osm}), with the zones within 500 m and 1 to 20 km by ` +
-    `road of each layer's places derived from them. ${others}© OpenStreetMap contributors. This release is a derived database under the ` +
+    `Finland extract, OpenStreetMap data of ${osm}), with the zones by road distance ` +
+    `around each layer's places derived from them, to 5 km from stations and stops and to 20 km from other places. ${others}© OpenStreetMap contributors. This release is a derived database under the ` +
     `Open Database License 1.0: https://opendatacommons.org/licenses/odbl/1-0/. ` +
     `Files: ${files.join(', ')}.`
   );
@@ -189,7 +195,8 @@ function otherLayerLines(result: PipelineResult, previous: Previous | undefined)
     places.length === 0 ? 'none' : places.map((p) => `${p.name} (${p.days})`).join(', ');
   for (const [id, noun] of [
     ['rail', 'Railway stations'],
-    ['tram', 'Metro stations and tram stops'],
+    ['metro', 'Metro stations'],
+    ['tram', 'Tram stops'],
   ] as const) {
     const entry = layers[id] as TransitLayerSummary | undefined;
     if (entry === undefined) continue;
@@ -200,6 +207,17 @@ function otherLayerLines(result: PipelineResult, previous: Previous | undefined)
       `- left out, with service on fewer than ${MIN_SERVICE_DAYS} of ${WINDOW_DAYS} days: ${names(entry.rare)}`,
       ...(entry.abroad.length === 0 ? [] : [`- left out, outside Finland: ${names(entry.abroad)}`]),
       ...unsnapped(entry),
+    );
+  }
+  const bus = layers.bus as BusLayerSummary | undefined;
+  if (bus !== undefined) {
+    lines.push(
+      '',
+      `Bus stops: ${bus.total} (${changeOf(bus.total, 'bus', previous)}).`,
+      `- by city (the fewest allowed): ${bus.cities.map((c) => `${c.name} ${c.count} (${c.minimum})`).join(', ')}`,
+      `- left out, with service on fewer than ${MIN_SERVICE_DAYS} of ${WINDOW_DAYS} days: ${bus.rare}`,
+      `- left out, outside Finland: ${names(bus.abroad)}`,
+      ...unsnapped(bus),
     );
   }
   if (sources?.transit !== undefined) {
@@ -220,6 +238,7 @@ export function layerCounts(
 ): LayerCounts {
   const daycare = summary.layers.daycare as DaycareLayerSummary | undefined;
   const tram = summary.layers.tram as TransitLayerSummary | undefined;
+  const bus = summary.layers.bus as BusLayerSummary | undefined;
   const osm = new Map(daycare?.byMunicipality.map((m) => [m.code, m.osm]));
   return {
     since: previous?.tag ?? null,
@@ -241,6 +260,7 @@ export function layerCounts(
           },
         }),
     ...(tram === undefined ? {} : { tram: tram.counts }),
+    ...(bus === undefined ? {} : { bus: bus.cities }),
   };
 }
 
@@ -270,8 +290,8 @@ export function reportLines(result: PipelineResult, previous: Previous | undefin
     `Network: ${summary.network.roads} car road ways, ${summary.network.roadKm} km; ` +
       `${summary.network.ferries} car ferries, ${summary.network.ferryKm} km; ` +
       `${summary.network.excludedRoads} private or closed roads and ${summary.network.footFerries} foot ferries left out.`,
-    `Zones: bands ${s.zones.bands.filter((b) => b <= BANDS).join(', ')} km` +
-      `${s.zones.bands.includes(OUTSIDE_BAND) ? `, and ${OUTSIDE_BAND} beyond ${BANDS} km` : ''}, ` +
+    `Zones: bands ${s.zones.bands.filter((b) => b !== OUTSIDE_BAND).join(', ')} km` +
+      `${s.zones.bands.includes(OUTSIDE_BAND) ? `, and ${OUTSIDE_BAND} beyond ${OUTSIDE_BAND - 1} km` : ''}, ` +
       `${s.zones.features} polygons.`,
     '',
     'Reference points (road distance found / recorded):',
@@ -307,6 +327,7 @@ export async function liveSources(
     schoolRegister: () => fetchSchoolRegister({ fetch: doFetch }),
     rail: (dir, runDate) => fetchRail(dir, runDate, { fetch: doFetch }),
     tram: (dir, runDate) => fetchTram(dir, runDate, { fetch: doFetch }),
+    bus: (dir, runDate) => fetchBus(dir, runDate, { fetch: doFetch }),
     ptvDaycares: () =>
       readPtvDaycares({
         fetch: doFetch,

@@ -8,7 +8,16 @@ import { gunzipSync } from 'node:zlib';
 import { fakeFetch, instantSleep } from '../test-fetch.ts';
 import { writeTimetable } from './fixture-sources.ts';
 import type { TransitPlace } from './places-merge.ts';
-import { checkTram, fetchTram, TRAM_FEEDS, TRAM_RANGES, tramKind, tramLayer } from './tram.ts';
+import {
+  checkTram,
+  fetchTram,
+  metroLayer,
+  splitTramRead,
+  TRAM_FEEDS,
+  TRAM_RANGES,
+  tramKind,
+  tramLayer,
+} from './tram.ts';
 
 const RUN = '2026-12-24';
 let dir: string;
@@ -49,12 +58,19 @@ test('reads both feeds: metro, tram and light rail, not the commuter train', asy
     ],
   );
   assert.deepEqual(readdirSync(work), []);
-  const layer = tramLayer(read);
-  const asset = layer.write(dir, 'tram.gz', read.places);
+  const split = splitTramRead(read);
+  assert.deepEqual(
+    split.metro.places.map((p) => p.id),
+    ['hsl:1000111'],
+  );
+  // Each place is in one of the two layers.
+  assert.deepEqual([...split.metro.places, ...split.tram.places], read.places);
+  const layer = tramLayer(split.tram);
+  const asset = layer.write(dir, 'tram.gz', split.tram.places);
   const { features } = JSON.parse(gunzipSync(readFileSync(asset.path)).toString()) as {
     features: { properties: unknown }[];
   };
-  assert.deepEqual(features[3]?.properties, {
+  assert.deepEqual(features[2]?.properties, {
     id: 'tampere:0950',
     name: 'Sorin aukio',
     kind: 'raitiovaunupysäkki',
@@ -76,16 +92,20 @@ test('route types', () => {
   assert.deepEqual([2, 3, 4, 109, 702, 907].map(tramKind), Array(6).fill(undefined));
 });
 
-test('each kind and source has its bounds, and the layer its drop limit', () => {
+test('each source has its bounds, and each layer its drop limit', () => {
   const places = (counts: readonly number[]) =>
-    TRAM_RANGES.flatMap(({ kind, source }, i) =>
-      Array.from({ length: counts[i]! }, () => ({ kind, source }) as TransitPlace),
+    TRAM_RANGES.flatMap(({ source }, i) =>
+      Array.from({ length: counts[i]! }, () => ({ source }) as TransitPlace),
     );
   const check = (counts: readonly number[], previous?: number) =>
     checkTram(places(counts), previous);
-  assert.deepEqual(check([30, 178, 33], 241), []);
-  assert.deepEqual(check([30, 40, 33]), ['40 HSL tram stops; expected between 140 and 280']);
-  assert.deepEqual(check([24, 178, 33]), ['24 HSL metro stations; expected between 25 and 45']);
-  assert.deepEqual(check([30, 178, 71]), ['71 Tampere tram stops; expected between 25 and 70']);
-  assert.match(check([30, 150, 33], 241).join(), /213 metro stations and tram stops is 11\.6 %/);
+  assert.deepEqual(check([178, 33], 211), []);
+  assert.deepEqual(check([40, 33]), ['40 HSL tram stops; expected between 140 and 280']);
+  assert.deepEqual(check([178, 71]), ['71 Tampere tram stops; expected between 25 and 70']);
+  assert.match(check([150, 33], 211).join(), /183 tram stops is 13\.3 %/);
+  const metro = (count: number, previous?: number) =>
+    metroLayer({ sources: [], places: [], rare: [] }).check(places([count, 0]), previous);
+  assert.deepEqual(metro(30, 30), []);
+  assert.deepEqual(metro(24), ['24 metro stations; expected between 25 and 45']);
+  assert.match(metro(26, 30).join(), /26 metro stations is 13\.3 %/);
 });

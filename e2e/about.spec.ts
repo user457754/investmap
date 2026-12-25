@@ -169,22 +169,36 @@ test.describe('about the data', () => {
     await openMap(page);
     await openAbout(page);
     const about = dialog(page).locator('.about-transit');
-    if (!('rail' in manifest && 'tram' in manifest)) {
+    const has = (id: string) => id in manifest;
+    if (!has('rail')) {
       // The sources are shown, and the part about the missing layers is not.
       await expect(dialog(page).getByRole('listitem').filter({ hasText: '13mu' })).toBeVisible();
       await expect(about).toBeHidden();
       return;
     }
-    await expect(about.getByRole('heading', { name: /^Juna-asemat sekä/ })).toBeVisible();
-    for (const text of [
-      /Fintraffic \/ digitraffic\.fi, lisenssi CC 4\.0 BY\. Aikataulut luettu \d+\.\d+\.\d{4}\. Juna-asemia on \d+\./,
-      /© HSL ja Tampereen kaupunki.*CC BY 4\.0\. Aikataulut luettu \d+\.\d+\.\d{4}/,
-      /vähintään 8 päivänä/,
-      /seuraavan kuukausittaisen päivityksen/,
-      /Bussit eivät ole mukana/,
-      /kävelyreitti voi olla lyhyempi/,
-    ]) {
-      await expect(about).toContainText(text);
+    await expect(about.getByRole('heading', { name: /^Julkinen liikenne/ })).toBeVisible();
+    // A release from before the metro stations and bus stops has the railway stations only.
+    const texts: [boolean, RegExp][] = [
+      [
+        true,
+        /Fintraffic \/ digitraffic\.fi, lisenssi CC 4\.0 BY\. Aikataulut luettu \d+\.\d+\.\d{4}\. Juna-asemia on \d+\./,
+      ],
+      [has('metro'), /Metroasemat: © HSL.*CC BY 4\.0\. Aikataulut luettu .* Metroasemia on \d+\./],
+      [
+        has('tram'),
+        /© HSL ja Tampereen kaupunki.*CC BY 4\.0\. Aikataulut luettu .* Raitiovaunupysäkkejä on \d+\./,
+      ],
+      [has('bus'), /Bussipysäkit: Fintraffic, koko maan.*CC BY 4\.0\..* Bussipysäkkejä on \d+/],
+      [true, /vähintään 8 päivänä/],
+      [has('bus'), /muutama bussi päivässä/],
+      [has('bus'), /Koulubussit ja kutsuohjattu liikenne eivät ole mukana/],
+      [true, /seuraavan kuukausittaisen päivityksen/],
+      [has('metro'), /Metroasemat ovat Helsingin seudulta/],
+      [true, /kävelyreitti voi olla lyhyempi/],
+    ];
+    for (const [shown, text] of texts) {
+      if (shown) await expect(about).toContainText(text);
+      else await expect(about).not.toContainText(text);
     }
     await expect(about.getByRole('link', { name: /CC BY 4\.0/ })).toHaveAttribute(
       'href',
@@ -196,6 +210,20 @@ test.describe('about the data', () => {
     );
     const scan = await new AxeBuilder({ page }).include('#about').analyze();
     expect(scan.violations.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
+  });
+
+  test('No stations or stops in the release: their part is hidden and the sources are shown', async ({
+    page,
+  }) => {
+    await page.route(SOURCES_FILE, async (route) => {
+      const response = await route.fetch();
+      const json = (await response.json()) as Record<string, unknown>;
+      await route.fulfill({ response, json: { ...json, transit: undefined } });
+    });
+    await openMap(page);
+    await openAbout(page);
+    await expect(dialog(page).getByRole('listitem').filter({ hasText: '13mu' })).toBeVisible();
+    await expect(dialog(page).locator('.about-transit')).toBeHidden();
   });
 
   test('Price table listed: 13mu with its update date, and both update dates', async ({ page }) => {

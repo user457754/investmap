@@ -1,5 +1,5 @@
 // Turns the served platforms and stops of a timetable into places: one per station, and one per
-// tram stop, whose two directions are stops of their own in the timetable.
+// tram or bus stop, whose two directions are stops of their own in the timetable.
 
 import { dayCount, type GtfsStop, type ServedStop, type Timetable } from './gtfs.ts';
 import type { LayerPoint } from './layer.ts';
@@ -11,8 +11,8 @@ export const MERGE_METRES = 200;
 /** A place counts when it has service on at least this many of the days counted. */
 export const MIN_SERVICE_DAYS = 8;
 
-export type TransitKind = 'juna-asema' | 'metroasema' | 'raitiovaunupysäkki';
-export type TransitSource = 'digitraffic' | 'hsl' | 'tampere';
+export type TransitKind = 'juna-asema' | 'metroasema' | 'raitiovaunupysäkki' | 'bussipysäkki';
+export type TransitSource = 'digitraffic' | 'hsl' | 'tampere' | 'fintraffic';
 
 export interface TransitPlace extends LayerPoint {
   /** `<source>:<stop id>`: the station's id, or the smallest id of the merged stops. */

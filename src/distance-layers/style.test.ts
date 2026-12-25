@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
 import { daycareLayer } from './daycares.ts';
-import { railLayer, tramLayer } from './rail.ts';
+import { busLayer, metroLayer, railLayer, tramLayer } from './rail.ts';
 import { schoolLayer, upperLayer } from './schools.ts';
 import { shopsLayer } from './shops.ts';
 import { beforeId, dimFilter, dimLayer, dotLayer, layerSource, shapeCorners } from './style.ts';
@@ -43,10 +43,20 @@ describe('distance layer style', () => {
   });
 
   test("every layer's dots have a shape and a colour of their own", () => {
-    const layers = [shopsLayer, schoolLayer, upperLayer, daycareLayer, railLayer, tramLayer];
+    const layers = [
+      shopsLayer,
+      schoolLayer,
+      upperLayer,
+      daycareLayer,
+      railLayer,
+      metroLayer,
+      tramLayer,
+      busLayer,
+    ];
     assert.equal(new Set(layers.map((l) => l.dotShape)).size, layers.length);
     assert.equal(new Set(layers.map((l) => l.dotColour)).size, layers.length);
-    for (const shape of ['square', 'diamond', 'triangle', 'plus', 'triangle-down'] as const) {
+    for (const { dotShape: shape } of layers) {
+      if (shape === 'circle') continue;
       for (const [x, y] of shapeCorners(shape, 32)) {
         assert.ok(x > 0 && x < 32 && y > 0 && y < 32, shape);
       }

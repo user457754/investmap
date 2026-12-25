@@ -1,6 +1,6 @@
 {
-  "measured": "2026-12-19 (shops), 2026-12-23 (schools, upper secondary schools, daycares), 2026-12-24 (railway stations, metro and tram stops)",
-  "method": "Shops within 25 km from the Overpass API, filtered with the pipeline's own shop rules; driving distance to the 25 nearest by straight line from one OSRM table request (router.project-osrm.org, car profile); the shortest wins. Each point is OSRM's snapped road position. OSRM follows one-way rules and the pipeline does not, so the pipeline may find shorter distances in town centres. School, upper secondary school and daycare points, 2026-12-23: the same OSRM table method over the pipeline's own places. Schools and upper secondary schools come from the live school register (in operation, with the layer's institution types). Daycares come from PTV, read for the municipalities around the points and selected with the pipeline's rules, then filled with the OpenStreetMap kindergartens of the Geofabrik extract of that day that lie more than 75 m from a PTV daycare. A distance beyond 20 km is recorded as no distance, the band beyond the last one. Railway station and metro and tram stop points, 2026-12-24: the same OSRM table method over the places the pipeline's rules give from that day's timetables.",
+  "measured": "2026-12-19 (shops), 2026-12-23 (schools, upper secondary schools, daycares), 2026-12-24 (railway stations, metro and tram stops), 2026-12-25 (bus stops and the points of the metro and tram layers that name that day)",
+  "method": "Shops within 25 km from the Overpass API, filtered with the pipeline's own shop rules; driving distance to the 25 nearest by straight line from one OSRM table request (router.project-osrm.org, car profile); the shortest wins. Each point is OSRM's snapped road position. OSRM follows one-way rules and the pipeline does not, so the pipeline may find shorter distances in town centres. School, upper secondary school and daycare points, 2026-12-23: the same OSRM table method over the pipeline's own places. Schools and upper secondary schools come from the live school register (in operation, with the layer's institution types). Daycares come from PTV, read for the municipalities around the points and selected with the pipeline's rules, then filled with the OpenStreetMap kindergartens of the Geofabrik extract of that day that lie more than 75 m from a PTV daycare. A distance beyond 20 km is recorded as no distance, the band beyond the last one. Railway station and metro and tram stop points, 2026-12-24: the same OSRM table method over the places the pipeline's rules give from that day's timetables. Bus stop points, and the metro and tram points dated 2026-12-25: the same OSRM table method over the 25 nearest places of that day's timetables, asked in both directions; where one-way streets make the two differ, the shorter is recorded. Stations and stops have bands only to 5 km: a point recorded farther away must be beyond them.",
   "points": [
     {
       "name": "Espoo, Kauklahti",
@@ -272,7 +272,44 @@
       "km": null,
       "shop": "Mäntsälä",
       "measured": "2026-12-24",
-      "note": "Porvoo has a station but no regular trains; the nearest station with them is 39.4 km away by road: beyond the 20 km bands."
+      "note": "Porvoo has a station but no regular trains; the nearest station with them is 39.4 km away by road: beyond the bands."
+    },
+    {
+      "layer": "metro",
+      "name": "Vantaa, Hakunila",
+      "lon": 25.109677,
+      "lat": 60.278486,
+      "km": 6.2,
+      "shop": "Kontulan metroasema",
+      "measured": "2026-12-24"
+    },
+    {
+      "layer": "metro",
+      "name": "Helsinki, Kallio",
+      "lon": 24.950103,
+      "lat": 60.183959,
+      "km": 0.5,
+      "shop": "Hakaniemen metroasema",
+      "measured": "2026-12-25"
+    },
+    {
+      "layer": "metro",
+      "name": "Espoo, Matinkylä",
+      "lon": 24.75,
+      "lat": 60.16,
+      "km": 0.8,
+      "shop": "Matinkylän metroasema",
+      "measured": "2026-12-25"
+    },
+    {
+      "layer": "metro",
+      "name": "Espoo, Leppävaara north",
+      "lon": 24.812997,
+      "lat": 60.227001,
+      "km": 6.2,
+      "shop": "Aalto-yliopiston metroasema",
+      "measured": "2026-12-25",
+      "note": "Beyond the 5 km bands, though a stop of the light rail is 1.8 km away."
     },
     {
       "layer": "tram",
@@ -281,15 +318,6 @@
       "lat": 60.183959,
       "km": 0.2,
       "shop": "Karhupuisto",
-      "measured": "2026-12-24"
-    },
-    {
-      "layer": "tram",
-      "name": "Vantaa, Hakunila",
-      "lon": 25.109677,
-      "lat": 60.278486,
-      "km": 6.2,
-      "shop": "Kontulan metroasema",
       "measured": "2026-12-24"
     },
     {
@@ -328,7 +356,118 @@
       "km": null,
       "shop": "Kaupin kampus",
       "measured": "2026-12-24",
-      "note": "The nearest tram stop is in Tampere, 143.7 km away by road: beyond the 20 km bands."
+      "note": "The nearest tram stop is in Tampere, 143.7 km away by road: beyond the bands."
+    },
+    {
+      "layer": "tram",
+      "name": "Vantaa, Hakunila",
+      "lon": 25.109677,
+      "lat": 60.278486,
+      "km": 10.8,
+      "shop": "Kauppamyllyntie",
+      "measured": "2026-12-25",
+      "note": "Beyond the 5 km bands."
+    },
+    {
+      "layer": "bus",
+      "name": "Helsinki, Kallio",
+      "lon": 24.950103,
+      "lat": 60.183959,
+      "km": 0.4,
+      "shop": "Castréninkatu",
+      "measured": "2026-12-25"
+    },
+    {
+      "layer": "bus",
+      "name": "Tampere, Hervanta",
+      "lon": 23.849978,
+      "lat": 61.450019,
+      "km": 0.1,
+      "shop": "Hervantakeskus",
+      "measured": "2026-12-25"
+    },
+    {
+      "layer": "bus",
+      "name": "Jyväskylä, Kuokkala",
+      "lon": 25.728994,
+      "lat": 62.212022,
+      "km": 0.9,
+      "shop": "Salotaipaleentie 1",
+      "measured": "2026-12-25"
+    },
+    {
+      "layer": "bus",
+      "name": "Jyväskylä, Vesanka",
+      "lon": 25.658513,
+      "lat": 62.319474,
+      "km": 1.0,
+      "shop": "Sarjomäentie",
+      "measured": "2026-12-25"
+    },
+    {
+      "layer": "bus",
+      "name": "Oulu, Kaakkuri",
+      "lon": 25.508869,
+      "lat": 64.968023,
+      "km": 1.2,
+      "shop": "Sutela",
+      "measured": "2026-12-25"
+    },
+    {
+      "layer": "bus",
+      "name": "Laihia centre",
+      "lon": 22.009991,
+      "lat": 62.976051,
+      "km": 0.5,
+      "shop": "Kunnantalo, Laihia",
+      "measured": "2026-12-25"
+    },
+    {
+      "layer": "bus",
+      "name": "Karstula, Kiminki",
+      "lon": 24.679315,
+      "lat": 62.950445,
+      "km": 1.6,
+      "shop": "Korpiperä",
+      "measured": "2026-12-25"
+    },
+    {
+      "layer": "bus",
+      "name": "Utsjoki",
+      "lon": 27.026902,
+      "lat": 69.908017,
+      "km": 0.5,
+      "shop": "Utsjoen Matkahuolto",
+      "measured": "2026-12-25"
+    },
+    {
+      "layer": "bus",
+      "name": "Nauvo, Prostvik",
+      "lon": 22.067666,
+      "lat": 60.175696,
+      "km": 4.7,
+      "shop": "Hangslax",
+      "measured": "2026-12-25"
+    },
+    {
+      "layer": "bus",
+      "name": "Jyväskylä, Korpilahti countryside",
+      "lon": 25.400178,
+      "lat": 62.050039,
+      "km": 9.6,
+      "shop": "Painaa",
+      "measured": "2026-12-25",
+      "note": "Beyond the 5 km bands."
+    },
+    {
+      "layer": "bus",
+      "name": "Kuusamo, Käylä",
+      "lon": 29.269307,
+      "lat": 66.290881,
+      "km": 11.4,
+      "shop": "Juuma th",
+      "measured": "2026-12-25",
+      "note": "Beyond the 5 km bands."
     }
   ],
   "leftOut": [

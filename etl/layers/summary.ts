@@ -3,6 +3,7 @@
 // Everything in it follows from the extract and the tool versions, so the same extract gives the
 // same summary.
 
+import type { CityStops } from './bus.ts';
 import type { DaycareFill } from './daycare-fill.ts';
 import type { PtvDaycares } from './daycare-layer.ts';
 import type { NetworkCounts } from './graph.ts';
@@ -195,7 +196,7 @@ export function daycareLayerSummary(input: DaycareLayerInput): DaycareLayerSumma
   };
 }
 
-/** A place left out of a rail or tram layer. */
+/** A place left out of a public transport layer. */
 export interface LeftOutPlace {
   id: string;
   name: string;
@@ -203,7 +204,7 @@ export interface LeftOutPlace {
   days: number;
 }
 
-/** The entry of the railway stations or of the metro and tram stops. */
+/** The entry of the railway stations, the metro stations or the tram stops. */
 export interface TransitLayerSummary extends LayerSummary {
   /** Places by kind and source, in the order they first appear. */
   counts: { kind: TransitKind; source: TransitSource; count: number }[];
@@ -222,6 +223,8 @@ export interface TransitLayerInput {
   zones: { bands: number[]; features: number };
 }
 
+const leftOut = ({ id, name, days }: TransitPlace): LeftOutPlace => ({ id, name, days });
+
 export function transitLayerSummary(input: TransitLayerInput): TransitLayerSummary {
   const counts: TransitLayerSummary['counts'] = [];
   for (const { kind, source } of input.places) {
@@ -229,7 +232,6 @@ export function transitLayerSummary(input: TransitLayerInput): TransitLayerSumma
     if (entry === undefined) counts.push({ kind, source, count: 1 });
     else entry.count += 1;
   }
-  const leftOut = ({ id, name, days }: TransitPlace): LeftOutPlace => ({ id, name, days });
   return {
     label: input.label,
     total: input.places.length,
@@ -238,6 +240,38 @@ export function transitLayerSummary(input: TransitLayerInput): TransitLayerSumma
     counts,
     rare: input.rare.map(leftOut),
     abroad: input.abroad.map(leftOut),
+  };
+}
+
+/** The entry of the bus stops: too many are left out for naming each. */
+export interface BusLayerSummary extends LayerSummary {
+  /** The number left out for having service on too few days. */
+  rare: number;
+  /** Served stops left out for being in another country. */
+  abroad: LeftOutPlace[];
+  /** The stops of the cities that are counted apart, each with the fewest it may have. */
+  cities: CityStops[];
+}
+
+export interface BusLayerInput {
+  label: string;
+  places: readonly TransitPlace[];
+  rare: number;
+  abroad: readonly TransitPlace[];
+  cities: readonly CityStops[];
+  unsnapped: readonly UnsnappedPlace[];
+  zones: { bands: number[]; features: number };
+}
+
+export function busLayerSummary(input: BusLayerInput): BusLayerSummary {
+  return {
+    label: input.label,
+    total: input.places.length,
+    unsnapped: [...input.unsnapped],
+    zones: input.zones,
+    rare: input.rare,
+    abroad: input.abroad.map(leftOut),
+    cities: [...input.cities],
   };
 }
 

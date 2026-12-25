@@ -436,7 +436,9 @@ const DEFINITIONS: Record<string, () => Promise<DistanceLayer>> = {
   upper: () => import('./schools.ts').then((m) => m.upperLayer),
   daycare: () => import('./daycares.ts').then((m) => m.daycareLayer),
   rail: () => import('./rail.ts').then((m) => m.railLayer),
+  metro: () => import('./rail.ts').then((m) => m.metroLayer),
   tram: () => import('./rail.ts').then((m) => m.tramLayer),
+  bus: () => import('./rail.ts').then((m) => m.busLayer),
 };
 
 export interface ConnectOptions {
@@ -449,6 +451,8 @@ export interface ConnectOptions {
   ready: Promise<void>;
   /** The tiles' URL template, relative to the site root. */
   tiles: string;
+  /** The zones' layer in tiles that several layers share. */
+  zones?: string | undefined;
   setClickFilter: (filter: ((point: { x: number; y: number }) => boolean) | null) => void;
   /** Reports the layer's distance while on, or null when it turns off, for the link. */
   report: (km: number | null) => void;
@@ -463,7 +467,8 @@ export async function connectLayer(options: ConnectOptions): Promise<LayerSwitch
   const { section, info } = options;
   const definition = DEFINITIONS[info.id];
   if (!definition) throw new Error(`no definition for the distance layer ${info.id}`);
-  const layer = await definition();
+  const own = await definition();
+  const layer = { ...own, zonesLayer: options.zones ?? own.zonesLayer };
   const part = <T extends HTMLElement>(selector: string) => section.querySelector(selector) as T;
   const input = part<HTMLInputElement>('input');
   const status = part('.dlayer-status');

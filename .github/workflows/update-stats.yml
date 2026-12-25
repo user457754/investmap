@@ -13,7 +13,7 @@
 #   report   opens, comments on or closes the failure issue; checks out nothing
 #
 # Distance layers: the jobs layers-update, layers-publish and layers-report do the same for the
-# grocery shops, schools, daycares, railway stations and metro and tram stops and their road
+# grocery shops, schools, daycares and the stations and stops of public transport and their road
 # distance zones, with their own release, lock file (data/layers.lock.json), branch
 # (`etl/layers-update`) and issue label (`layers-update`).
 # They do not depend on the statistics jobs, and the statistics jobs do not depend on them. The
@@ -302,9 +302,10 @@ jobs:
             gh issue create --title 'Statistics update failed' --label "$LABEL" --body-file "$body"
           fi
 
-  # Distance layers: grocery shops, schools, daycares, railway stations and metro and tram stops
-  # with their road distances, from OpenStreetMap, the register of educational institutions,
-  # Suomi.fi-palvelutietovaranto (PTV) and the timetables of Fintraffic, HSL and Tampere.
+  # Distance layers: grocery shops, schools, daycares and the stations and stops of trains, metro,
+  # trams and buses with their road distances, from OpenStreetMap, the register of educational institutions,
+  # Suomi.fi-palvelutietovaranto (PTV) and the timetables of Fintraffic (trains, and buses in the whole
+  # country), HSL and Tampere.
   # The same pattern as the statistics, with their own release (`layers-<date>-<sha8>`), lock file
   # (data/layers.lock.json), branch (`etl/layers-update`) and issue label (`layers-update`). No
   # layer job needs a statistics job or the other way round, so a failure of one never stops the
@@ -312,7 +313,7 @@ jobs:
   layers-update:
     name: layers-update
     runs-on: ubuntu-latest
-    timeout-minutes: 90 # the PTV read alone takes about 45 minutes
+    timeout-minutes: 90 # the PTV read alone takes up to 45 minutes, the bus stops about 6
     permissions:
       contents: read
     env:

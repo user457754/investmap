@@ -81,15 +81,32 @@ describe('layer tiles', () => {
   });
 
   test('the shortest distance is 0.5 km with band 0.5, and 1 km for releases without it', () => {
-    assert.equal(layerMinKm(zonesText([0.5, ...ALL_KM, 21])), 0.5);
-    assert.equal(layerMinKm(zonesText([...ALL_KM, 21])), 1);
+    assert.equal(layerMinKm('shops', zonesText([0.5, ...ALL_KM, 21])), 0.5);
+    assert.equal(layerMinKm('shops', zonesText([...ALL_KM, 21])), 1);
+    assert.equal(layerMinKm('bus', zonesText([0.25, 0.5, 1, 2, 3, 4, 5, 21])), 0.25);
+    assert.equal(layerMinKm('rail', zonesText([0.5, ...ALL_KM, 21])), 0.5);
   });
 
-  test('places are in the tiles from zoom 8', () => {
-    const out = JSON.parse(withMinZoom(shopsText([shop(1, 25.7, 62.2)]))) as {
-      features: { tippecanoe: unknown }[];
+  test('public transport needs its bands to 5 km; those to 20 km of older releases are accepted', () => {
+    const points = shopsText([shop(1, 25.7, 62.2), shop(2, 24.9, 60.2)]);
+    const check = (id: 'rail' | 'bus', kms: number[]) =>
+      checkLayerAssets({ id, count: 2 }, points, zonesText(kms));
+    assert.deepEqual(check('bus', [0.25, 0.5, 1, 2, 3, 4, 5, 21]), []);
+    assert.deepEqual(check('rail', [0.5, ...ALL_KM, 21]), []);
+    assert.deepEqual(check('bus', [0.25, 0.5, 1, 2, 4, 5, 21]), ['bus: no zone for 3 km']);
+  });
+
+  test('places are in the tiles from zoom 8, bus stops from zoom 10', () => {
+    const zoom = (id: 'shops' | 'tram' | 'bus') => {
+      const json = JSON.parse(withMinZoom(id, shopsText([shop(1, 25.7, 62.2)]))) as {
+        features: { tippecanoe: unknown }[];
+      };
+      return json.features[0]?.tippecanoe;
     };
-    assert.deepEqual(out.features[0]?.tippecanoe, { minzoom: 8 });
+    assert.deepEqual(
+      ['shops', 'tram', 'bus'].map((id) => zoom(id as 'shops')),
+      [{ minzoom: 8 }, { minzoom: 8 }, { minzoom: 10 }],
+    );
   });
 
   test('tiles over the size limit lose detail, never features', () => {

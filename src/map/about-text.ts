@@ -9,6 +9,7 @@ import {
   type SourcesFile,
   type TransitSource,
 } from '../core/sources.ts';
+import { TRANSIT_IDS } from '../core/distance-layers.ts';
 import { fi } from '../i18n/fi.ts';
 import { tb } from '../i18n/fi-buildings-about.ts';
 import { fiKuntaAbout } from '../i18n/fi-kunta-about.ts';
@@ -180,19 +181,19 @@ export function placesAbout({ tag, url, osm, schools, daycares }: PlacesSource):
 }
 
 /** The stations' and stops' part, with only the ones the site has. */
-export function transitAbout({ tag, url, osm, read, rail, tram }: TransitSource): PlacesAbout {
+export function transitAbout({ tag, url, osm, read, ...counts }: TransitSource): PlacesAbout {
   const date = finnishDate(read);
+  const ids = TRANSIT_IDS.filter((id) => counts[id] !== undefined);
   return {
     heading: tr('about.transit.heading'),
     sources: [
-      ...(rail === undefined ? [] : [tr('about.transit.rail', { read: date, count: rail })]),
-      ...(tram === undefined ? [] : [tr('about.transit.tram', { read: date, count: tram })]),
+      ...ids.map((id) => tr(`about.transit.${id}`, { read: date, count: counts[id] ?? 0 })),
       tr('about.transit.roads', { osm: finnishDate(osm) }),
     ],
     links: [
-      ...(rail === undefined
-        ? []
-        : [{ text: tr('transit.digitraffic'), url: 'https://www.digitraffic.fi/' }]),
+      ...(ids.includes('rail')
+        ? [{ text: tr('transit.digitraffic'), url: 'https://www.digitraffic.fi/' }]
+        : []),
       {
         text: tr('about.transit.licence'),
         url: 'https://creativecommons.org/licenses/by/4.0/deed.fi',
@@ -202,8 +203,11 @@ export function transitAbout({ tag, url, osm, read, rail, tram }: TransitSource)
     limitsHeading: tr('about.transit.limitsHeading'),
     limitations: [
       tr('about.transit.limit.service'),
+      ...(ids.includes('bus')
+        ? [tr('about.transit.limit.frequency'), tr('about.transit.limit.buses')]
+        : []),
       tr('about.transit.limit.changes'),
-      ...(tram === undefined ? [] : [tr('about.transit.limit.cities')]),
+      ...(ids.includes('metro') || ids.includes('tram') ? [tr('about.transit.limit.cities')] : []),
       tr('about.transit.limit.roads'),
     ],
   };

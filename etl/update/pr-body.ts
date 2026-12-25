@@ -77,19 +77,20 @@ function layersHeadAndTail(
   runUrl: string,
 ): { head: string; tail: string } {
   if (!('counts' in result)) throw new Error(`${result.tag}: not a layer result file`);
-  const { since, layers, daycares, tram } = result.counts;
+  const { since, layers, daycares, tram, bus } = result.counts;
   const head = [
     'To review: click **Approve and run workflows** so the required checks run, check the count of each layer, its change and the places without a road below, then approve and merge.',
     '',
     '- [ ] The count of each layer and its change since the last release are plausible, and no grocery chain dropped sharply.',
     '- [ ] The places without a road within 500 m, named in the report, are genuinely off the road network.',
     '- [ ] The municipalities with no PTV daycare have a plausible number of daycares from OpenStreetMap.',
+    '- [ ] No city lost many of its bus stops, where the bus stops are listed by city below.',
     '- [ ] Every required check passed on this pull request.',
     '',
     `The monthly layer update processed a new OpenStreetMap extract, the school register, PTV and the timetables, and published the release [${result.tag}](${releaseUrl}).`,
     `Every asset was downloaded again and matched \`${result.lockPath}\` before this pull request was opened.`,
     `This pull request changes only \`${result.lockPath}\`; the site keeps the current layers until it is merged.`,
-    "The release is under the Open Database License 1.0, © OpenStreetMap contributors. The schools are from Tilastokeskus' register of educational institutions (CC BY 4.0), the daycares from Suomi.fi-palvelutietovaranto (CC0 1.0), filled from OpenStreetMap, and the stations and stops from the timetables of Fintraffic / digitraffic.fi, HSL and Tampereen kaupunki (CC BY 4.0).",
+    "The release is under the Open Database License 1.0, © OpenStreetMap contributors. The schools are from Tilastokeskus' register of educational institutions (CC BY 4.0), the daycares from Suomi.fi-palvelutietovaranto (CC0 1.0), filled from OpenStreetMap, and the stations and stops from the timetables of Fintraffic / digitraffic.fi, HSL and Tampereen kaupunki and from Fintraffic's national timetable (CC BY 4.0).",
     '',
     `Run: ${runUrl}`,
     '',
@@ -103,6 +104,7 @@ function layersHeadAndTail(
     '',
     ...(daycares === undefined ? [] : daycareLines(daycares)),
     ...(tram === undefined ? [] : tramLines(tram)),
+    ...(bus === undefined ? [] : busLines(bus)),
     '## Report',
     '',
   ].join('\n');
@@ -126,14 +128,23 @@ function daycareLines({ ptv, osm, noPtv }: DaycareCounts): string[] {
   ];
 }
 
-/** The metro stations and tram stops by source, where a source that lost some would not show. */
+/** The tram stops by source, where a source that lost some would not show in the total. */
 function tramLines(counts: NonNullable<LayerCounts['tram']>): string[] {
-  const nouns = { 'juna-asema': 'railway', metroasema: 'metro', raitiovaunupysäkki: 'tram' };
-  const sources = { digitraffic: 'Fintraffic', hsl: 'HSL', tampere: 'Tampere' };
+  const names: Partial<Record<string, string>> = { hsl: 'HSL', tampere: 'Tampere' };
   return [
-    '## Metro stations and tram stops',
+    '## Tram stops',
     '',
-    `By source: ${counts.map((c) => `${sources[c.source]} ${nouns[c.kind]} ${c.count}`).join(', ')}.`,
+    `By source: ${counts.map((c) => `${names[c.source] ?? c.source} ${c.count}`).join(', ')}.`,
+    '',
+  ];
+}
+
+/** The bus stops of the largest cities, which the national timetable could lose one by one. */
+function busLines(cities: NonNullable<LayerCounts['bus']>): string[] {
+  return [
+    '## Bus stops',
+    '',
+    `By city, with the fewest allowed: ${cities.map((c) => `${c.name} ${c.count} (${c.minimum})`).join(', ')}.`,
     '',
   ];
 }

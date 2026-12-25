@@ -66,7 +66,7 @@ export function recordedPtvDaycares(): Promise<PtvDaycares> {
 /** Writes the recorded timetable of a source as the zip `path`, with `extra` lines per file. */
 export function writeTimetable(
   path: string,
-  source: 'rail' | 'hsl' | 'tampere',
+  source: 'rail' | 'hsl' | 'tampere' | 'bus',
   extra: Readonly<Record<string, string>> = {},
 ): void {
   const dir = join(FIXTURES, 'gtfs', source);

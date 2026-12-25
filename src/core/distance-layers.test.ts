@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { distanceLayer, isLayerKm, layerSteps } from './distance-layers.ts';
+import {
+  DISTANCE_LAYERS,
+  distanceLayer,
+  isLayerKm,
+  layerSteps,
+  TRANSIT_IDS,
+} from './distance-layers.ts';
 
 const shops = distanceLayer('shops')!;
 
@@ -21,4 +27,22 @@ test('without a 500 m band the steps start at 1 km', () => {
   assert.deepEqual(layerSteps(shops, 0.5), shops.steps);
   assert.deepEqual(layerSteps(shops, 1), shops.steps.slice(1));
   assert.equal(layerSteps(shops, 1)[0], 1);
+});
+
+test('public transport offers 250 m to 5 km, the other layers 500 m to 20 km', () => {
+  for (const { id, steps, defaultKm } of DISTANCE_LAYERS) {
+    const transit = ['rail', 'metro', 'tram', 'bus'].includes(id);
+    assert.deepEqual(
+      [steps[0], steps.at(-1), steps.length],
+      transit ? [0.25, 5, 7] : [0.5, 20, 21],
+    );
+    assert.ok(steps.includes(defaultKm), id);
+  }
+});
+
+test('every public transport layer is a distance layer', () => {
+  assert.deepEqual(
+    DISTANCE_LAYERS.slice(-4).map((l) => l.id),
+    [...TRANSIT_IDS],
+  );
 });

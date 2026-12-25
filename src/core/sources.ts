@@ -9,6 +9,8 @@
 // release, the date of the building package and the release page.
 // The app validates it, since it arrives over the network.
 
+import { TRANSIT_IDS, type TransitId } from './distance-layers.ts';
+
 export type SourceKind = 'table' | 'classification';
 
 export interface Source {
@@ -55,8 +57,8 @@ export interface PlacesSource {
   daycares?: { read: string; count: number };
 }
 
-/** The railway stations and the metro and tram stops of a layer release. */
-export interface TransitSource {
+/** The stations and stops of a layer release, with the number of places of each layer it has. */
+export interface TransitSource extends Partial<Record<TransitId, number>> {
   /** Release tag, e.g. `layers-2027-01-03-396c3536`. */
   tag: string;
   /** OpenStreetMap replication timestamp of the extract, ISO 8601. */
@@ -64,9 +66,6 @@ export interface TransitSource {
   url: string;
   /** The date the timetables were read. */
   read: string;
-  /** The number of railway stations, and of metro stations and tram stops; at least one is there. */
-  rail?: number;
-  tram?: number;
 }
 
 export interface SourcesFile {
@@ -239,14 +238,16 @@ function placesSourceField(places: unknown, fail: () => never): { places?: Place
 function transitSourceField(transit: unknown, fail: () => never): { transit?: TransitSource } {
   if (transit === undefined) return {};
   if (!isObject(transit)) return fail();
-  const { tag, osm, url, read, rail, tram } = transit;
+  const { tag, osm, url, read } = transit;
   if (typeof tag !== 'string' || !LAYERS_TAG.test(tag) || !isIsoTime(osm)) return fail();
   if (typeof url !== 'string' || RELEASE_PAGE.exec(url)?.[1] !== tag) return fail();
-  if (!isIsoTime(read) || (rail === undefined && tram === undefined)) return fail();
+  if (!isIsoTime(read)) return fail();
   const source: TransitSource = { tag, osm, url, read };
-  if (rail !== undefined) source.rail = isCount(rail) ? rail : fail();
-  if (tram !== undefined) source.tram = isCount(tram) ? tram : fail();
-  return { transit: source };
+  for (const id of TRANSIT_IDS) {
+    const count = transit[id];
+    if (count !== undefined) source[id] = isCount(count) ? count : fail();
+  }
+  return TRANSIT_IDS.some((id) => id in source) ? { transit: source } : fail();
 }
 
 /** The date part (`YYYY-MM-DD`) of the newest table update, or undefined without tables. */

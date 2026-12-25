@@ -10,7 +10,7 @@ const KUOKKALA = '#v=2&map=13/62.2187/25.7174';
 /** Kuokkala has no upper secondary school in view; the centre of Jyväskylä has several. */
 const CENTRE = '#v=2&map=13/62.2461/25.7264';
 
-/** Central Helsinki, with railway, metro and tram stops in view. */
+/** Central Helsinki, with places of all four kinds of public transport in view. */
 const HELSINKI = '#v=2&map=13/60.1750/24.9410';
 
 const LAYERS = [
@@ -55,16 +55,39 @@ const LAYERS = [
     source: /Fintraffic \/ digitraffic\.fi$/,
   },
   {
+    id: 'metro',
+    view: HELSINKI,
+    name: 'Metroasemat',
+    km: 1,
+    legend: 'Kirkas alue: metroasema alle 1 km tietä pitkin',
+    list: /^Näkyvät metroasemat \(\d+\)$/,
+    kind: /^metroasema$/,
+    source: /^HSL$/,
+  },
+  {
     id: 'tram',
     view: HELSINKI,
-    name: 'Metro- ja raitiovaunupysäkit',
+    name: 'Raitiovaunupysäkit',
     km: 1,
-    legend: 'Kirkas alue: metroasema tai raitiovaunupysäkki alle 1 km tietä pitkin',
-    list: /^Näkyvät metro- ja raitiovaunupysäkit \(\d+\)$/,
-    kind: /^(metroasema|raitiovaunupysäkki)$/,
-    source: /HSL$/,
+    legend: 'Kirkas alue: raitiovaunupysäkki alle 1 km tietä pitkin',
+    list: /^Näkyvät raitiovaunupysäkit \(\d+\)$/,
+    kind: /^raitiovaunupysäkki$/,
+    source: /^HSL$/,
+  },
+  {
+    id: 'bus',
+    view: HELSINKI,
+    name: 'Bussipysäkit',
+    km: 0.5,
+    legend: 'Kirkas alue: bussipysäkki alle 500 m tietä pitkin',
+    list: /^Näkyvät bussipysäkit \(\d+\)$/,
+    kind: /^bussipysäkki$/,
+    source: /^Fintraffic$/,
   },
 ] as const;
+
+/** The switches of the public transport section, in order. */
+const TRANSIT = LAYERS.filter(({ id }) => ['rail', 'metro', 'tram', 'bus'].includes(id));
 
 interface PlaceMap {
   loaded(): boolean;
@@ -152,7 +175,9 @@ test.describe('layers of places', () => {
 
       await toggle.check();
       await expect(toggle).not.toHaveAttribute('aria-busy', 'true', { timeout: 30_000 });
-      await expect(page.locator(`#${layer.id}-km-out`)).toHaveText(`${layer.km} km`);
+      await expect(page.locator(`#${layer.id}-km-out`)).toHaveText(
+        layer.km < 1 ? `${layer.km * 1000} m` : `${layer.km} km`,
+      );
       await expect(page.locator(`#${layer.id}-legend`)).toHaveText(layer.legend);
       const filter = await page.evaluate(
         (id) => (window as unknown as E2eWindow).__investmap?.map.getFilter(id),
@@ -253,46 +278,125 @@ test.describe('layers of places', () => {
     expect(session.errors).toEqual([]);
   });
 
-  test('Stations and stops: together, with a statistic, by keyboard and without axe violations', async ({
+  test('Public transport: a section of its own, four layers by keyboard, without axe violations', async ({
     page,
   }) => {
     const built = await builtLayers(page);
-    test.skip(!('rail' in built && 'tram' in built), 'the release has no stations or stops');
-    test.setTimeout(90_000);
+    test.skip(!TRANSIT.every(({ id }) => id in built), 'the release lacks a kind of transport');
+    test.setTimeout(120_000);
     const session = await openMap(page, HELSINKI);
-    const rail = page.getByRole('switch', { name: 'Juna-asemat' });
-    const tram = page.getByRole('switch', { name: 'Metro- ja raitiovaunupysäkit' });
-    for (const toggle of [rail, tram]) {
-      await toggle.focus();
+    const section = page.getByRole('group', { name: 'Julkinen liikenne' });
+    const switches = section.getByRole('switch');
+    await expect(switches).toHaveCount(4);
+    for (const [i, { name }] of TRANSIT.entries()) {
+      await expect(switches.nth(i)).toHaveAccessibleName(name);
+      await switches.nth(i).focus();
       await page.keyboard.press('Space');
-      await expect(toggle).not.toHaveAttribute('aria-busy', 'true', { timeout: 30_000 });
+      await expect(switches.nth(i)).not.toHaveAttribute('aria-busy', 'true', { timeout: 30_000 });
     }
-    await page.locator('#tram-km').focus();
-    await page.keyboard.press('ArrowRight');
-    const sentence = page.locator('#layers-legend');
-    await expect(sentence).toHaveText(
-      'Kirkas alue: juna-asema alle 5 km ja metroasema tai raitiovaunupysäkki alle 2 km tietä pitkin',
+    await page.locator('#bus-km').focus();
+    await page.keyboard.press('ArrowLeft');
+    await expect(page.locator('#bus-km-out')).toHaveText('250 m');
+    await expect(page.locator('#layers-legend')).toHaveText(
+      'Kirkas alue: juna-asema alle 5 km, metroasema alle 1 km, raitiovaunupysäkki alle 1 km ja bussipysäkki alle 250 m tietä pitkin',
     );
     const credits = page.locator('.maplibregl-ctrl-attrib');
-    await expect(credits).toContainText('Juna-asemat: Fintraffic / digitraffic.fi, CC BY 4.0');
-    await expect(credits).toContainText('HSL, Tampereen kaupunki, CC BY 4.0');
-    await expect(credits).toContainText('OpenStreetMap contributors');
-
-    await page.locator('#tram-list summary').focus();
-    await page.keyboard.press('Enter');
-    const stops = page.locator('#tram-list li button');
-    await expect(stops.first()).toBeVisible({ timeout: 20_000 });
-    await expect(page.locator('#tram-list')).toContainText('metroasema');
-    await expect(page.locator('#tram-list')).toContainText('raitiovaunupysäkki');
+    for (const credit of [
+      'Juna-asemat: Fintraffic / digitraffic.fi, CC BY 4.0',
+      'Metroasemat: HSL, CC BY 4.0',
+      'Raitiovaunupysäkit: HSL, Tampereen kaupunki, CC BY 4.0',
+      'Bussipysäkit: Fintraffic, CC BY 4.0',
+      'OpenStreetMap contributors',
+    ]) {
+      await expect(credits).toContainText(credit);
+    }
+    for (const { id } of TRANSIT) {
+      await page.locator(`#${id}-list summary`).focus();
+      await page.keyboard.press('Enter');
+      const places = page.locator(`#${id}-list li button`);
+      await expect(places.first()).toBeVisible({ timeout: 20_000 });
+      expect(await places.count()).toBeLessThanOrEqual(50);
+    }
     const scan = await new AxeBuilder({ page }).analyze();
     expect(scan.violations.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
+    // The longest distance of these layers is 5 km.
+    await page.locator('#rail-km').focus();
+    await page.keyboard.press('End');
+    await expect(page.locator('#rail-km-out')).toHaveText('5 km');
+    expect(session.errors).toEqual([]);
+  });
 
-    // With a statistic ticked, the station distance is one of the conditions and nothing is dimmed.
-    await tram.uncheck();
+  test('Metro within 1 km and a bus stop within 250 m: in value mode and as conditions', async ({
+    page,
+  }) => {
+    const built = await builtLayers(page);
+    test.skip(!('metro' in built && 'bus' in built), 'the release has no metro or bus stops');
+    test.setTimeout(90_000);
+    const session = await openMap(page, HELSINKI.replace('&map', '&metro=1&bus=0.25&map'));
+    const sentence = page.locator('#layers-legend');
+    await expect(sentence).toHaveText(
+      'Kirkas alue: metroasema alle 1 km ja bussipysäkki alle 250 m tietä pitkin',
+      { timeout: 30_000 },
+    );
+    const ids = await layerIds(page);
+    expect(ids).toContain('metro-dim');
+    expect(ids).toContain('bus-dim');
+
+    // With a statistic ticked each kind is a condition of its own, and nothing is dimmed.
     await page.locator('#g-prices-on').check();
-    await expect(page.locator('#legend-heading')).toHaveText('2 ehtoa');
-    await expect(page.locator('#legend-note')).toContainText('Juna-asema alle 5 km tietä pitkin');
-    await expect(page.locator('#rail-legend')).toBeHidden();
+    await expect(page.locator('#legend-heading')).toHaveText('3 ehtoa');
+    await expect(page.locator('#legend-note')).toContainText(
+      /Metroasema alle 1 km tietä pitkin\s+Bussipysäkki alle 250 m tietä pitkin/,
+    );
+    await expect(sentence).toBeHidden();
+    await expect(page.locator('#bus-legend')).toBeHidden();
+    await expect.poll(() => page.evaluate(() => location.hash)).toMatch(/&metro=1&bus=0\.25&map=/);
+    expect(session.errors).toEqual([]);
+  });
+
+  test('Bus stops: a hint instead of the list when zoomed out, and the list closer in', async ({
+    page,
+  }) => {
+    test.skip(!('bus' in (await builtLayers(page))), 'the release has no bus stops');
+    test.setTimeout(60_000);
+    const session = await openMap(page, '#v=2&bus=0.5&map=10.5/60.1750/24.9410');
+    const list = page.locator('#bus-list');
+    await expect(list).toContainText('Lähennä nähdäksesi bussipysäkit', { timeout: 30_000 });
+    await expect(list.locator('li')).toHaveCount(0);
+    await page.locator('#map canvas').press('+');
+    await expect(list.locator('summary')).toHaveText(/^Näkyvät bussipysäkit \(\d+\)$/, {
+      timeout: 20_000,
+    });
+    await list.locator('summary').click();
+    await expect(list.locator('li button').first()).toBeVisible();
+    await expect(list).not.toContainText('Lähennä nähdäksesi');
+    expect(session.errors).toEqual([]);
+  });
+
+  test('Public transport section: shows the kinds the build has, and is hidden without any', async ({
+    page,
+  }) => {
+    const built = await builtLayers(page);
+    test.skip(!('rail' in built), 'the release has no public transport');
+    let left: readonly string[] = ['rail'];
+    await page.route('**/data-manifest.json', async (route) => {
+      const response = await route.fetch();
+      const json = (await response.json()) as Record<string, unknown>;
+      for (const { id } of TRANSIT) if (!left.includes(id)) delete json[id];
+      await route.fulfill({ response, json });
+    });
+    const section = page.locator('#transit-layers');
+    let session = await openMap(page, HELSINKI);
+    await expect(section.getByRole('switch')).toHaveCount(1);
+    await section.getByRole('switch', { name: 'Juna-asemat' }).check();
+    await expect(page.locator('#rail-legend')).toBeVisible({ timeout: 30_000 });
+    expect(session.errors).toEqual([]);
+
+    left = [];
+    await page.goto('about:blank');
+    session = await openMap(page, HELSINKI);
+    await expect(section).toBeHidden();
+    await expect(page.getByRole('switch', { name: 'Ruokakaupat' })).toBeVisible();
     expect(session.errors).toEqual([]);
   });
 
@@ -350,6 +454,30 @@ test.describe('layers of places', () => {
     await shops.check();
     await expect(shops).not.toHaveAttribute('aria-busy', 'true', { timeout: 20_000 });
     await expect(page.locator('#shops-legend')).toBeVisible();
+    expect(session.errors).toEqual([]);
+  });
+});
+
+test.describe('public transport on a phone', () => {
+  test('The section opens with the controls, and a layer turns on by a tap', async ({ page }) => {
+    const built = await builtLayers(page);
+    test.skip(!('rail' in built), 'the release has no public transport');
+    test.setTimeout(90_000);
+    const session = await openMap(page, HELSINKI);
+    const section = page.getByRole('group', { name: 'Julkinen liikenne' });
+    if (!(await section.isVisible())) await page.locator('#controls-toggle').tap();
+    const toggle = section.getByRole('switch', {
+      name: 'bus' in built ? 'Bussipysäkit' : 'Juna-asemat',
+    });
+    await toggle.scrollIntoViewIfNeeded();
+    await toggle.tap();
+    await expect(toggle).toBeChecked();
+    await expect(toggle).not.toHaveAttribute('aria-busy', 'true', { timeout: 30_000 });
+    // Nothing in the section is wider than the screen.
+    const over = await section.evaluate((el) => el.scrollWidth - el.clientWidth);
+    expect(over).toBeLessThanOrEqual(0);
+    const scan = await new AxeBuilder({ page }).analyze();
+    expect(scan.violations.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
     expect(session.errors).toEqual([]);
   });
 });

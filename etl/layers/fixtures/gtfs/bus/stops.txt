@@ -1,0 +1,15 @@
+stop_id,stop_code,stop_name,stop_lat,stop_lon,location_type,parent_station
+FSR:Quay:101,101,Autiosillantie P,62.2360,25.7460,0,
+FSR:Quay:102,102,Autiosillantie E,62.2363,25.7463,0,
+FSR:Quay:103,103,Koulu,62.2500,25.7500,0,
+FSR:Quay:104,104,Koulu,62.5200,25.7500,0,
+FSR:Quay:105,105,Rinne MH,62.2600,25.7600,0,
+FSR:Quay:106,106,Terminaali A,62.2420,25.7470,0,FSR:StopPlace:9
+FSR:Quay:107,107,Terminaali B,62.2422,25.7472,0,FSR:StopPlace:9
+FSR:StopPlace:9,,Matkakeskus,62.2421,25.7471,1,
+FSR:Quay:108,108,Koulukyydin pysäkki,62.2700,25.7700,0,
+FSR:Quay:109,109,Palvelutalo,62.2800,25.7800,0,
+FSR:Quay:110,110,Kesäteatteri,62.2900,25.7900,0,
+FSR:Quay:111,111,Lauttaranta,62.3000,25.8000,0,
+FSR:Quay:112,112,Kielikoulu Haaparanta,65.835605,24.129687,0,
+FSR:Quay:113,113,Ohiajo,62.3100,25.8100,0,

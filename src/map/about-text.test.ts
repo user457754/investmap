@@ -198,14 +198,18 @@ describe('stations and stops in the about view', () => {
     url: 'https://github.com/o/r/releases/tag/layers-2027-01-03-396c3536',
     read: '2027-01-03',
     rail: 195,
-    tram: 241,
+    metro: 30,
+    tram: 211,
+    bus: 37792,
   };
 
   test('Sources listed: every timetable source with the read date, the counts and the licence', () => {
     const about = transitAbout(transit);
     const words = [
       /Fintraffic \/ digitraffic\.fi, lisenssi CC 4\.0 BY.*luettu 3\.1\.2027.*on 195\./,
-      /© HSL ja Tampereen kaupunki.*CC BY 4\.0.*luettu 3\.1\.2027.*241\./,
+      /^Metroasemat: © HSL.*CC BY 4\.0.*luettu 3\.1\.2027.*on 30\./,
+      /© HSL ja Tampereen kaupunki.*CC BY 4\.0.*luettu 3\.1\.2027.*on 211\./,
+      /^Bussipysäkit: Fintraffic.*CC BY 4\.0.*luettu 3\.1\.2027.*on 37\s?792,/,
       /OpenStreetMap 2\.1\.2027.*ODbL 1\.0/,
     ];
     assert.equal(about.sources.length, words.length);
@@ -217,13 +221,15 @@ describe('stations and stops in the about view', () => {
     assert.equal(about.release.url, transit.url);
   });
 
-  test('Limitations shown: regular service, monthly changes, the cities and car roads', () => {
+  test('Limitations shown: regular service, few buses, what is left out, changes, cities and roads', () => {
     const { limitations } = transitAbout(transit);
     const words = [
       /vähintään 8 päivänä.*30 päivästä/,
+      /muutama bussi päivässä/,
+      /Koulubussit ja kutsuohjattu.*puuttua/,
       /kuukausittaisen/,
-      /Tampereelta.*Bussit/,
-      /kävelyreitti/,
+      /Metroasemat ovat Helsingin seudulta.*Tampereelta/,
+      /kävelyreitti.*100 metrin/,
     ];
     assert.equal(limitations.length, words.length);
     words.forEach((word, i) => assert.match(limitations[i] ?? '', word));
@@ -232,7 +238,11 @@ describe('stations and stops in the about view', () => {
   test('a release with stations only says nothing of the metro and trams', () => {
     const { tag, osm, url, read, rail } = transit;
     const about = transitAbout({ tag, osm, url, read, rail });
-    assert.doesNotMatch([...about.sources, ...about.limitations].join(' '), /[Mm]etro|HSL/);
+    assert.doesNotMatch(
+      [...about.sources, ...about.limitations].join(' '),
+      /[Mm]etroas|HSL|[Bb]ussi/,
+    );
+    assert.equal(about.limitations.length, 3);
   });
 });
 
