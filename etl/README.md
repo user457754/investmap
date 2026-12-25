@@ -208,7 +208,7 @@ The road data comes from OpenStreetMap through Geofabrik's daily Finland extract
 | `rail` (Juna-asemat) | Fintraffic's passenger train timetable (GTFS) and station list, `rata.digitraffic.fi` | CC BY 4.0, Fintraffic / digitraffic.fi |
 | `tram` (Metro- ja raitiovaunupysäkit) | the timetables (GTFS) of HSL and Tampere | CC BY 4.0, HSL and Tampereen kaupunki |
 
-**Daycare names** (`daycares.ts`): Suomi.fi-palvelutietovaranto can give a daycare a name and an alternative name in one language, in no fixed order. The one its `displayNameType` says to show is used, else the `Name`, so a daycare does not change its name from run to run.
+**Daycare names** (`daycares.ts`): Suomi.fi-palvelutietovaranto can give a daycare a name and an alternative name in one language, in no fixed order. The one its `displayNameType` says to show is used, else the `Name`, so a daycare does not change its name from run to run. Offices, service desks and administrations are linked to the daycare services too; they are left out when any of their names says so and none names a daycare.
 
 **Stations and stops** (`rail.ts`, `tram.ts`): the timetable zips are downloaded before the extract work, and `gtfs.ts` streams each needed file out of them with `unzip`, so HSL's 890 MB of stop times are never in memory at once.
 
