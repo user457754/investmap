@@ -39,6 +39,7 @@ const channel = (over: Partial<PtvChannel>): PtvChannel => ({
   id: 'c0000000-0000-4000-8000-000000000000',
   organizationId: null,
   names: [{ language: 'fi', value: 'Testin päiväkoti' }],
+  displayTypes: {},
   descriptions: [],
   serviceIds: [ORDINARY],
   addresses: [],
@@ -166,6 +167,35 @@ test('names: Finnish, then Swedish, then English', () => {
   );
   assert.equal(channelName([{ language: 'en', value: 'Daycare' }]), 'Daycare');
   assert.equal(channelName([]), '');
+});
+
+test('names: the type PTV shows is used, in whatever order the names come', () => {
+  const main = { language: 'fi', type: 'Name', value: 'Varhaiskasvatushakemus' };
+  const other = { language: 'fi', type: 'AlternativeName', value: 'Päiväkoti Koivuranta' };
+  for (const names of [
+    [main, other],
+    [other, main],
+  ]) {
+    assert.equal(channelName(names, { fi: 'AlternativeName' }), 'Päiväkoti Koivuranta');
+    assert.equal(channelName(names, { fi: 'Name' }), 'Varhaiskasvatushakemus');
+    // Without a type for the language, the main name.
+    assert.equal(channelName(names, { sv: 'AlternativeName' }), 'Varhaiskasvatushakemus');
+  }
+});
+
+test('names: a type to show that no name has falls back to the main name', () => {
+  const names = [
+    { language: 'sv', type: 'Name', value: 'Kållby daghem' },
+    { language: 'fi', type: 'Name', value: 'Kolpin päiväkoti' },
+  ];
+  assert.equal(channelName(names, { fi: 'AlternativeName', sv: 'Name' }), 'Kolpin päiväkoti');
+});
+
+test('names: two of one type and language give the same one in either order', () => {
+  const a = { language: 'fi', value: 'Alku' };
+  const b = { language: 'fi', value: 'Loppu' };
+  assert.equal(channelName([a, b]), 'Alku');
+  assert.equal(channelName([b, a]), 'Alku');
 });
 
 test('services not returned by the read are counted', () => {

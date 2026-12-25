@@ -107,6 +107,7 @@ test('a channel is trimmed to its names, services, addresses and municipality', 
   assert.deepEqual(vesanka?.names, [
     { language: 'fi', value: 'Vesangan päiväkotikoulu', type: 'Name' },
   ]);
+  assert.deepEqual(vesanka?.displayTypes, { fi: 'Name' });
   assert.equal(vesanka?.organizationId, 'd0888725-7909-478e-a74d-9c2e01eaf28c');
   assert.ok(vesanka?.serviceIds.includes('69cd72de-f9cc-4cf7-9b4e-e51c4b2d9f5f'));
   assert.deepEqual(vesanka?.addresses, [
