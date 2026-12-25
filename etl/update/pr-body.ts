@@ -77,8 +77,14 @@ function layersHeadAndTail(
   runUrl: string,
 ): { head: string; tail: string } {
   if (!('counts' in result)) throw new Error(`${result.tag}: not a layer result file`);
-  const { since, layers, daycares, tram, bus } = result.counts;
+  const { since, olderMap, layers, daycares, tram, bus } = result.counts;
   const head = [
+    ...(olderMap === undefined
+      ? []
+      : [
+          `> **Warning:** the OpenStreetMap data is of ${olderMap.osm}, older than that of ${since}, ${olderMap.since}. Merging takes the roads, the grocery shops and the OpenStreetMap daycares back in time. Run the update again for newer data, or merge if that does not matter.`,
+          '',
+        ]),
     'To review: click **Approve and run workflows** so the required checks run, check the count of each layer, its change and the places without a road below, then approve and merge.',
     '',
     '- [ ] The count of each layer and its change since the last release are plausible, and no grocery chain dropped sharply.',

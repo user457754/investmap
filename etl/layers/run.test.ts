@@ -6,10 +6,45 @@ import { test } from 'node:test';
 
 import type { PipelineResult } from './pipeline.ts';
 import { referenceLayer } from './check.ts';
-import { layerCounts, readPrevious, readReferences, releaseNotes, reportLines } from './run.ts';
+import {
+  GEOFABRIK_URL,
+  layerCounts,
+  olderMap,
+  readPrevious,
+  readReferences,
+  releaseNotes,
+  reportLines,
+} from './run.ts';
+
+const GEOFABRIK = { osm: '2026-12-18T21:21:19Z', url: GEOFABRIK_URL };
+
+test('the release notes name the source the extract was read from', () => {
+  const of = (url: string) => releaseNotes({ ...GEOFABRIK, url }, ['summary.json']);
+  assert.match(
+    of(GEOFABRIK_URL),
+    /\(Geofabrik's Finland extract, OpenStreetMap data of 2026-12-18/,
+  );
+  const mirror = of('https://download.openstreetmap.fr/extracts/europe/finland.osm.pbf');
+  assert.match(mirror, /\(OpenStreetMap France's Finland extract, OpenStreetMap data of/);
+  assert.doesNotMatch(mirror, /Geofabrik/);
+  assert.match(of('https://example.org/x.pbf'), /\(the extract https:\/\/example\.org\/x\.pbf,/);
+});
+
+test('OpenStreetMap data older than the locked release is told, the same or newer is not', () => {
+  const locked = (osm?: string) => ({ tag: 'layers-2026-12-25-0123abcd', osm, layers: {} });
+  const since = '2026-12-24T21:21:14Z';
+  assert.deepEqual(olderMap('2026-12-19T02:30:46Z', locked(since)), {
+    osm: '2026-12-19T02:30:46Z',
+    since,
+  });
+  assert.equal(olderMap(since, locked(since)), undefined);
+  assert.equal(olderMap('2026-12-25T21:21:14Z', locked(since)), undefined);
+  assert.equal(olderMap(since, locked()), undefined);
+  assert.equal(olderMap(since, undefined), undefined);
+});
 
 test('the release notes name the licence, the attribution, the timestamp and the files', () => {
-  const notes = releaseNotes('2026-12-18T21:21:19Z', [
+  const notes = releaseNotes(GEOFABRIK, [
     'shops.points.geojson.gz',
     'shops.zones.geojson.gz',
     'summary.json',
@@ -24,7 +59,7 @@ test('the release notes name the licence, the attribution, the timestamp and the
 });
 
 test('with the other sources, the notes credit each with its licence', () => {
-  const notes = releaseNotes('2026-12-18T21:21:19Z', ['summary.json'], {
+  const notes = releaseNotes(GEOFABRIK, ['summary.json'], {
     schools: {
       name: 'Tilastokeskus, oppilaitosrekisteri',
       url: 'https://geo.stat.fi/x',
@@ -120,6 +155,16 @@ test('the report gives the count and its change, what was left out, unsnapped sh
   assert.match(lines, /Zones: bands 0\.5, 1, 2 km, and 21 beyond 20 km, 10 polygons\./);
   assert.match(lines, /- Inari: 0\.5 km \/ 0\.4 km, nearest shop K-Market/);
   assert.match(reportLines(result, undefined).join('\n'), /2850 \(first release\)/);
+  assert.doesNotMatch(lines, /WARNING/);
+  const newer = { tag: 'layers-2026-12-19-0123abcd', osm: '2026-12-19T21:21:19Z', layers: {} };
+  assert.match(
+    reportLines(result, newer).join('\n'),
+    /WARNING: older than the data of layers-2026-12-19-0123abcd, which is of 2026-12-19T21:21:19Z\./,
+  );
+  assert.deepEqual(layerCounts(result, newer, new Map()).olderMap, {
+    osm: '2026-12-18T21:21:19Z',
+    since: '2026-12-19T21:21:19Z',
+  });
   assert.doesNotMatch(lines, /Comprehensive schools|Daycares/);
 });
 
@@ -271,6 +316,7 @@ test('the result file counts each layer, its change and the municipalities PTV l
   const place = { type: 'node', id: 1, name: null };
   const result = {
     summary: {
+      source: GEOFABRIK,
       layers: {
         shops: { label: 'Ruokakaupat', total: 2850, unsnapped: [place] },
         daycare: {
