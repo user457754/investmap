@@ -77,6 +77,8 @@ export interface DaycareCounts {
 export interface LayerCounts {
   /** The release the changes are counted from; null when nothing was locked. */
   since: string | null;
+  /** The dates of the OpenStreetMap data, only when `since` has newer data than this release. */
+  olderMap?: { osm: string; since: string };
   /** In the release's layer order; `change` is null for a layer `since` does not have. */
   layers: { id: string; label: string; total: number; change: number | null; unsnapped: number }[];
   daycares?: DaycareCounts;
@@ -87,7 +89,27 @@ export interface LayerCounts {
 }
 
 /** The counts and tag a run compares with: those of the locked layer release. */
-export type Previous = Pick<LayersLock, 'tag' | 'layers'>;
+export type Previous = Pick<LayersLock, 'tag' | 'layers'> & Partial<Pick<LayersLock, 'osm'>>;
+
+/**
+ * The dates of both releases' OpenStreetMap data when the new one's is older than the locked
+ * one's, as when the mirror is used and lags behind; undefined otherwise.
+ */
+export function olderMap(
+  osm: string,
+  previous: Previous | undefined,
+): { osm: string; since: string } | undefined {
+  const since = previous?.osm;
+  return since !== undefined && Date.parse(osm) < Date.parse(since) ? { osm, since } : undefined;
+}
+
+/** Whose Finland extract was read, by its address: the workflow falls back to a mirror. */
+function extractName(url: string): string {
+  const host = new URL(url).hostname;
+  if (host === 'download.geofabrik.de') return "Geofabrik's Finland extract";
+  if (host === 'download.openstreetmap.fr') return "OpenStreetMap France's Finland extract";
+  return `the extract ${url}`;
+}
 
 /** The locked release, with the counts a new one can be compared with. */
 export function readPrevious(root: string): LayersLock | undefined {
@@ -107,7 +129,7 @@ function transitCredit({ timetables, readDate }: OtherSources['transit']): strin
 }
 
 export function releaseNotes(
-  osm: string,
+  { osm, url }: { osm: string; url: string },
   files: readonly string[],
   sources?: OtherSources,
 ): string {
@@ -120,8 +142,8 @@ export function releaseNotes(
         `(read on ${sources.ptv.readDate}), released there under CC0 1.0, filled with ` +
         `OpenStreetMap kindergartens. ${transitCredit(sources.transit)}`;
   return (
-    `Distance layers: grocery shops, car roads and car ferries from OpenStreetMap (Geofabrik's ` +
-    `Finland extract, OpenStreetMap data of ${osm}), with the zones by road distance ` +
+    `Distance layers: grocery shops, car roads and car ferries from OpenStreetMap ` +
+    `(${extractName(url)}, OpenStreetMap data of ${osm}), with the zones by road distance ` +
     `around each layer's places derived from them, to 5 km from stations and stops and to 20 km from other places. ${others}© OpenStreetMap contributors. This release is a derived database under the ` +
     `Open Database License 1.0: https://opendatacommons.org/licenses/odbl/1-0/. ` +
     `Files: ${files.join(', ')}.`
@@ -240,8 +262,10 @@ export function layerCounts(
   const tram = summary.layers.tram as TransitLayerSummary | undefined;
   const bus = summary.layers.bus as BusLayerSummary | undefined;
   const osm = new Map(daycare?.byMunicipality.map((m) => [m.code, m.osm]));
+  const older = olderMap(summary.source.osm, previous);
   return {
     since: previous?.tag ?? null,
+    ...(older === undefined ? {} : { olderMap: older }),
     layers: Object.entries(summary.layers).map(([id, { label, total, unsnapped }]) => {
       const before = previous?.layers[id];
       const change = before === undefined ? null : total - before;
@@ -273,8 +297,12 @@ export function reportLines(result: PipelineResult, previous: Previous | undefin
     previous === undefined || before === undefined
       ? 'first release'
       : `${s.total - before >= 0 ? '+' : ''}${s.total - before} since ${previous.tag}`;
+  const older = olderMap(summary.source.osm, previous);
   const lines = [
     `OpenStreetMap data of ${summary.source.osm}, extract ${summary.source.bytes} bytes (SHA-256 ${summary.source.sha256}).`,
+    ...(older === undefined
+      ? []
+      : [`WARNING: older than the data of ${previous?.tag}, which is of ${older.since}.`]),
     '',
     `Grocery shops: ${s.total} (${change}).`,
     `- by kind: supermarket ${s.byKind.supermarket}, grocery ${s.byKind.grocery}, convenience ${s.byKind.convenience}`,
@@ -397,7 +425,7 @@ export async function run(options: RunOptions): Promise<LayersResultFile> {
     mkdirSync(dirname(lockPath), { recursive: true });
     writeFileSync(`${lockPath}.part`, formatLayersLock(lock));
     renameSync(`${lockPath}.part`, lockPath);
-    const notes = releaseNotes(lock.osm, files, result.summary.sources);
+    const notes = releaseNotes(result.summary.source, files, result.summary.sources);
     const shown = relative(options.root, releaseDir);
     const command = [
       'gh release create',

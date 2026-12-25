@@ -114,6 +114,15 @@ test('a layer update: its own title, the review steps first, then the release an
   assert.ok(!body.includes('statistics'));
 });
 
+test('a layer update with older OpenStreetMap data than the last release starts with a warning', () => {
+  const olderMap = { osm: '2026-12-19T02:30:46Z', since: '2026-12-24T21:21:14Z' };
+  assert.match(
+    layersBody(layersResult({ olderMap })),
+    /^> \*\*Warning:\*\* the OpenStreetMap data is of 2026-12-19T02:30:46Z, older than that of layers-2026-12-23-89abcdef, 2026-12-24T21:21:14Z\./,
+  );
+  assert.doesNotMatch(layersBody(layersResult()), /Warning/);
+});
+
 test('a layer update gives the count of each layer, its change and its places without a road', () => {
   const body = layersBody(layersResult());
   assert.ok(
