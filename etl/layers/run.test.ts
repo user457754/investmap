@@ -44,13 +44,18 @@ test('with the other sources, the notes credit each with its licence', () => {
         { name: 'Fintraffic / digitraffic.fi', url: 'https://a.test/r.zip', lastDay: '2027-12-31' },
         { name: 'HSL', url: 'https://a.test/h.zip', lastDay: '2027-02-20' },
         { name: 'Tampereen kaupunki', url: 'https://a.test/t.zip', lastDay: '2027-02-21' },
+        {
+          name: "Fintraffic's national timetable",
+          url: 'https://a.test/b.zip',
+          lastDay: '2080-01-01',
+        },
       ],
       licence: 'CC-BY-4.0',
     },
   });
   assert.match(
     notes,
-    /timetables of Fintraffic \/ digitraffic\.fi \(.*\), HSL \(.*\), Tampereen kaupunki \(.*\), read on 2026-12-24, licensed under CC BY 4\.0\./,
+    /timetables of Fintraffic \/ digitraffic\.fi \(.*\), HSL \(.*\), Tampereen kaupunki \(.*\), Fintraffic's national timetable \(.*\), read on 2026-12-24, licensed under CC BY 4\.0\./,
   );
   assert.match(
     notes,
@@ -204,9 +209,10 @@ test('the report gives the stations and stops, what was left out and the timetab
   const zones = { bands: [0.5, 1, 21], features: 3 };
   const entry = { unsnapped: [], zones, rare: [], abroad: [] };
   const counts = [
-    { kind: 'metroasema', source: 'hsl', count: 30 },
+    { kind: 'raitiovaunupysäkki', source: 'hsl', count: 178 },
     { kind: 'raitiovaunupysäkki', source: 'tampere', count: 33 },
   ];
+  const cities = [{ code: '853', name: 'Turku', count: 800, minimum: 560 }];
   const result = {
     summary: {
       source: {},
@@ -224,7 +230,19 @@ test('the report gives the stations and stops, what was left out and the timetab
           rare: [{ id: 'digitraffic:HMA', name: 'Hamina', days: 5 }],
           abroad: [{ id: 'digitraffic:HPA', name: 'Haaparanta pohjoinen', days: 30 }],
         },
-        tram: { ...entry, total: 63, counts },
+        metro: {
+          ...entry,
+          total: 30,
+          counts: [{ kind: 'metroasema', source: 'hsl', count: 30 }],
+        },
+        tram: { ...entry, total: 211, counts },
+        bus: {
+          ...entry,
+          total: 37_800,
+          rare: 18_900,
+          cities,
+          abroad: [{ id: 'fintraffic:1', name: 'Kielikoulu Haaparanta', days: 12 }],
+        },
       },
     },
     references: [],
@@ -235,11 +253,18 @@ test('the report gives the stations and stops, what was left out and the timetab
   }).join('\n');
   assert.match(lines, /Railway stations: 195 \(-2 since layers-2026-11-19-0123abcd\)\./);
   assert.match(lines, /fewer than 8 of 30 days: Hamina \(5\)\n- left out, outside Finland: Haa/);
-  assert.match(lines, /Metro stations and tram stops: 63 \(first release\)\./);
-  assert.match(lines, /metroasema hsl 30, raitiovaunupysäkki tampere 33/);
+  assert.match(lines, /Metro stations: 30 \(first release\)\./);
+  assert.match(lines, /Tram stops: 211 \(first release\)\./);
+  assert.match(lines, /raitiovaunupysäkki hsl 178, raitiovaunupysäkki tampere 33/);
+  assert.match(lines, /Bus stops: 37800 \(first release\)\.\n- by city .*: Turku 800 \(560\)/);
+  assert.match(
+    lines,
+    /of 30 days: 18900\n- left out, outside Finland: Kielikoulu Haaparanta \(12\)/,
+  );
   assert.match(lines, /fewer than 8 of 30 days: none/);
   assert.match(lines, /Timetables read on 2026-12-24: HSL until 2027-02-20\./);
-  assert.deepEqual(layerCounts(result, undefined, new Map()).tram, counts);
+  const file = layerCounts(result, undefined, new Map());
+  assert.deepEqual([file.tram, file.bus], [counts, cities]);
 });
 
 test('the result file counts each layer, its change and the municipalities PTV lacks, by name', () => {
@@ -294,6 +319,15 @@ test('the previous counts come from the layer lock, when there is one', () => {
     };
     writeFileSync(join(root, 'data', 'layers.lock.json'), JSON.stringify(lock));
     assert.deepEqual(readPrevious(root), lock);
+    const mixed = { ...lock, layers: { shops: 2850, tram: 241 }, transitRead: '2026-12-24' };
+    const [points, zones] = lock.assets;
+    mixed.assets = [
+      ...lock.assets,
+      { ...points!, name: 'tram.points.geojson.gz' },
+      { ...zones!, name: 'tram.zones.geojson.gz' },
+    ];
+    writeFileSync(join(root, 'data', 'layers.lock.json'), JSON.stringify(mixed));
+    assert.deepEqual(readPrevious(root)?.layers, { shops: 2850 });
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -312,7 +346,9 @@ test('the recorded reference points name known layers, three or more for each, w
     );
   }
   assert.deepEqual([...layers.keys()].sort(), [
+    'bus',
     'daycare',
+    'metro',
     'rail',
     'school',
     'shops',

@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 
 import {
+  comparableCounts,
   formatLayersLock,
   layersReleaseTag,
   layersReleaseTitle,
@@ -44,7 +45,7 @@ const SHOPS: Shop[] = [
 const ZONES = [
   JSON.stringify({
     type: 'Feature',
-    properties: { km: 2 },
+    properties: { km: 4 },
     geometry: {
       type: 'Polygon',
       coordinates: [
@@ -66,7 +67,7 @@ async function release(summary: unknown, shops = SHOPS): Promise<{ dir: string; 
   writeFileSync(geojsonl, ZONES);
   const assets = [
     writeShops(dir, pointsAssetName('shops'), shops),
-    await writeZones(dir, zonesAssetName('shops'), geojsonl),
+    await writeZones(dir, zonesAssetName('shops'), geojsonl, [1]),
     writeSummary(dir, summary),
   ];
   return { dir, assets };
@@ -236,4 +237,10 @@ test('a malformed layer lock fails naming the problem', () => {
     change(l);
     assert.throws(() => parseLayersLock(l, 'lock'), error, what);
   }
+});
+
+test('the tram count of a release without a metro layer is not compared: it had both', () => {
+  assert.deepEqual(comparableCounts({ rail: 195, tram: 241 }), { rail: 195 });
+  const split = { rail: 195, metro: 30, tram: 211 };
+  assert.deepEqual(comparableCounts(split), split);
 });

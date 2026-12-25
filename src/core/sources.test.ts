@@ -150,11 +150,14 @@ describe('sources file', () => {
       url: 'https://github.com/o/r/releases/tag/layers-2027-01-03-396c3536',
       read: '2027-01-03',
       rail: 195,
-      tram: 241,
+      metro: 30,
+      tram: 211,
+      bus: 37792,
     };
     assert.deepEqual(parseSources({ ...FILE, transit }), { ...FILE, transit });
-    const { tram, ...railOnly } = transit;
+    const { metro, tram, bus, ...railOnly } = transit;
     assert.deepEqual(parseSources({ ...FILE, transit: railOnly }).transit, railOnly);
+    assert.equal(parseSources({ ...FILE, transit: { ...railOnly, metro } }).transit?.metro, 30);
     for (const bad of [
       { tag: 'shops-2027-01-03-396c3536' },
       { osm: 'yesterday' },
@@ -162,7 +165,9 @@ describe('sources file', () => {
       { read: '3.1.2027' },
       { rail: '195' },
       { tram: tram - 1000 },
-      { rail: undefined, tram: undefined },
+      { metro: null },
+      { bus: `${bus}` },
+      { rail: undefined, metro: undefined, tram: undefined, bus: undefined },
     ]) {
       fails({ ...FILE, transit: { ...transit, ...bad } });
     }

@@ -13,6 +13,7 @@ import type { DataManifest } from '../core/data-manifest.ts';
 import {
   DISTANCE_LAYERS,
   layerSteps,
+  TRANSIT_IDS,
   type CountMode,
   type LayerDistances,
 } from '../core/distance-layers.ts';
@@ -45,10 +46,12 @@ export interface DistanceSwitches {
 
 export function createDistanceSwitches(options: DistanceSwitchOptions): DistanceSwitches {
   const root = document.getElementById('distance-layers');
+  // The public transport layers have a section of their own after the others, hidden without them.
+  const transit = document.getElementById('transit-layers');
   const template = document.getElementById('distance-layer') as HTMLTemplateElement | null;
   const data = options.manifest as unknown as Record<
     string,
-    { tiles?: string; minKm?: number } | undefined
+    { tiles?: string; minKm?: number; zones?: string } | undefined
   >;
   const state: Record<string, number> = {};
   const setters: Record<string, (km: number | null) => void> = {};
@@ -56,13 +59,16 @@ export function createDistanceSwitches(options: DistanceSwitchOptions): Distance
   const loaded = new Set<LayerSwitch>();
   let count: CountMode | null = null;
 
+  const heading = transit?.querySelector('legend > span');
+  if (heading) heading.textContent = t('transit.heading');
+
   // A map click goes to the first layer that takes it, if any, before it selects an area.
   options.setClickFilter((point) => [...filters.values()].some((f) => f(point)));
 
   for (const info of DISTANCE_LAYERS) {
     const { id } = info;
     const tiles = data[id]?.tiles;
-    // Without the data's shortest band (500 m in releases before it), the steps start later.
+    // Without the data's shortest bands (250 or 500 m in releases before them), the steps start later.
     const steps = layerSteps(info, data[id]?.minKm ?? 1);
     const section = template?.content.firstElementChild?.cloneNode(true) as HTMLElement | null;
     if (!root || !section || !tiles) continue;
@@ -74,7 +80,10 @@ export function createDistanceSwitches(options: DistanceSwitchOptions): Distance
     const error = part('.dlayer-error');
     part<HTMLLabelElement>('label').htmlFor = input.id;
     part('label').textContent = t(`${id}.switch` as MessageId);
-    root.append(section);
+    if (transit && TRANSIT_IDS.some((other) => other === id)) {
+      transit.append(section);
+      transit.hidden = false;
+    } else root.insertBefore(section, transit);
 
     // The last distance, so a layer turned off and on again keeps it.
     let last = info.defaultKm;
@@ -94,6 +103,7 @@ export function createDistanceSwitches(options: DistanceSwitchOptions): Distance
             steps,
             section,
             tiles,
+            zones: data[id]?.zones,
             setClickFilter: (filter) => (filter ? filters.set(id, filter) : filters.delete(id)),
             report,
           }),

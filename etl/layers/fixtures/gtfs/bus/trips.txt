@@ -1,0 +1,7 @@
+route_id,service_id,trip_id
+v1,daily,t1
+v2,daily,t2
+v1,rare,t3
+s1,daily,s1
+d1,daily,d1
+f1,daily,f1

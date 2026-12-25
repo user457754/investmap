@@ -159,6 +159,8 @@ describe('conditions', () => {
     assert.equal(rangeText(built), 'vähintään 1990');
     assert.equal(rangeText({ ...built, max: 2005 }), '1990–2005');
     assert.equal(layerText('shops', 5), 'Ruokakauppa alle 5 km tietä pitkin');
+    assert.equal(layerText('bus', 0.25), 'Bussipysäkki alle 250 m tietä pitkin');
+    assert.equal(layerText('tram', 0.5), 'Raitiovaunupysäkki alle 500 m tietä pitkin');
     assert.equal(layerText('schools', 2), 'Alle 2 km tietä pitkin');
   });
 

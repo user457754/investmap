@@ -1,0 +1,4 @@
+service_id,date,exception_type
+rare,20261226,1
+rare,20261227,1
+rare,20270102,1

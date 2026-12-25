@@ -1,9 +1,10 @@
-// Smoke test of the whole layer pipeline with all six layers, including osmium and GDAL, on a
+// Smoke test of the whole layer pipeline with all eight layers, including osmium and GDAL, on a
 // hand-made network of a few square kilometres (fixtures/smoke.opl): a main road, a side road, a
 // private road, an island reached by a car ferry and one reached only by a foot ferry, shops
 // that count, are left out, are mapped twice or are far from any road, and a kindergarten. The
 // school register, PTV and the timetables are their recorded fixtures, never the network; one
-// hand-made school, station and tram stop on the main road give those layers a zone. Runs the pipeline twice and checks that both
+// hand-made school, station, metro station, tram stop and bus stop on the main road give those
+// layers a zone. Runs the pipeline twice and checks that both
 // runs give byte-identical assets, that the bands do not overlap, that the rest of the fixture
 // inside the Finland boundary is in the band beyond 20 km, the expected distances, and that the
 // kindergarten is counted under the municipality of its postal code area.
@@ -16,6 +17,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 
+import { readBus, type BusRead } from './bus.ts';
 import type { ReferencePoint } from './check.ts';
 import type { PtvDaycares } from './daycare-layer.ts';
 import type { DaycarePoint } from './daycares.ts';
@@ -30,8 +32,13 @@ import { municipalityLookup } from './municipality-lookup.ts';
 import { runPipeline, type LayerSources, type PipelineResult } from './pipeline.ts';
 import { runTool } from './polygons.ts';
 import { readRail, type RailRead } from './rail.ts';
-import { HALF_BAND, OUTSIDE_BAND } from './raster.ts';
-import type { DaycareLayerSummary, SchoolLayerSummary, TransitLayerSummary } from './summary.ts';
+import { OUTSIDE_BAND } from './raster.ts';
+import type {
+  BusLayerSummary,
+  DaycareLayerSummary,
+  SchoolLayerSummary,
+  TransitLayerSummary,
+} from './summary.ts';
 import { fromTm35 } from './tm35fin.ts';
 import { joinTramReads, readTramFeed, TRAM_FEEDS, type TramRead } from './tram.ts';
 
@@ -124,22 +131,41 @@ async function smokeRail(dir: string, runDate: string): Promise<RailRead> {
   return readRail(zip, new Map([...recordedStationCountries(), ['SMK', 'FI']]), runDate);
 }
 
-/** The recorded metro and tram timetables with one more Tampere tram stop, on the main road. */
+/**
+ * The recorded metro and tram timetables with one more metro station in Helsinki's and one more
+ * tram stop in Tampere's, on the main road.
+ */
 async function smokeTram(dir: string, runDate: string): Promise<TramRead> {
   const reads: TramRead[] = [];
   for (const feed of TRAM_FEEDS) {
     const zip = join(dir, `${feed.source}.zip`);
     const extra = {
-      'stops.txt': `9999,9999,Savun pysäkki A,${onMainRoad(2500)},A,,837\n`,
-      'stop_times.txt': 'a1,08:40:00,08:40:00,9999,3,,0,0\n',
+      hsl: {
+        'stops.txt': `8888,,Savun metroasema,,${onMainRoad(3500)},B,,0, ,1, ,1,\n`,
+        'stop_times.txt': 'm1,08:40:00,08:40:00,8888,6,,0,0\n',
+      },
+      tampere: {
+        'stops.txt': `9999,9999,Savun pysäkki A,${onMainRoad(2500)},A,,837\n`,
+        'stop_times.txt': 'a1,08:40:00,08:40:00,9999,3,,0,0\n',
+      },
     };
-    writeTimetable(zip, feed.source, feed.source === 'tampere' ? extra : {});
+    writeTimetable(zip, feed.source, extra[feed.source]);
     reads.push(await readTramFeed(feed, zip, runDate));
   }
   return joinTramReads(reads);
 }
 
-const LAYER_IDS = ['shops', 'school', 'upper', 'daycare', 'rail', 'tram'];
+/** The recorded national timetable with one more bus stop, on the main road. */
+async function smokeBus(dir: string, runDate: string): Promise<BusRead> {
+  const zip = join(dir, 'bus.zip');
+  writeTimetable(zip, 'bus', {
+    'stops.txt': `FSR:Quay:999,999,Savuntie E,${onMainRoad(1000)},0,\n`,
+    'stop_times.txt': 't2,12:50:00,12:50:00,FSR:Quay:999,4,0,0\n',
+  });
+  return readBus(zip, runDate);
+}
+
+const LAYER_IDS = ['shops', 'school', 'upper', 'daycare', 'rail', 'metro', 'tram', 'bus'];
 
 function sources(): LayerSources {
   return {
@@ -147,6 +173,7 @@ function sources(): LayerSources {
     ptvDaycares: ptvWithSmokeDaycare,
     rail: smokeRail,
     tram: smokeTram,
+    bus: smokeBus,
     municipalities: ['179', '592', '892'],
     municipalityOf: municipalityLookup([SMOKE_AREA], new Map([['41900', '592']])),
     now: () => new Date('2026-12-23T06:00:00Z'),
@@ -281,7 +308,7 @@ async function main(): Promise<void> {
     assert.equal(first.summary.sources?.ptv.readDate, '2026-12-23');
     assert.equal(first.summary.sources?.schools.year, 2025);
 
-    // The stations and stops: the recorded ones with regular service, and the two on the main road.
+    // The stations and stops: the recorded ones with regular service, and those on the main road.
     const rail = first.summary.layers.rail as TransitLayerSummary;
     const tram = first.summary.layers.tram as TransitLayerSummary;
     assert.deepEqual(
@@ -290,24 +317,34 @@ async function main(): Promise<void> {
     );
     assert.deepEqual(
       first.layers.tram.map((p) => p.id),
-      ['hsl:1000111', 'hsl:1010419', 'hsl:1999999', 'tampere:0950', 'tampere:9999'],
+      ['hsl:1010419', 'hsl:1999999', 'tampere:0950', 'tampere:9999'],
     );
+    assert.deepEqual(
+      first.layers.metro.map((p) => p.id),
+      ['hsl:1000111', 'hsl:8888'],
+    );
+    const bus = first.summary.layers.bus as BusLayerSummary;
+    assert.deepEqual(
+      first.layers.bus.map((p) => p.name),
+      ['Autiosillantie', 'Koulu', 'Koulu', 'Rinne MH', 'Savuntie', 'Matkakeskus'],
+    );
+    assert.deepEqual([bus.unsnapped.length, bus.rare, bus.abroad.length], [5, 1, 1]);
+    assert.ok(bus.zones.bands.includes(0.25), 'no 250 m band around the bus stop');
     assert.equal(rail.unsnapped.length, 2);
-    assert.equal(tram.unsnapped.length, 4);
+    assert.equal(tram.unsnapped.length, 3);
     assert.deepEqual(rail.rare, [{ id: 'digitraffic:HMA', name: 'Hamina', days: 5 }]);
     assert.deepEqual(
       rail.abroad.map((p) => p.name),
       ['Haaparanta pohjoinen'],
     );
     assert.deepEqual(tram.counts, [
-      { kind: 'metroasema', source: 'hsl', count: 1 },
       { kind: 'raitiovaunupysäkki', source: 'hsl', count: 2 },
       { kind: 'raitiovaunupysäkki', source: 'tampere', count: 2 },
     ]);
     assert.equal(first.summary.sources?.transit.readDate, '2026-12-23');
     assert.deepEqual(
       first.summary.sources.transit.timetables.map((t) => t.lastDay),
-      ['2027-12-31', '2027-02-20', '2027-02-21'],
+      ['2027-12-31', '2027-02-20', '2027-02-21', '2027-06-30'],
     );
 
     // Every layer has points and zones; the smoke school and the kindergarten have a 500 m band.
@@ -317,13 +354,13 @@ async function main(): Promise<void> {
       assert.ok(entry.zones.features > 0, `${id}: no zones`);
       const points = readGeoJson(join(dir, 'a', 'out', pointsAssetName(id))).features;
       assert.equal(points.length, entry.total, id);
-      if (id !== 'shops') assert.ok(entry.zones.bands.includes(HALF_BAND), `${id}: no 500 m band`);
+      if (id !== 'shops') assert.ok(entry.zones.bands.includes(0.5), `${id}: no 500 m band`);
     }
 
     // The only failed checks are the ones a tiny network must fail: counts, bands and ferries.
     assert.ok(
       first.problems.every((p) =>
-        /(grocery shops|comprehensive schools|upper secondary schools|daycares|daycares from PTV|railway stations|metro stations|tram stops); expected|no zone for|car ferries; expected/.test(
+        /(grocery shops|comprehensive schools|upper secondary schools|daycares|daycares from PTV|railway stations|metro stations|tram stops|bus stops); expected|bus stops in [A-Za-zä]+; expected|no zone for|car ferries; expected/.test(
           p,
         ),
       ),
@@ -341,7 +378,7 @@ async function main(): Promise<void> {
     assert.ok(bands.length >= 3, `bands ${bands.join(',')}`);
     assert.deepEqual(
       bands,
-      bands.map((_, i) => (i === 0 ? HALF_BAND : i)),
+      bands.map((_, i) => (i === 0 ? 0.5 : i)),
     );
     assert.ok(s.zones.bands.includes(OUTSIDE_BAND), 'no band beyond 20 km');
     const zones = readGeoJson(join(dir, 'a', 'out', 'shops.zones.geojson.gz')).features.map(

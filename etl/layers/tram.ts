@@ -1,4 +1,4 @@
-// The metro and tram layer: the metro stations and the tram and light rail stops of the Helsinki
+// The metro and tram layers: the metro stations and the tram and light rail stops of the Helsinki
 // region (HSL) and the tram stops of Tampere, from the two timetables.
 
 import { rmSync } from 'node:fs';
@@ -37,18 +37,19 @@ export const TRAM_FEEDS: readonly TramFeed[] = [
   },
 ];
 
-/** Bounds per kind and source; 30, 178 and 33 on 24 December 2026. */
+/** Bounds of the metro stations; 30 on 24 December 2026. */
+export const METRO_RANGE: readonly [number, number] = [25, 45];
+/** Bounds of the tram stops per source; 178 and 33 on 24 December 2026. */
 export const TRAM_RANGES: readonly {
   noun: string;
-  kind: TransitKind;
   source: TransitSource;
   range: readonly [number, number];
 }[] = [
-  { noun: 'HSL metro stations', kind: 'metroasema', source: 'hsl', range: [25, 45] },
-  { noun: 'HSL tram stops', kind: 'raitiovaunupysäkki', source: 'hsl', range: [140, 280] },
-  { noun: 'Tampere tram stops', kind: 'raitiovaunupysäkki', source: 'tampere', range: [25, 70] },
+  { noun: 'HSL tram stops', source: 'hsl', range: [140, 280] },
+  { noun: 'Tampere tram stops', source: 'tampere', range: [25, 70] },
 ];
 
+/** The metro stations and tram stops of the timetables that were read. */
 export interface TramRead {
   sources: TimetableSource[];
   /** Sorted by id. */
@@ -108,25 +109,50 @@ export function joinTramReads(reads: readonly TramRead[]): TramRead {
   };
 }
 
-/** The bounds per kind and source, and the whole layer's drop from the locked release. */
+/** The bounds per source, and the whole layer's drop from the locked release. */
 export function checkTram(places: readonly TransitPlace[], previous: number | undefined): string[] {
   return [
-    ...TRAM_RANGES.flatMap(({ noun, kind, source, range }) => {
-      const count = places.filter((p) => p.kind === kind && p.source === source).length;
-      return checkCount(noun, count, undefined, range);
-    }),
-    ...checkCount('metro stations and tram stops', places.length, previous, [0, Infinity]),
+    ...TRAM_RANGES.flatMap(({ noun, source, range }) =>
+      checkCount(noun, places.filter((p) => p.source === source).length, undefined, range),
+    ),
+    ...checkCount('tram stops', places.length, previous, [0, Infinity]),
   ];
 }
 
-/** The metro and tram layer over the read timetables. */
-export function tramLayer(read: TramRead): Layer<TransitPlace> {
+const ofKind = (places: readonly TransitPlace[], kind: TransitKind): TransitPlace[] =>
+  places.filter((p) => p.kind === kind);
+
+/** The part of a read with the places of one kind. */
+const readOfKind = (read: TramRead, kind: TransitKind): TramRead => ({
+  sources: read.sources,
+  places: ofKind(read.places, kind),
+  rare: ofKind(read.rare, kind),
+});
+
+/** The metro stations and the tram stops of the read timetables, a layer each. */
+export function splitTramRead(read: TramRead): { metro: TramRead; tram: TramRead } {
   return {
-    id: 'tram',
-    label: 'Metro- ja raitiovaunupysäkit',
-    points: () => read.places,
-    check: checkTram,
-    nameOf: (p) => p.name,
-    write: writeTransitPlaces,
+    metro: readOfKind(read, 'metroasema'),
+    tram: readOfKind(read, 'raitiovaunupysäkki'),
   };
 }
+
+const layerOf = (
+  read: TramRead,
+  about: Pick<Layer<TransitPlace>, 'id' | 'label' | 'check'>,
+): Layer<TransitPlace> => ({
+  ...about,
+  points: () => read.places,
+  nameOf: (p) => p.name,
+  write: writeTransitPlaces,
+});
+
+export const metroLayer = (read: TramRead): Layer<TransitPlace> =>
+  layerOf(read, {
+    id: 'metro',
+    label: 'Metroasemat',
+    check: (places, previous) => checkCount('metro stations', places.length, previous, METRO_RANGE),
+  });
+
+export const tramLayer = (read: TramRead): Layer<TransitPlace> =>
+  layerOf(read, { id: 'tram', label: 'Raitiovaunupysäkit', check: checkTram });

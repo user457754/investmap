@@ -1,16 +1,19 @@
 // The zones as a raster in ETRS-TM35FIN: every cell centre within 300 m of a network point gets
-// that point's road distance plus the straight line, and the cells are then cut into bands of
-// 500 m and every whole kilometre to 20 km. A band's byte code counts half kilometres (1 up to
-// 0.5 km, 2k up to k km), so its label in km is code / 2. Every other cell inside Finland's
-// boundary gets code 42, OUTSIDE_CODE, labelled 21, OUTSIDE_BAND: no shop within 20 km by road,
-// or further than 300 m from a road. Written as a raw byte file with a GDAL VRT header for
-// polygonising.
+// that point's road distance plus the straight line, and the cells are then cut into the bands of
+// the layer's own distances, such as 500 m and every whole kilometre to 20 km. A band's byte code
+// is its longest distance in quarter kilometres, so its label in km is code / 4. Every other cell
+// inside Finland's boundary gets code 84, OUTSIDE_CODE, labelled 21, OUTSIDE_BAND, in every layer:
+// no place within the layer's longest distance by road, or further than 300 m from a road. Written
+// as a raw byte file with a GDAL VRT header for polygonising.
 
 import { writeFileSync } from 'node:fs';
-import { basename } from 'node:path';
+import { basename, join } from 'node:path';
 
-import { MAX_METRES, type Distances } from './distance.ts';
+import type { Distances } from './distance.ts';
 import type { Graph } from './graph.ts';
+
+/** Finland's boundary polygon in osmium's poly format, from Geofabrik's extract definitions. */
+export const FINLAND_POLY = join(import.meta.dirname, 'finland.poly');
 
 export interface Grid {
   /** West edge, metres. */
@@ -27,28 +30,19 @@ export const BUFFER_METRES = 300;
 export const SAMPLE_METRES = 50;
 /** Distances are stored in units of 10 m; this marks a cell with none. */
 export const NONE = 65535;
-/** The longest distance with a band, in km. */
-export const BANDS = 20;
-/** The shortest band's label in km. */
-export const HALF_BAND = 0.5;
-/** The label of the band of the cells inside the boundary that are in none of the bands 0.5–20. */
-export const OUTSIDE_BAND = BANDS + 1;
-/** The byte code of that band: its label in half kilometres. */
-export const OUTSIDE_CODE = OUTSIDE_BAND * 2;
-/** Every band label in order: 0.5, 1 … 20 and 21. */
-export const BAND_LABELS: readonly number[] = [
-  HALF_BAND,
-  ...Array.from({ length: OUTSIDE_BAND }, (_, i) => i + 1),
-];
+/** The label of the band of the cells inside the boundary that are in none of the others. */
+export const OUTSIDE_BAND = 21;
+/** The byte code of that band: its label in quarter kilometres. */
+export const OUTSIDE_CODE = OUTSIDE_BAND * 4;
 
-/** A band's label in km from its byte code: half the code. */
-export const codeKm = (code: number): number => code / 2;
+/** A band's label in km from its byte code: a quarter of the code. */
+export const codeKm = (code: number): number => code / 4;
 
 /** The distance raster in 10 m units, filled from every network point that has a distance. */
 export function distanceRaster(grid: Grid, graph: Graph, distances: Distances): Uint16Array {
   const cells = new Uint16Array(grid.cols * grid.rows).fill(NONE);
   const { nodes, segA, segB, segLength, segCount } = graph;
-  const { metres } = distances;
+  const { metres, limit } = distances;
   const reach = Math.ceil(BUFFER_METRES / grid.cell);
   const mark = (x: number, y: number, d: number): void => {
     const c0 = Math.floor((x - grid.x0) / grid.cell);
@@ -60,7 +54,7 @@ export function distanceRaster(grid: Grid, graph: Graph, distances: Distances): 
         const off = Math.hypot(cx - x, cy - y);
         if (off > BUFFER_METRES) continue;
         const total = d + off;
-        if (total > MAX_METRES) continue;
+        if (total > limit) continue;
         const units = Math.ceil(total / 10);
         const i = r * grid.cols + c;
         if (units < cells[i]!) cells[i] = units;
@@ -82,7 +76,7 @@ export function distanceRaster(grid: Grid, graph: Graph, distances: Distances): 
     for (let k = 0; k <= steps; k++) {
       const f = k / steps;
       const d = Math.min(da + f * length, db + (1 - f) * length);
-      if (d > MAX_METRES) continue;
+      if (d > limit) continue;
       mark(ax + f * vx, ay + f * vy, d);
     }
   }
@@ -90,15 +84,21 @@ export function distanceRaster(grid: Grid, graph: Graph, distances: Distances): 
 }
 
 /**
- * Band codes in half kilometres: 1 for distances up to 0.5 km, 2 up to 1 km, then 2k up to k km,
- * so 40 up to 20 km; 0 for none. Odd codes above 1 are never made.
+ * Band codes in quarter kilometres: each cell's is that of the shortest of `steps` (km, shortest
+ * first) that reaches it, so 2 up to 0.5 km and 80 up to 20 km; 0 for none.
  */
-export function bandRaster(distances: Uint16Array): Uint8Array {
+export function bandRaster(distances: Uint16Array, steps: readonly number[]): Uint8Array {
+  // The code for every distance in units of 10 m, up to the longest step.
+  const codes = new Uint8Array(Math.round((steps.at(-1) ?? 0) * 100) + 1);
+  let from = 0;
+  for (const km of steps) {
+    const to = Math.round(km * 100) + 1;
+    codes.fill(km * 4, from, to);
+    from = to;
+  }
   const bands = new Uint8Array(distances.length);
   for (let i = 0; i < distances.length; i++) {
-    const units = distances[i]!;
-    if (units === NONE) continue;
-    bands[i] = units <= 50 ? 1 : 2 * Math.ceil(units / 100);
+    bands[i] = codes[distances[i]!] ?? 0;
   }
   return bands;
 }
@@ -128,7 +128,7 @@ export function writeBands(grid: Grid, bands: Uint8Array, base: string): string 
   return `${base}.vrt`;
 }
 
-/** The labels in km (0.5, 1–21) of the bands that have at least one cell, in order. */
+/** The labels in km of the bands that have at least one cell, in order. */
 export function bandsPresent(bands: Uint8Array): number[] {
   const seen = new Uint8Array(256);
   for (const b of bands) seen[b] = 1;

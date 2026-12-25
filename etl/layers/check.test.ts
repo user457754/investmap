@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { TRANSIT_STEPS } from '../../src/core/distance-layers.ts';
 import {
   checkPlaces,
   checkReferences,
+  checkZones,
   checkShopData,
   referenceLayer,
   withinTolerance,
@@ -119,12 +121,47 @@ test('the tolerance is 15 % or 1 km, whichever is wider', () => {
   assert.ok(!withinTolerance(10, 11.6));
 });
 
+test('a bus stop that drifts from 0.3 to 0.8 km fails; 200 m is allowed', () => {
+  assert.ok(withinTolerance(0.6, 0.8, 'bus'));
+  assert.ok(!withinTolerance(0.6, 0.9, 'bus'));
+  assert.ok(withinTolerance(4, 4.6, 'bus'));
+  const point = { layer: 'bus', name: 'Kuokkala', lon: 25.7, lat: 62.2, km: 0.3, shop: 'Tori' };
+  assert.deepEqual(checkReferences([{ point, km: 0.8, shop: 'Asema' }], 5), [
+    'reference point Kuokkala: road distance 0.8 km, recorded 0.3 km (nearest place now Asema, when recorded Tori)',
+  ]);
+  assert.deepEqual(
+    checkReferences([{ point: { ...point, layer: 'tram' }, km: 0.8, shop: 'Asema' }], 5),
+    [],
+  );
+});
+
+test("a distance beyond the layer's longest is none", () => {
+  const point = { layer: 'rail', name: 'Laihia', lon: 22, lat: 63, km: 11.4 };
+  const check = (expected: number | null, km: number | null) =>
+    checkReferences([{ point: { ...point, km: expected }, km, shop: undefined }], 5).length;
+  assert.deepEqual([check(11.4, null), check(11.4, 5.2), check(null, 5.2)], [0, 0, 0]);
+  assert.equal(check(4.8, 5.2), 0);
+  assert.deepEqual([check(11.4, 3), check(null, 3), check(3, null)], [1, 1, 1]);
+});
+
+test('a layer needs a band for each of its own distances', () => {
+  const zoneBounds = undefined;
+  const bands = [...TRANSIT_STEPS, 21];
+  assert.deepEqual(checkZones({ zoneBounds, bands }, TRANSIT_STEPS), []);
+  assert.deepEqual(checkZones({ zoneBounds, bands: bands.slice(1) }, TRANSIT_STEPS), [
+    'no zone for 0.25 km',
+  ]);
+  assert.deepEqual(checkZones({ zoneBounds, bands: TRANSIT_STEPS }, TRANSIT_STEPS), [
+    'no zone beyond 5 km (band 21)',
+  ]);
+});
+
 test('a reference point belongs to its layer, the shop layer when it names none', () => {
   const point = { name: 'Kuokkala', lon: 25.7, lat: 62.2, km: 1.1, shop: 'Kuokkalan koulu' };
   assert.equal(referenceLayer(point), 'shops');
   assert.equal(referenceLayer({ ...point, layer: 'school' }), 'school');
   assert.deepEqual(
-    checkReferences([{ point: { ...point, layer: 'school' }, km: 4, shop: 'Muu koulu' }]),
+    checkReferences([{ point: { ...point, layer: 'school' }, km: 4, shop: 'Muu koulu' }], 20),
     [
       'reference point Kuokkala: road distance 4.0 km, recorded 1.1 km (nearest place now Muu koulu, when recorded Kuokkalan koulu)',
     ],

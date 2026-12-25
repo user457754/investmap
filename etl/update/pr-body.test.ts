@@ -144,19 +144,26 @@ test('a layer update gives the daycares by source and names the municipalities P
   assert.ok(complete.includes('Every municipality has a PTV daycare.'));
 });
 
-test('a layer update gives the metro stations and tram stops by source, when it has them', () => {
+test('a layer update gives the tram stops by source and the bus stops by city, when it has them', () => {
   const body = layersBody(
     layersResult({
       tram: [
-        { kind: 'metroasema', source: 'hsl', count: 30 },
         { kind: 'raitiovaunupysäkki', source: 'hsl', count: 178 },
         { kind: 'raitiovaunupysäkki', source: 'tampere', count: 33 },
       ],
+      bus: [
+        { code: '853', name: 'Turku', count: 800, minimum: 560 },
+        { code: '564', name: 'Oulu', count: 1200, minimum: 840 },
+      ],
     }),
   );
-  assert.ok(body.includes('By source: HSL metro 30, HSL tram 178, Tampere tram 33.'));
-  assert.match(body, /Fintraffic \/ digitraffic\.fi, HSL and Tampereen kaupunki \(CC BY 4\.0\)/);
-  assert.ok(!layersBody(layersResult()).includes('## Metro stations'));
+  assert.ok(body.includes('By source: HSL 178, Tampere 33.'));
+  assert.ok(body.includes('By city, with the fewest allowed: Turku 800 (560), Oulu 1200 (840).'));
+  assert.match(
+    body,
+    /digitraffic\.fi, HSL and Tampereen kaupunki and from Fintraffic's national timetable \(CC BY 4\.0\)/,
+  );
+  assert.doesNotMatch(layersBody(layersResult()), /## (Tram|Bus) stops/);
 });
 
 test('a long layer report is shortened, and every municipality is still named', () => {

@@ -5,20 +5,23 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { gunzipSync } from 'node:zlib';
 
+import { LAYER_STEPS, TRANSIT_STEPS } from '../../src/core/distance-layers.ts';
 import { writeZones, zoneKm } from './polygons.ts';
 
 test('band codes become km labels: 0.5, 1–20 and 21', () => {
-  assert.equal(zoneKm(1), 0.5);
-  assert.equal(zoneKm(2), 1);
-  assert.equal(zoneKm(20), 10);
-  assert.equal(zoneKm(40), 20);
-  assert.equal(zoneKm(42), 21);
+  const km = [2, 4, 40, 80, 84].map((code) => zoneKm(code, LAYER_STEPS));
+  assert.deepEqual(km, [0.5, 1, 10, 20, 21]);
+  assert.deepEqual(
+    [1, 2, 20, 84].map((code) => zoneKm(code, TRANSIT_STEPS)),
+    [0.25, 0.5, 5, 21],
+  );
 });
 
-test('codes of no band are rejected, 1.5 km among them', () => {
-  for (const code of [0, 3, 41, 44, 2.5, '2', null, undefined]) {
-    assert.equal(zoneKm(code), undefined, String(code));
+test("codes of no band of the layer's are rejected, 1.5 km among them", () => {
+  for (const code of [0, 1, 6, 82, 88, 2.5, '4', null, undefined]) {
+    assert.equal(zoneKm(code, LAYER_STEPS), undefined, String(code));
   }
+  assert.equal(zoneKm(24, TRANSIT_STEPS), undefined);
 });
 
 test('the zones are written with km labels, sorted by band', async () => {
@@ -38,8 +41,8 @@ test('the zones are written with km labels, sorted by band', async () => {
     const feature = (code: number, x: number) =>
       JSON.stringify({ type: 'Feature', properties: { km: code }, geometry: square(x) });
     const input = join(dir, 'zones.geojsonl');
-    writeFileSync(input, [feature(42, 21), feature(2, 22), feature(1, 23)].join('\n'));
-    const asset = await writeZones(dir, 'shops.zones.geojson.gz', input);
+    writeFileSync(input, [feature(84, 21), feature(4, 22), feature(2, 23)].join('\n'));
+    const asset = await writeZones(dir, 'shops.zones.geojson.gz', input, LAYER_STEPS);
     const json = JSON.parse(gunzipSync(readFileSync(asset.path)).toString('utf8')) as {
       features: { properties: { km: number } }[];
     };
@@ -48,8 +51,11 @@ test('the zones are written with km labels, sorted by band', async () => {
       [0.5, 1, 21],
     );
 
-    writeFileSync(input, feature(3, 22));
-    await assert.rejects(writeZones(dir, 'shops.zones.geojson.gz', input), /without a band code/);
+    writeFileSync(input, feature(6, 22));
+    await assert.rejects(
+      writeZones(dir, 'shops.zones.geojson.gz', input, LAYER_STEPS),
+      /without a band code/,
+    );
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

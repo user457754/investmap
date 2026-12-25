@@ -1,9 +1,10 @@
 // Checks a shop release must pass before it is published: the shop count and its drop, Finland's
-// bounds, the 500 m band, all 20 whole km bands and the band beyond them, the car ferries, and
+// bounds, a band for each of the layer's distances and the band beyond them, the car ferries, and
 // the reference road distances. Each failure names the value it found.
 
 import { LAT_RANGE, LON_RANGE } from '../../src/core/link-state.ts';
-import { BANDS, HALF_BAND, OUTSIDE_BAND } from './raster.ts';
+import { LAYER_STEPS } from '../../src/core/distance-layers.ts';
+import { OUTSIDE_BAND } from './raster.ts';
 
 export const SHOP_RANGE: readonly [number, number] = [2300, 5000];
 export const MAX_DROP = 0.1;
@@ -16,7 +17,10 @@ export interface ReferencePoint {
   name: string;
   lon: number;
   lat: number;
-  /** Expected road distance in km, or null where no place is reachable by car within 20 km. */
+  /**
+   * Expected road distance in km, or null where no place is reachable by car within the layer's
+   * longest distance. A longer one than that is also expected to be beyond it.
+   */
   km: number | null;
   /** The nearest place found when the value was measured. */
   shop?: string;
@@ -46,9 +50,13 @@ export interface CheckInput {
   references: readonly ReferenceResult[];
 }
 
-/** Whether `found` is within 15 % or 1 km of `expected`, whichever is wider. */
-export function withinTolerance(expected: number, found: number): boolean {
-  return Math.abs(found - expected) <= Math.max(1, 0.15 * expected);
+/** The smallest tolerance in km: a kilometre says nothing of a bus stop a few hundred metres away. */
+const toleranceKm = (layer: string): number => (layer === 'bus' ? 0.2 : 1);
+
+/** Whether `found` is within 15 % or the layer's own tolerance of `expected`, whichever is wider. */
+export function withinTolerance(expected: number, found: number, layer = 'shops'): boolean {
+  // Both have one decimal, so a difference of exactly 0.2 km can come out a little over it.
+  return Math.abs(found - expected) <= Math.max(toleranceKm(layer), 0.15 * expected) + 1e-9;
 }
 
 function outside(bounds: [number, number, number, number]): boolean {
@@ -106,19 +114,19 @@ export function checkShopPoints(
   return problems;
 }
 
-/** A layer's zones: inside Finland, the 500 m band, all 20 whole km bands and the band beyond. */
-export function checkZones(input: Pick<CheckInput, 'zoneBounds' | 'bands'>): string[] {
+/** A layer's zones: inside Finland, a band for each of its `steps` and the band beyond them. */
+export function checkZones(
+  input: Pick<CheckInput, 'zoneBounds' | 'bands'>,
+  steps: readonly number[],
+): string[] {
   const problems: string[] = [];
   if (input.zoneBounds && outside(input.zoneBounds)) {
     problems.push(`zones reach outside Finland: bounds ${fmt(input.zoneBounds)}`);
   }
-  const missing: number[] = [];
-  for (const b of [HALF_BAND, ...Array.from({ length: BANDS }, (_, i) => i + 1)]) {
-    if (!input.bands.includes(b)) missing.push(b);
-  }
+  const missing = steps.filter((km) => !input.bands.includes(km));
   if (missing.length > 0) problems.push(`no zone for ${missing.map((b) => `${b} km`).join(', ')}`);
   if (!input.bands.includes(OUTSIDE_BAND)) {
-    problems.push(`no zone beyond ${BANDS} km (band ${OUTSIDE_BAND})`);
+    problems.push(`no zone beyond ${steps.at(-1)} km (band ${OUTSIDE_BAND})`);
   }
   return problems;
 }
@@ -133,17 +141,21 @@ export function checkNetwork(input: Pick<CheckInput, 'ferries'>): string[] {
 /** The layer a reference point belongs to: its `layer`, else the shop layer. */
 export const referenceLayer = (point: ReferencePoint): string => point.layer ?? 'shops';
 
-/** A layer's reference points: each road distance near the recorded one. */
-export function checkReferences(references: readonly ReferenceResult[]): string[] {
+/**
+ * A layer's reference points: each road distance near the recorded one, or both beyond the
+ * layer's longest distance, `longest` km.
+ */
+export function checkReferences(references: readonly ReferenceResult[], longest: number): string[] {
   const problems: string[] = [];
+  const beyond = (km: number | null): boolean => km === null || km > longest;
   for (const r of references) {
     const expected = r.point.km;
     const found = r.km;
-    const ok =
-      expected === null ? found === null : found !== null && withinTolerance(expected, found);
-    if (ok) continue;
+    const layer = referenceLayer(r.point);
+    const near = expected !== null && found !== null && withinTolerance(expected, found, layer);
+    if (near || (beyond(expected) && beyond(found))) continue;
     const show = (v: number | null) => (v === null ? 'none' : `${v.toFixed(1)} km`);
-    const noun = referenceLayer(r.point) === 'shops' ? 'shop' : 'place';
+    const noun = layer === 'shops' ? 'shop' : 'place';
     problems.push(
       `reference point ${r.point.name}: road distance ${show(found)}, recorded ${show(expected)}` +
         ` (nearest ${noun} now ${r.shop ?? 'none'}, when recorded ${r.point.shop ?? 'none'})`,
@@ -156,8 +168,8 @@ export function checkReferences(references: readonly ReferenceResult[]): string[
 export function checkShopData(input: CheckInput): string[] {
   return [
     ...checkShopPoints(input),
-    ...checkZones(input),
+    ...checkZones(input, LAYER_STEPS),
     ...checkNetwork(input),
-    ...checkReferences(input.references),
+    ...checkReferences(input.references, LAYER_STEPS.at(-1)!),
   ];
 }

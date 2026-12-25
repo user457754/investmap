@@ -12,8 +12,9 @@
 //   dist/data/search.<hash>.json       Swedish names and bounding boxes of the areas, for search
 //   dist/data/sources.<hash>.json      the statistics release and its sources, and the layer and
 //                                      building releases when there are any, for the about view
-//   dist/k/<hash>/{z}/{x}/{y}.pbf      one tile set per distance layer (tile layers `zones` and the
-//                                      layer's id: `shops`, `school`, `upper`, `daycare`), when
+//   dist/k/<hash>/{z}/{x}/{y}.pbf      the distance layers' tile sets (tile layers `zones` and the
+//                                      layer's id, such as `shops`; `rail`, `metro` and `tram`
+//                                      share one set, with `<id>-zones` for each), when
 //                                      data/layers.lock.json names a release
 //   dist/data/kunta.<hash8>.json       the municipality index, when the release has municipality series
 //   dist/data/km/<series>-<period>.<hash8>.json   municipality value files

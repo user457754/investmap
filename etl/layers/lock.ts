@@ -22,7 +22,7 @@ export interface LayersLock {
   schoolYear?: number;
   /** The UTC date the daycares were read from PTV, when the release has them. */
   ptvRead?: string;
-  /** The UTC date the timetables were read, when the release has a rail or tram layer. */
+  /** The UTC date the timetables were read, when the release has a public transport layer. */
   transitRead?: string;
   /** SHA-256 over all assets' uncompressed contents, the basis of the tag. */
   contentSha256: string;
@@ -55,6 +55,18 @@ const isYear = (x: unknown): boolean =>
 const isDate = (x: unknown): boolean =>
   typeof x === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x) && !Number.isNaN(Date.parse(x));
 
+/** The layers whose places come from the timetables. */
+const TRANSIT_LAYERS = ['rail', 'metro', 'tram', 'bus'];
+
+/**
+ * The counts a new release can be compared with. In releases without a `metro` layer, `tram`
+ * holds the metro stations too, so it is left out.
+ */
+export function comparableCounts(layers: Readonly<Record<string, number>>): Record<string, number> {
+  const { tram, ...rest } = layers;
+  return tram === undefined || 'metro' in layers ? { ...layers } : rest;
+}
+
 /** When the sources other than OpenStreetMap are from, for the layers the release has. */
 export function lockedSources(
   layers: Readonly<Record<string, unknown>>,
@@ -64,7 +76,7 @@ export function lockedSources(
   return {
     ...('school' in layers || 'upper' in layers ? { schoolYear: sources.schools.year } : {}),
     ...('daycare' in layers ? { ptvRead: sources.ptv.readDate } : {}),
-    ...('rail' in layers || 'tram' in layers ? { transitRead: sources.transit.readDate } : {}),
+    ...(TRANSIT_LAYERS.some((id) => id in layers) ? { transitRead: sources.transit.readDate } : {}),
   };
 }
 
@@ -92,7 +104,7 @@ export function parseLayersLock(json: unknown, label: string): LayersLock {
   const hasSchools = 'school' in layers || 'upper' in layers;
   if (hasSchools ? !isYear(schoolYear) : schoolYear !== undefined) fail('bad school register year');
   if ('daycare' in layers ? !isDate(ptvRead) : ptvRead !== undefined) fail('bad PTV read date');
-  const hasTransit = 'rail' in layers || 'tram' in layers;
+  const hasTransit = TRANSIT_LAYERS.some((id) => id in layers);
   if (hasTransit ? !isDate(transitRead) : transitRead !== undefined)
     fail('bad timetable read date');
   if (typeof o.contentSha256 !== 'string' || !HEX64.test(o.contentSha256))

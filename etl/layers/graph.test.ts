@@ -46,7 +46,7 @@ test('distances along a straight road from a shop by the road', () => {
   const { graph, index } = network({ 1: [0, 0], 2: [1000, 0], 3: [3000, 0] }, [
     { tags: { highway: 'residential' }, refs: [1, 2, 3] },
   ]);
-  const d = shopDistances(graph, index, [at(0, 100)]);
+  const d = shopDistances(graph, index, [at(0, 100)], 20_000);
   assert.deepEqual(d.unsnapped, []);
   assert.ok(near(d.metres[0]!, 100));
   assert.ok(near(d.metres[1]!, 1100));
@@ -61,7 +61,7 @@ test('a shop beside the middle of a segment seeds both ends exactly', () => {
   const { graph, index } = network({ 1: [0, 0], 2: [1000, 0] }, [
     { tags: { highway: 'tertiary' }, refs: [1, 2] },
   ]);
-  const d = shopDistances(graph, index, [at(250, 30)]);
+  const d = shopDistances(graph, index, [at(250, 30)], 20_000);
   assert.ok(near(d.metres[0]!, 30 + 250));
   assert.ok(near(d.metres[1]!, 30 + 750));
 });
@@ -70,7 +70,7 @@ test('the nearest of two shops wins, and the result names it', () => {
   const { graph, index } = network({ 1: [0, 0], 2: [5000, 0], 3: [10000, 0] }, [
     { tags: { highway: 'primary' }, refs: [1, 2, 3] },
   ]);
-  const d = shopDistances(graph, index, [at(0, 0), at(10000, 0)]);
+  const d = shopDistances(graph, index, [at(0, 0), at(10000, 0)], 20_000);
   assert.equal(d.shop[0], 0);
   assert.equal(d.shop[2], 1);
   assert.ok(near(d.metres[1]!, 5000));
@@ -81,7 +81,7 @@ test('a private road carries no distance', () => {
     { tags: { highway: 'residential' }, refs: [1, 2] },
     { tags: { highway: 'service', access: 'private' }, refs: [2, 3] },
   ]);
-  const d = shopDistances(graph, index, [at(0, 0)]);
+  const d = shopDistances(graph, index, [at(0, 0)], 20_000);
   assert.ok(near(d.metres[1]!, 1000));
   assert.equal(d.metres[2], Infinity);
   assert.equal(counts.excludedRoads, 1);
@@ -100,7 +100,7 @@ test('a car ferry carries distance by its length, a foot ferry does not', () => 
     { tags: { route: 'ferry', motor_vehicle: 'yes' }, refs: [2, 3] },
     road([3, 4]),
   ]);
-  const dc = shopDistances(car.graph, car.index, [at(0, 0)]);
+  const dc = shopDistances(car.graph, car.index, [at(0, 0)], 20_000);
   assert.ok(near(dc.metres[3]!, 5000));
   assert.equal(car.counts.ferries, 1);
   assert.ok(near(car.counts.ferryKm, 3));
@@ -109,7 +109,7 @@ test('a car ferry carries distance by its length, a foot ferry does not', () => 
     { tags: { route: 'ferry', foot: 'yes' }, refs: [2, 3] },
     road([3, 4]),
   ]);
-  const df = shopDistances(foot.graph, foot.index, [at(0, 0)]);
+  const df = shopDistances(foot.graph, foot.index, [at(0, 0)], 20_000);
   assert.equal(df.metres[3], Infinity);
   assert.equal(foot.counts.footFerries, 1);
 });
@@ -122,7 +122,7 @@ test('a disconnected island without a shop has no distance anywhere', () => {
       { tags: { highway: 'residential' }, refs: [10, 11] },
     ],
   );
-  const d = shopDistances(graph, index, [at(0, 0)]);
+  const d = shopDistances(graph, index, [at(0, 0)], 20_000);
   assert.equal(d.metres[2], Infinity);
   assert.equal(d.metres[3], Infinity);
   assert.equal(distanceAt(graph, index, d, X0 + 9200, Y0 + 9000), undefined);
@@ -133,7 +133,7 @@ test('a place beside a cut-off yard road is joined to the connected network, not
     { tags: { highway: 'residential' }, refs: [1, 2] },
     { tags: { highway: 'service' }, refs: [10, 11] },
   ]);
-  const d = shopDistances(graph, index, [at(5030, 80)]);
+  const d = shopDistances(graph, index, [at(5030, 80)], 20_000);
   assert.ok(near(d.metres[0]!, 80 + 5030));
   assert.equal(d.metres[2], Infinity);
   // The distance at a point is joined by the same rule.
@@ -146,7 +146,7 @@ test('a place on a small island is joined to its road when no connected network 
     { tags: { highway: 'residential' }, refs: [1, 2] },
     { tags: { highway: 'unclassified' }, refs: [10, 11] },
   ]);
-  const d = shopDistances(graph, index, [at(5000, 720)]);
+  const d = shopDistances(graph, index, [at(5000, 720)], 20_000);
   assert.deepEqual(d.unsnapped, []);
   assert.ok(near(d.metres[2]!, 20));
   assert.ok(near(d.metres[3]!, 1020));
@@ -157,7 +157,7 @@ test('a shop more than 500 m from every road is reported and seeds nothing', () 
   const { graph, index } = network({ 1: [0, 0], 2: [1000, 0] }, [
     { tags: { highway: 'residential' }, refs: [1, 2] },
   ]);
-  const d = shopDistances(graph, index, [at(0, 600), at(500, 400)]);
+  const d = shopDistances(graph, index, [at(0, 600), at(500, 400)], 20_000);
   assert.deepEqual(d.unsnapped, [0]);
   assert.equal(d.shop[0], 1);
 });
@@ -171,7 +171,7 @@ test('the search stops at 20 km and keeps full precision on a long chain', () =>
     refs.push(i + 1);
   }
   const { graph, index } = network(points, [{ tags: { highway: 'residential' }, refs }]);
-  const d = shopDistances(graph, index, [at(0, 0)]);
+  const d = shopDistances(graph, index, [at(0, 0)], 20_000);
   assert.ok(near(d.metres[2857]!, 19999, 0.05));
   assert.equal(d.metres[2858], Infinity);
   let reached = 0;

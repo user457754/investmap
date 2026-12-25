@@ -30,11 +30,15 @@ export interface DistanceLayerTexts {
 }
 
 /** The shape of a layer's dots, so that layers differ by more than colour. */
-export type DotShape = 'circle' | 'square' | 'diamond' | 'triangle' | 'plus' | 'triangle-down';
+export type DotShape =
+  'circle' | 'square' | 'diamond' | 'triangle' | 'plus' | 'triangle-down' | 'star' | 'bar';
 
 export interface DistanceLayer {
   id: string;
-  /** Names of the zone polygons' and the places' layers inside the tiles. */
+  /**
+   * Names of the zone polygons' and the places' layers inside the tiles; the data manifest names
+   * the zones' when the layer shares its tiles.
+   */
   zonesLayer: string;
   pointsLayer: string;
   /** Lowest zoom of the places in the tiles, and of the list of places in view. */

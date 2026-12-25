@@ -109,8 +109,13 @@ export interface DataManifest extends Partial<Record<LayerId, LayerTiles>> {
 export interface LayerTiles {
   /** Tile URL template relative to the site root, e.g. `k/0123abcd/{z}/{x}/{y}.pbf`. */
   tiles: string;
-  /** The shortest distance in km the release has a band for: 0.5, or 1 for older releases. */
+  /**
+   * The shortest distance in km the release has a band for: 0.25 for public transport and 0.5 for
+   * the other layers, or longer for older releases.
+   */
   minKm: number;
+  /** The name of the zones' tile layer, when it is not `zones`: in tiles that layers share. */
+  zones?: string;
 }
 
 /** One value file: values (or null) and states, one entry per area in area index order. */
@@ -437,10 +442,11 @@ function layerFields(json: Record<string, unknown>): Partial<Record<LayerId, Lay
     if (layer === undefined) continue;
     if (!isObject(layer)) invalid();
     // Manifests from before band 0.5 have no `minKm`: their shortest band is 1 km.
-    const { tiles, minKm = 1 } = layer;
+    const { tiles, minKm = 1, zones } = layer;
     if (typeof tiles !== 'string' || !LAYER_TILES_PATH.test(tiles)) invalid();
-    if (minKm !== 0.5 && minKm !== 1) invalid();
-    layers[id] = { tiles, minKm };
+    if (minKm !== 0.25 && minKm !== 0.5 && minKm !== 1) invalid();
+    if (zones !== undefined && zones !== `${id}-zones`) invalid();
+    layers[id] = { tiles, minKm, ...(zones === undefined ? {} : { zones }) };
   }
   return layers;
 }

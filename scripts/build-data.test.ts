@@ -27,7 +27,7 @@ import type { StatsLock } from '../etl/normalise/lock.ts';
 import { parseManifest, parseSearchData } from '../src/core/data-manifest.ts';
 import { parseSources } from '../src/core/sources.ts';
 import { buildData, checkStatistics, checkTippecanoe, listFiles, type Run } from './build-data.ts';
-import { LAYER_TILE_ARGS } from './layer-tiles.ts';
+import { LAYER_TILE_ARGS, SHARED_TILE_BYTES } from './layer-tiles.ts';
 import { buildingBundleOf, buildingRelease, twoAreas } from './test-buildings.ts';
 import { DERIVED, inputsOf } from './derive.ts';
 import { MERGE_SQL } from './kunta-tiles.ts';
@@ -351,7 +351,8 @@ function layerRelease(root: string, ids: readonly string[]) {
   ids.forEach((id, n) => {
     const point = { type: 'Point', coordinates: [25.7, 62.2] };
     // The identifying property differs by layer, as in the release.
-    const key = { shops: 'id', daycare: 'source_id', rail: 'id', tram: 'id' }[id] ?? 'code';
+    const transit = ['rail', 'metro', 'tram', 'bus'].includes(id);
+    const key = transit || id === 'shops' ? 'id' : id === 'daycare' ? 'source_id' : 'code';
     const places = [{ type: 'Feature', properties: { [key]: `${id}-1` }, geometry: point }];
     const zones = Array.from({ length: 20 }, (_, i) => ({
       type: 'Feature',
@@ -369,7 +370,9 @@ function layerRelease(root: string, ids: readonly string[]) {
     layers: Object.fromEntries(ids.map((id) => [id, 1])),
     ...(ids.includes('school') || ids.includes('upper') ? { schoolYear: 2025 } : {}),
     ...(ids.includes('daycare') ? { ptvRead: '2027-01-03' } : {}),
-    ...(ids.includes('rail') || ids.includes('tram') ? { transitRead: '2027-01-03' } : {}),
+    ...(['rail', 'metro', 'tram', 'bus'].some((id) => ids.includes(id))
+      ? { transitRead: '2027-01-03' }
+      : {}),
     contentSha256: '0'.repeat(64),
     assets: Object.entries(files).map(([name, bytes]) => ({
       name,
@@ -1576,29 +1579,75 @@ describe('build-data', () => {
     assert.equal(readdirSync(join(root, '.cache', 'shop-split')).length, 2);
   });
 
-  test('Release with stations and stops: their tiles, and their read date and counts', async () => {
+  /** Builds a release with the layers `ids`; the tile layers of each tile set that was made. */
+  async function transitBuild(ids: readonly string[]) {
     const asset = layerGz(['00100', '40100']);
     const { root, distDir } = project(asset);
-    const release = layerRelease(root, ['shops', 'rail', 'tram']);
+    const tools = fakeTools();
+    const sets: (string | undefined)[][] = [];
+    const lowered: boolean[] = [];
     const manifest = await buildData({
       catalogue: STATS_CATALOGUE,
       root,
       distDir,
-      fetch: release.serving(serving(asset)),
-      run: fakeTools(),
+      fetch: layerRelease(root, ids).serving(serving(asset)),
+      run: async (file, args) => {
+        if (file === 'tippecanoe' && args.includes('-L')) {
+          sets.push(args.filter((_, i) => args[i - 1] === '-L').map((l) => l.split(':')[0]));
+          lowered.push(args.includes(SHARED_TILE_BYTES));
+        }
+        return tools(file, args);
+      },
     });
     const parsed = parseManifest(readJson(join(distDir, 'data-manifest.json')));
-    assert.ok(parsed.rail && parsed.tram);
     const sources = parseSources(readJson(join(distDir, manifest.sources ?? '')));
-    assert.deepEqual(sources.transit, {
-      tag: LAYERS_TAG,
-      osm: '2027-01-02T21:21:19Z',
-      url: `https://github.com/o/r/releases/tag/${LAYERS_TAG}`,
-      read: '2027-01-03',
-      rail: 1,
-      tram: 1,
-    });
+    return { parsed, sources, sets, lowered };
+  }
+
+  const TRANSIT_SOURCE = {
+    tag: LAYERS_TAG,
+    osm: '2027-01-02T21:21:19Z',
+    url: `https://github.com/o/r/releases/tag/${LAYERS_TAG}`,
+    read: '2027-01-03',
+  };
+
+  test('Public transport: stations, metro and tram share their tiles, and buses have their own', async () => {
+    const { parsed, sources, sets, lowered } = await transitBuild([
+      'shops',
+      'rail',
+      'metro',
+      'tram',
+      'bus',
+    ]);
+    assert.deepEqual(sets, [
+      ['zones', 'shops'],
+      ['rail-zones', 'rail', 'metro-zones', 'metro', 'tram-zones', 'tram'],
+      ['zones', 'bus'],
+    ]);
+    // Only the shared set has the lower size from which a tile loses detail.
+    assert.deepEqual(lowered, [false, true, false]);
+    const { rail, metro, tram, bus } = parsed;
+    assert.ok(rail && metro && tram && bus);
+    assert.deepEqual(
+      [rail.zones, metro.zones, tram.zones],
+      ['rail-zones', 'metro-zones', 'tram-zones'],
+    );
+    assert.deepEqual([metro.tiles, tram.tiles], [rail.tiles, rail.tiles]);
+    assert.equal(bus.zones, undefined);
+    // The read date and the counts are those of the lock file.
+    assert.deepEqual(sources.transit, { ...TRANSIT_SOURCE, rail: 1, metro: 1, tram: 1, bus: 1 });
     assert.equal(sources.places, undefined);
+  });
+
+  test('A release with metro and tram as one layer: only the stations are built', async () => {
+    const { parsed, sources, sets } = await transitBuild(['shops', 'rail', 'tram']);
+    assert.deepEqual(sets, [
+      ['zones', 'shops'],
+      ['rail-zones', 'rail'],
+    ]);
+    assert.ok(parsed.rail);
+    assert.deepEqual([parsed.metro, parsed.tram, parsed.bus], [undefined, undefined, undefined]);
+    assert.deepEqual(sources.transit, { ...TRANSIT_SOURCE, rail: 1 });
   });
 
   test('Tampered layer asset: the build fails naming it and writes no manifest', async () => {

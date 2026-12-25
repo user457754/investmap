@@ -12,7 +12,7 @@ import { createInterface } from 'node:readline';
 import { createGzip, gzipSync } from 'node:zlib';
 
 import { SUMMARY_ASSET } from './lock.ts';
-import { codeKm, HALF_BAND, OUTSIDE_BAND } from './raster.ts';
+import { codeKm, OUTSIDE_BAND } from './raster.ts';
 import type { Shop } from './select.ts';
 
 export const SIMPLIFY_METRES = 15;
@@ -154,15 +154,13 @@ export function writeShops(dir: string, name: string, shops: readonly Shop[]): A
 }
 
 /**
- * A band's label in km from its byte code in GDAL's `km` field: 0.5, a whole km from 1 to 20, or
- * 21 for the band beyond; undefined for any other code.
+ * A band's label in km from its byte code in GDAL's `km` field: one of the layer's `steps`, or 21
+ * for the band beyond; undefined for any other code.
  */
-export function zoneKm(code: unknown): number | undefined {
+export function zoneKm(code: unknown, steps: readonly number[]): number | undefined {
   if (typeof code !== 'number' || !Number.isInteger(code)) return undefined;
   const km = codeKm(code);
-  return km === HALF_BAND || (Number.isInteger(km) && km >= 1 && km <= OUTSIDE_BAND)
-    ? km
-    : undefined;
+  return km === OUTSIDE_BAND || steps.includes(km) ? km : undefined;
 }
 
 interface ZoneLine {
@@ -186,6 +184,7 @@ export async function writeZones(
   dir: string,
   name: string,
   geojsonl: string,
+  steps: readonly number[],
 ): Promise<Asset & { features: number; bounds: [number, number, number, number] | undefined }> {
   const zones: ZoneLine[] = [];
   const box = [Infinity, Infinity, -Infinity, -Infinity];
@@ -209,7 +208,7 @@ export async function writeZones(
       properties?: { km?: unknown };
       geometry?: { type: string; coordinates: unknown };
     };
-    const km = zoneKm(feature.properties?.km);
+    const km = zoneKm(feature.properties?.km, steps);
     if (km === undefined || !feature.geometry) {
       throw new Error(`zone feature without a band code or geometry: ${text.slice(0, 120)}`);
     }

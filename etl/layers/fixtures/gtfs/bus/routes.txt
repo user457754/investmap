@@ -1,0 +1,6 @@
+route_id,agency_id,route_short_name,route_long_name,route_type
+v1,A,1,Keskusta - Autiosillantie,3
+v2,A,20,Keskusta - Kyläkoulu,701
+s1,A,K1,Koulukyyti,712
+d1,A,P1,Palveluliikenne,715
+f1,A,L1,Lautta,1200

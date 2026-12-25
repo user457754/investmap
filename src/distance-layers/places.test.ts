@@ -4,14 +4,23 @@ import { describe, test } from 'node:test';
 import { DISTANCE_LAYERS } from '../core/distance-layers.ts';
 import { fi } from '../i18n/fi.ts';
 import { daycareLayer } from './daycares.ts';
-import { railLayer, tramLayer } from './rail.ts';
+import { busLayer, metroLayer, railLayer, tramLayer } from './rail.ts';
 import { schoolLayer, upperLayer } from './schools.ts';
 import { shopsLayer } from './shops.ts';
 
-const LAYERS = [shopsLayer, schoolLayer, upperLayer, daycareLayer, railLayer, tramLayer];
+const LAYERS = [
+  shopsLayer,
+  schoolLayer,
+  upperLayer,
+  daycareLayer,
+  railLayer,
+  metroLayer,
+  tramLayer,
+  busLayer,
+];
 
 describe('the layers of places', () => {
-  test('the six layers in order, with their defaults and the same steps', () => {
+  test('the eight layers in order, with their defaults', () => {
     assert.deepEqual(
       DISTANCE_LAYERS.map((l) => [l.id, l.defaultKm]),
       [
@@ -20,12 +29,11 @@ describe('the layers of places', () => {
         ['upper', 10],
         ['daycare', 3],
         ['rail', 5],
+        ['metro', 1],
         ['tram', 1],
+        ['bus', 0.5],
       ],
     );
-    for (const l of DISTANCE_LAYERS) {
-      assert.deepEqual([l.steps[0], l.steps[1], l.steps.at(-1), l.steps.length], [0.5, 1, 20, 21]);
-    }
   });
 
   test('every layer has its definition, its switch texts and OpenStreetMap in its attribution', () => {
@@ -46,8 +54,12 @@ describe('the layers of places', () => {
     assert.equal(daycareLayer.texts.within(0.5), 'päiväkoti alle 500 m');
     assert.equal(upperLayer.texts.listCount(4), 'Näkyvät lukiot (4)');
     assert.equal(railLayer.texts.within(5), 'juna-asema alle 5 km');
-    assert.equal(tramLayer.texts.within(0.5), 'metroasema tai raitiovaunupysäkki alle 500 m');
-    assert.equal(tramLayer.texts.listCount(4), 'Näkyvät metro- ja raitiovaunupysäkit (4)');
+    assert.equal(metroLayer.texts.within(1), 'metroasema alle 1 km');
+    assert.equal(tramLayer.texts.within(0.5), 'raitiovaunupysäkki alle 500 m');
+    assert.equal(tramLayer.texts.listCount(4), 'Näkyvät raitiovaunupysäkit (4)');
+    assert.equal(busLayer.texts.within(0.25), 'bussipysäkki alle 250 m');
+    assert.equal(busLayer.texts.km(0.25), '250 m');
+    assert.equal(busLayer.texts.zoomIn, 'Lähennä nähdäksesi bussipysäkit');
   });
 
   test('the details: a school has its kind, a daycare is a päiväkoti, and each names its source', () => {
@@ -59,7 +71,9 @@ describe('the layers of places', () => {
   });
 
   test('a station or stop shows its kind and its own source, and the map credits every source', () => {
-    for (const layer of [railLayer, tramLayer]) assert.equal(layer.detailField, 'kind');
+    for (const layer of [railLayer, metroLayer, tramLayer, busLayer]) {
+      assert.equal(layer.detailField, 'kind');
+    }
     assert.equal(railLayer.texts.credit('digitraffic'), 'Fintraffic / digitraffic.fi');
     assert.equal(tramLayer.texts.credit('hsl'), 'HSL');
     assert.equal(tramLayer.texts.credit('tampere'), 'Tampereen kaupunki');
@@ -67,6 +81,9 @@ describe('the layers of places', () => {
       railLayer.attribution,
       /^Juna-asemat: Fintraffic \/ digitraffic\.fi, CC BY 4\.0 \| /,
     );
+    assert.equal(busLayer.texts.credit('fintraffic'), 'Fintraffic');
+    assert.match(metroLayer.attribution, /^Metroasemat: HSL, CC BY 4\.0 \| /);
     assert.match(tramLayer.attribution, /: HSL, Tampereen kaupunki, CC BY 4\.0 \| /);
+    assert.match(busLayer.attribution, /^Bussipysäkit: Fintraffic, CC BY 4\.0 \| /);
   });
 });
