@@ -10,8 +10,8 @@
 // the description says that the place opens later, or within 75 m of a daycare already found.
 // Pre-school services carry the term and the class as well, so a location counts only when one of its
 // daycare services is not a pre-school service: a school that teaches the pre-school year is not a
-// daycare for younger children. Early childhood education offices are linked to the daycare
-// service for their contact details; they are left out by name. The point is the first visiting
+// daycare for younger children. Early childhood education offices and service desks are linked to
+// the daycare service for their contact details; they are left out by name. The point is the first visiting
 // address with coordinates, found from the address (`Ok`) or placed by its keeper
 // (`EnteredByUser`), that lies in Finland.
 import { inFinland } from './check.ts';
@@ -30,8 +30,13 @@ const SERVICE_BATCH = 100;
 
 /** A service for the pre-school year only, by its name in Finnish or Swedish. */
 export const PRESCHOOL_SERVICE = /esiopetu|esikoulu|förskol/i;
-/** An office rather than a daycare, by the location's name, unless it also names a daycare. */
-export const OFFICE_NAME = /toimisto|virasto|kaupungintalo|kunnantalo|kontor|stadshus|kommunhus/i;
+/**
+ * An office, a service desk or an administration rather than a daycare, by the location's name,
+ * unless it also names a daycare. "Varhaiskasvatuspalvelut" is the municipality's unit;
+ * "palvelut" counts only at the end of a name.
+ */
+export const OFFICE_NAME =
+  /toimisto|virasto|kaupungintalo|kunnantalo|kontor|stadshus|kommunhus|palveluohjaus|asiakaspalvelu|asiointi|palvelupiste|hallinto|palvelupäällik|palvelut$|sivistyskeskus|sivistysosasto/i;
 const DAYCARE_NAME = /päiväkoti|daghem/i;
 /** Named after a daycare, but a kitchen, a playground or an open daycare for families. */
 const NOT_CARE_NAME = /keittiö|ravintola|leikkikenttä|avoin päiväkoti|öpp(et|en|na) daghem/i;
@@ -215,6 +220,18 @@ export function isOfficeName(name: string): boolean {
 }
 
 /**
+ * Whether a location is an office: by the name shown, or by another of its names when none of
+ * them names a daycare. "Kiteen kaupungin asiointipiste" is one by its alternative name,
+ * "Kiteen kaupungintalon asiointipiste".
+ */
+export function isOffice(shown: string, names: readonly PtvText[]): boolean {
+  if (isOfficeName(shown)) return true;
+  return (
+    names.some((n) => OFFICE_NAME.test(n.value)) && !names.some((n) => DAYCARE_NAME.test(n.value))
+  );
+}
+
+/**
  * The point of a channel: its first visiting (`Location`) address whose coordinate state is
  * `Ok` or `EnteredByUser` and whose point is in Finland: a few in PTV are mistyped and lie
  * abroad. PTV writes EPSG:3067 with the northing in `latitude` and the easting
@@ -304,7 +321,7 @@ export function selectDaycares(
         continue;
       }
     }
-    if (isOfficeName(name)) {
+    if (isOffice(name, channel.names)) {
       selection.offices.push({ id: channel.id, name });
       continue;
     }

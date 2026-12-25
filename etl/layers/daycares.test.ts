@@ -326,6 +326,70 @@ test('early childhood education offices are left out by name, daycares in such b
   );
 });
 
+test('service desks and administrations are left out by name, daycares named alike are not', () => {
+  const named = (id: string, name: string) =>
+    channel({ id, names: [{ language: 'fi', value: name }], addresses: VESANKA_POINT });
+  const desks = [
+    'Varhaiskasvatuksen palveluohjaus',
+    'Varhaiskasvatuksen asiakaspalvelu',
+    'Isojoen asiointipiste',
+    'Varhaiskasvatuspalveluiden asiointi',
+    'Esiopetuksen palvelupiste',
+    'Varhaiskasvatuksen hallinto',
+    'Varhaiskasvatuksen palvelupäälliköt',
+    'Varhaiskasvatuspalvelut',
+    'Sivistyskeskus',
+    'Sivistysosasto / Varhaiskasvatus',
+  ];
+  const daycares = [
+    'Sivistyskeskuksen päiväkoti',
+    'Päiväkoti Leppis, varhaiskasvatuspalvelut',
+    'Tesoman avoin varhaiskasvatus',
+    'Soljan lastentalo',
+  ];
+  const selection = selectDaycares(
+    [...desks, ...daycares].map((name, i) => named(`o${10 + i}`, name)),
+    SERVICES,
+  );
+  assert.deepEqual(
+    selection.offices.map((o) => o.name),
+    desks,
+  );
+  assert.deepEqual(
+    selection.points.map((p) => p.name),
+    daycares,
+  );
+});
+
+test('an office is left out by any of its names, unless one of them names a daycare', () => {
+  const two = (id: string, shown: string, other: string) =>
+    channel({
+      id,
+      names: [
+        { language: 'fi', value: shown, type: 'Name' },
+        { language: 'fi', value: other, type: 'AlternativeName' },
+      ],
+      displayTypes: { fi: 'Name' },
+      addresses: VESANKA_POINT,
+    });
+  const selection = selectDaycares(
+    [
+      two('o1', 'Kiteen kaupungin asiointipiste', 'Kiteen kaupungintalon asiointipiste'),
+      two('o2', 'Varhaiskasvatustoimisto', 'Keskustan päiväkoti'),
+      two('o3', 'Leppis', 'Kunnantalon päiväkoti'),
+    ],
+    SERVICES,
+  );
+  assert.deepEqual(
+    selection.offices.map((o) => o.id),
+    ['o1', 'o2'],
+  );
+  assert.deepEqual(
+    selection.points.map((p) => p.name),
+    ['Leppis'],
+  );
+});
+
 // Espoo's daycare services carry the class P3.4 but never the daycare term.
 const AREA_DAYCARES = 'n0000000-0000-4000-8000-000000000001';
 const PRIVATE_SUPPORT = 'n0000000-0000-4000-8000-000000000002';
