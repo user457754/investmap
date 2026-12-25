@@ -41,6 +41,8 @@ export interface PtvChannel {
   id: string;
   organizationId: string | null;
   names: PtvText[];
+  /** The type of name PTV shows in each language: `Name` or `AlternativeName`. */
+  displayTypes: Record<string, string>;
   /** The Finnish descriptions; they can say that a place has not opened yet. */
   descriptions: string[];
   /** The ids of the services the channel is linked to, in PTV's order. */
@@ -181,6 +183,18 @@ function address(value: unknown): PtvAddress | undefined {
   };
 }
 
+/** The type of name to show, by language. */
+function displayTypes(value: unknown): Record<string, string> {
+  const types: Record<string, string> = {};
+  for (const item of Array.isArray(value) ? (value as unknown[]) : []) {
+    if (!isRecord(item) || typeof item.language !== 'string' || typeof item.type !== 'string') {
+      continue;
+    }
+    types[item.language] = item.type;
+  }
+  return types;
+}
+
 /** The municipality of a channel's first visiting address, else of its first address. */
 function municipalityOf(addresses: readonly PtvAddress[]): string {
   const visiting = addresses.find((a) => a.type === 'Location');
@@ -210,6 +224,7 @@ export function trimChannel(item: unknown): PtvChannel | undefined {
     id: item.id,
     organizationId: text(item.organizationId),
     names: texts(item.serviceChannelNames),
+    displayTypes: displayTypes(item.displayNameType),
     descriptions: texts(item.serviceChannelDescriptions)
       .filter((d) => d.language === 'fi')
       .map((d) => d.value),

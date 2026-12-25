@@ -169,13 +169,32 @@ export async function readServices(
   return services;
 }
 
-/** Finnish, then Swedish, then English, then any name. */
-export function channelName(names: readonly PtvText[]): string {
-  for (const language of ['fi', 'sv', 'en']) {
-    const name = names.find((n) => n.language === language && n.value !== '');
-    if (name !== undefined) return name.value;
-  }
-  return names[0]?.value ?? '';
+/**
+ * The name to show: Finnish, then Swedish, then English, then any other. A location can have a
+ * `Name` and an `AlternativeName` in one language, and PTV returns them in no fixed order. So the
+ * type that PTV itself shows is taken, else the `Name`, else the first by value: the same names
+ * always give the same result.
+ */
+export function channelName(
+  names: readonly PtvText[],
+  displayTypes: Readonly<Record<string, string>> = {},
+): string {
+  const languages = ['fi', 'sv', 'en'];
+  const languageRank = (n: PtvText): number =>
+    languages.includes(n.language) ? languages.indexOf(n.language) : languages.length;
+  const typeRank = (n: PtvText): number => {
+    if (n.type !== undefined && n.type === displayTypes[n.language]) return 0;
+    return n.type === 'Name' ? 1 : 2;
+  };
+  const [first] = names
+    .filter((n) => n.value !== '')
+    .sort(
+      (a, b) =>
+        languageRank(a) - languageRank(b) ||
+        typeRank(a) - typeRank(b) ||
+        (a.value < b.value ? -1 : a.value > b.value ? 1 : 0),
+    );
+  return first?.value ?? '';
 }
 
 /** Whether a daycare service is for the pre-school year only, by any of its names. */
@@ -272,7 +291,7 @@ export function selectDaycares(
         if (term) byTerm = true;
       }
     }
-    const name = channelName(channel.names);
+    const name = channelName(channel.names, channel.displayTypes);
     if (!beyondPreschool) {
       if (!named || channel.names.some((n) => OTHER_NAME.test(n.value))) {
         if (daycare) selection.preschoolOnly += 1;
