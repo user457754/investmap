@@ -25,7 +25,7 @@ export const fiShops = {
   'about.shops.release': 'Kauppa-aineiston julkaisu {tag}',
   'about.shops.limitsHeading': 'Kauppavyöhykkeiden rajoitukset',
   'about.shops.limit.roads':
-    'Etäisyys on laskettu autolla ajettavia yleisiä teitä pitkin. Yksisuuntaisuutta ei ole otettu huomioon.',
+    'Etäisyys on laskettu autolla ajettavia yleisiä teitä pitkin. Yksisuuntaisuutta ei ole otettu huomioon. Alueen reuna on noin 100 metrin tarkkuudella oikein, joten lyhimmillä etäisyyksillä se on suuntaa antava.',
   'about.shops.limit.ferries': 'Lautat lasketaan matkan pituuden mukaan ilman odotusaikaa.',
   'about.shops.limit.land':
     'Ehto voi täyttyä vain alueilla, jotka ovat enintään 300 metrin päässä tiestä; kauempana tiestä kartta on haalea.',

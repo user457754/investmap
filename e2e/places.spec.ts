@@ -256,6 +256,38 @@ test.describe('layers of places', () => {
     expect(session.errors).toEqual([]);
   });
 
+  test('Data with the shared distances: eight in every layer, and six for railway stations', async ({
+    page,
+  }) => {
+    const built = await builtLayers(page);
+    const ids = ['shops', 'school', 'upper', 'daycare', 'rail', 'metro', 'tram', 'bus'];
+    test.skip(!ids.every((id) => id in built), 'the release lacks a layer');
+    test.setTimeout(120_000);
+    // The distances such a release has, whichever release the site was built with.
+    await page.route('**/data-manifest.json', async (route) => {
+      const response = await route.fetch();
+      const json = (await response.json()) as Record<string, object>;
+      for (const id of ids)
+        Object.assign(json[id]!, { minKm: id === 'rail' ? 1 : 0.25, maxKm: 10 });
+      await route.fulfill({ response, json });
+    });
+    await openMap(page, HELSINKI);
+    const kilometres = ['1 km', '2 km', '3 km', '4 km', '5 km', '10 km'];
+    for (const id of ids) {
+      await addCondition(page, id);
+      await page.locator(`#${id}-km`).focus();
+      await page.keyboard.press('Home');
+      const offered = [await page.locator(`#${id}-km-out`).textContent()];
+      for (let i = 0; i < 9; i++) {
+        await page.keyboard.press('ArrowRight');
+        const text = await page.locator(`#${id}-km-out`).textContent();
+        if (text !== offered.at(-1)) offered.push(text);
+      }
+      expect(offered, id).toEqual(id === 'rail' ? kilometres : ['250 m', '500 m', ...kilometres]);
+      await removeButton(page, id).click();
+    }
+  });
+
   test('Public transport: a heading of its own, four layers at once, without axe violations', async ({
     page,
   }) => {

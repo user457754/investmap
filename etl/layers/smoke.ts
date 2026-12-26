@@ -6,7 +6,7 @@
 // hand-made school, station, metro station, tram stop and bus stop on the main road give those
 // layers a zone. Runs the pipeline twice and checks that both
 // runs give byte-identical assets, that the bands do not overlap, that the rest of the fixture
-// inside the Finland boundary is in the band beyond 20 km, the expected distances, and that the
+// inside the Finland boundary is in the band beyond 10 km, the expected distances, and that the
 // kindergarten is counted under the municipality of its postal code area.
 //
 // Usage: npm run etl:shops:smoke   (needs osmium-tool, GDAL and unzip; not part of npm run check)
@@ -17,6 +17,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 
+import { dataSteps } from '../../src/core/distance-layers.ts';
 import { readBus, type BusRead } from './bus.ts';
 import type { ReferencePoint } from './check.ts';
 import type { PtvDaycares } from './daycare-layer.ts';
@@ -329,7 +330,9 @@ async function main(): Promise<void> {
       ['Autiosillantie', 'Koulu', 'Koulu', 'Rinne MH', 'Savuntie', 'Matkakeskus'],
     );
     assert.deepEqual([bus.unsnapped.length, bus.rare, bus.abroad.length], [5, 1, 1]);
-    assert.ok(bus.zones.bands.includes(0.25), 'no 250 m band around the bus stop');
+    // The fixture's road reaches about 7 km from the bus stop and the station.
+    assert.deepEqual(bus.zones.bands, [0.25, 0.5, 1, 2, 3, 4, 5, 10, OUTSIDE_BAND]);
+    assert.deepEqual(rail.zones.bands, [1, 2, 3, 4, 5, 10, OUTSIDE_BAND]);
     assert.equal(rail.unsnapped.length, 2);
     assert.equal(tram.unsnapped.length, 3);
     assert.deepEqual(rail.rare, [{ id: 'digitraffic:HMA', name: 'Hamina', days: 5 }]);
@@ -347,14 +350,14 @@ async function main(): Promise<void> {
       ['2027-12-31', '2027-02-20', '2027-02-21', '2027-06-30'],
     );
 
-    // Every layer has points and zones; the smoke school and the kindergarten have a 500 m band.
+    // Every layer has points and zones; all but the railway stations have a 250 m band.
     for (const id of LAYER_IDS) {
       const entry = first.summary.layers[id];
       assert.ok(entry !== undefined && entry.total > 0, `${id}: no places`);
       assert.ok(entry.zones.features > 0, `${id}: no zones`);
       const points = readGeoJson(join(dir, 'a', 'out', pointsAssetName(id))).features;
       assert.equal(points.length, entry.total, id);
-      if (id !== 'shops') assert.ok(entry.zones.bands.includes(0.5), `${id}: no 500 m band`);
+      assert.equal(entry.zones.bands[0], id === 'rail' ? 1 : 0.25, id);
     }
 
     // The only failed checks are the ones a tiny network must fail: counts, bands and ferries.
@@ -372,15 +375,12 @@ async function main(): Promise<void> {
       assert.ok(ok, `${r.point.name}: ${r.km} km, expected ${r.point.km}`);
     }
 
-    // Bands 0.5, then 1..N without gaps, the band beyond 20 km for the rest of the fixture
-    // inside the Finland boundary, and no place in two bands.
+    // The shops' bands from the shortest without gaps, the band beyond 10 km for the rest of the
+    // fixture inside the Finland boundary, and no place in two bands.
     const bands = s.zones.bands.filter((b) => b !== OUTSIDE_BAND);
-    assert.ok(bands.length >= 3, `bands ${bands.join(',')}`);
-    assert.deepEqual(
-      bands,
-      bands.map((_, i) => (i === 0 ? 0.5 : i)),
-    );
-    assert.ok(s.zones.bands.includes(OUTSIDE_BAND), 'no band beyond 20 km');
+    assert.ok(bands.length >= 4, `bands ${bands.join(',')}`);
+    assert.deepEqual(bands, dataSteps('shops').slice(0, bands.length));
+    assert.ok(s.zones.bands.includes(OUTSIDE_BAND), 'no band beyond 10 km');
     const zones = readGeoJson(join(dir, 'a', 'out', 'shops.zones.geojson.gz')).features.map(
       (f) => ({
         km: f.properties.km as number,

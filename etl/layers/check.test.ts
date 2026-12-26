@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { TRANSIT_STEPS } from '../../src/core/distance-layers.ts';
+import { dataSteps } from '../../src/core/distance-layers.ts';
 import {
   checkPlaces,
   checkReferences,
@@ -12,8 +12,8 @@ import {
   type CheckInput,
 } from './check.ts';
 
-// Bands 0.5 and 1–20 km, and 21, the band beyond them.
-const ALL_BANDS = [0.5, ...Array.from({ length: 21 }, (_, i) => i + 1)];
+// The shops' bands, and 21, the band beyond them.
+const ALL_BANDS = [0.25, 0.5, 1, 2, 3, 4, 5, 10, 21];
 const good: CheckInput = {
   shopCount: 2850,
   previousCount: 2800,
@@ -61,8 +61,8 @@ test('points or zones outside Finland fail with their bounds', () => {
 
 test('missing bands and too few ferries fail, naming them', () => {
   assert.deepEqual(
-    checkShopData({ ...good, bands: ALL_BANDS.filter((b) => b !== 7 && b !== 20) }),
-    ['no zone for 7 km, 20 km'],
+    checkShopData({ ...good, bands: ALL_BANDS.filter((b) => b !== 4 && b !== 10) }),
+    ['no zone for 4 km, 10 km'],
   );
   assert.deepEqual(checkShopData({ ...good, ferries: 3 }), ['3 car ferries; expected at least 20']);
 });
@@ -73,9 +73,9 @@ test('a release without the 500 m band fails, naming it', () => {
   ]);
 });
 
-test('a release without the band beyond 20 km fails', () => {
+test('a release without the band beyond 10 km fails', () => {
   assert.deepEqual(checkShopData({ ...good, bands: ALL_BANDS.filter((b) => b !== 21) }), [
-    'no zone beyond 20 km (band 21)',
+    'no zone beyond 10 km (band 21)',
   ]);
 });
 
@@ -135,24 +135,23 @@ test('a bus stop that drifts from 0.3 to 0.8 km fails; 200 m is allowed', () => 
   );
 });
 
-test("a distance beyond the layer's longest is none", () => {
+test("a distance beyond the layer's longest is none; one between 5 and 10 km is a distance", () => {
   const point = { layer: 'rail', name: 'Laihia', lon: 22, lat: 63, km: 11.4 };
   const check = (expected: number | null, km: number | null) =>
-    checkReferences([{ point: { ...point, km: expected }, km, shop: undefined }], 5).length;
-  assert.deepEqual([check(11.4, null), check(11.4, 5.2), check(null, 5.2)], [0, 0, 0]);
-  assert.equal(check(4.8, 5.2), 0);
-  assert.deepEqual([check(11.4, 3), check(null, 3), check(3, null)], [1, 1, 1]);
+    checkReferences([{ point: { ...point, km: expected }, km, shop: undefined }], 10).length;
+  assert.deepEqual([check(11.4, null), check(14, 10.2), check(null, 10.2)], [0, 0, 0]);
+  assert.equal(check(9.8, 10.2), 0);
+  assert.deepEqual([check(14, 7), check(null, 7), check(7, null)], [1, 1, 1]);
 });
 
 test('a layer needs a band for each of its own distances', () => {
   const zoneBounds = undefined;
-  const bands = [...TRANSIT_STEPS, 21];
-  assert.deepEqual(checkZones({ zoneBounds, bands }, TRANSIT_STEPS), []);
-  assert.deepEqual(checkZones({ zoneBounds, bands: bands.slice(1) }, TRANSIT_STEPS), [
-    'no zone for 0.25 km',
-  ]);
-  assert.deepEqual(checkZones({ zoneBounds, bands: TRANSIT_STEPS }, TRANSIT_STEPS), [
-    'no zone beyond 5 km (band 21)',
+  const [rail, bus] = [dataSteps('rail'), dataSteps('bus')];
+  const bands = [1, 2, 3, 4, 5, 10, 21];
+  assert.deepEqual(checkZones({ zoneBounds, bands }, rail), []);
+  assert.deepEqual(checkZones({ zoneBounds, bands }, bus), ['no zone for 0.25 km, 0.5 km']);
+  assert.deepEqual(checkZones({ zoneBounds, bands: rail }, rail), [
+    'no zone beyond 10 km (band 21)',
   ]);
 });
 

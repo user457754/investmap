@@ -182,7 +182,10 @@ describe('schools and daycares in the about view', () => {
       limitations[1] ?? '',
       /riippuu kunnasta.*yksityisiä päiväkoteja voi puuttua.*OpenStreetMapista/,
     );
-    assert.match(limitations[2] ?? '', /autolla ajettavia.*ruokakauppoihin/);
+    assert.match(
+      limitations[2] ?? '',
+      /autolla ajettavia.*ruokakauppoihin.*100 metrin.*suuntaa antava/,
+    );
   });
 
   test('a release without daycares says nothing of them', () => {
@@ -229,7 +232,7 @@ describe('stations and stops in the about view', () => {
       /Koulubussit ja kutsuohjattu.*puuttua/,
       /kuukausittaisen/,
       /Metroasemat ovat Helsingin seudulta.*Tampereelta/,
-      /kävelyreitti.*100 metrin/,
+      /kävelyreitti.*100 metrin.*lyhimmillä etäisyyksillä se on suuntaa antava/,
     ];
     assert.equal(limitations.length, words.length);
     words.forEach((word, i) => assert.match(limitations[i] ?? '', word));

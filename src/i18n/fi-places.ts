@@ -43,7 +43,7 @@ export const fiPlaces = {
   'about.places.limit.daycares':
     'Päiväkotien kattavuus palvelutietovarannossa riippuu kunnasta, ja yksityisiä päiväkoteja voi puuttua. Puutteita on täydennetty OpenStreetMapista.',
   'about.places.limit.roads':
-    'Etäisyys on laskettu autolla ajettavia yleisiä teitä pitkin samoin kuin ruokakauppoihin.',
+    'Etäisyys on laskettu autolla ajettavia yleisiä teitä pitkin samoin kuin ruokakauppoihin. Alueen reuna on noin 100 metrin tarkkuudella oikein, joten lyhimmillä etäisyyksillä se on suuntaa antava.',
 } as const;
 
 export type PlacesMessageId = keyof typeof fiPlaces;

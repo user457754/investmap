@@ -17,6 +17,7 @@ import { parseArgs } from 'node:util';
 
 import { parseAreasCsv } from '../geometry/areas-csv.ts';
 import { municipalityList } from '../normalise/municipalities.ts';
+import { DISTANCE_STEPS } from '../../src/core/distance-layers.ts';
 import { releaseAssetUrl } from '../normalise/release.ts';
 import { fetchBus } from './bus.ts';
 import type { ReferencePoint } from './check.ts';
@@ -144,7 +145,7 @@ export function releaseNotes(
   return (
     `Distance layers: grocery shops, car roads and car ferries from OpenStreetMap ` +
     `(${extractName(url)}, OpenStreetMap data of ${osm}), with the zones by road distance ` +
-    `around each layer's places derived from them, to 5 km from stations and stops and to 20 km from other places. ${others}© OpenStreetMap contributors. This release is a derived database under the ` +
+    `around each layer's places derived from them, to 10 km. ${others}© OpenStreetMap contributors. This release is a derived database under the ` +
     `Open Database License 1.0: https://opendatacommons.org/licenses/odbl/1-0/. ` +
     `Files: ${files.join(', ')}.`
   );
@@ -319,7 +320,7 @@ export function reportLines(result: PipelineResult, previous: Previous | undefin
       `${summary.network.ferries} car ferries, ${summary.network.ferryKm} km; ` +
       `${summary.network.excludedRoads} private or closed roads and ${summary.network.footFerries} foot ferries left out.`,
     `Zones: bands ${s.zones.bands.filter((b) => b !== OUTSIDE_BAND).join(', ')} km` +
-      `${s.zones.bands.includes(OUTSIDE_BAND) ? `, and ${OUTSIDE_BAND} beyond ${OUTSIDE_BAND - 1} km` : ''}, ` +
+      `${s.zones.bands.includes(OUTSIDE_BAND) ? `, and ${OUTSIDE_BAND} beyond ${DISTANCE_STEPS.at(-1)} km` : ''}, ` +
       `${s.zones.features} polygons.`,
     '',
     'Reference points (road distance found / recorded):',

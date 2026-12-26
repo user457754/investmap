@@ -3,7 +3,7 @@
 // the reference road distances. Each failure names the value it found.
 
 import { LAT_RANGE, LON_RANGE } from '../../src/core/link-state.ts';
-import { LAYER_STEPS } from '../../src/core/distance-layers.ts';
+import { dataSteps } from '../../src/core/distance-layers.ts';
 import { OUTSIDE_BAND } from './raster.ts';
 
 export const SHOP_RANGE: readonly [number, number] = [2300, 5000];
@@ -166,10 +166,11 @@ export function checkReferences(references: readonly ReferenceResult[], longest:
 
 /** Every check of a shop release, in the order the report lists them. */
 export function checkShopData(input: CheckInput): string[] {
+  const steps = dataSteps('shops');
   return [
     ...checkShopPoints(input),
-    ...checkZones(input, LAYER_STEPS),
+    ...checkZones(input, steps),
     ...checkNetwork(input),
-    ...checkReferences(input.references, LAYER_STEPS.at(-1)!),
+    ...checkReferences(input.references, steps.at(-1)!),
   ];
 }

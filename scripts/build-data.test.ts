@@ -1471,6 +1471,21 @@ describe('build-data', () => {
     assert.equal(parseManifest(readJson(join(distDir, 'data-manifest.json'))).shops?.minKm, 0.5);
   });
 
+  test('Shop release with the shared distances: the manifest says 0.25 to 10 km', async () => {
+    const asset = layerGz(['00100', '40100']);
+    const { root, distDir } = project(asset);
+    const shops = shopRelease(root, { kms: [0.25, 0.5, 1, 2, 3, 4, 5, 10, 21] });
+    await buildData({
+      catalogue: STATS_CATALOGUE,
+      root,
+      distDir,
+      fetch: shops.serving(serving(asset)),
+      run: fakeTools(),
+    });
+    const { minKm, maxKm } = parseManifest(readJson(join(distDir, 'data-manifest.json'))).shops!;
+    assert.deepEqual([minKm, maxKm], [0.25, 10]);
+  });
+
   test('Tampered shop asset: the build fails naming it and writes no manifest', async () => {
     const asset = layerGz(['00100', '40100']);
     const { root, distDir } = project(asset);
