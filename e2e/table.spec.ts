@@ -5,13 +5,27 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 
+import {
+  addCondition,
+  colour,
+  dwelling,
+  open,
+  openControls,
+  openTab,
+  PNO,
+  setLimit,
+} from './controls.ts';
 import { SOURCE_ID, SOURCE_LAYER } from '../src/map/style.ts';
 
 const TABLE_CHUNK = /\/assets\/view-[\w-]+\.js$/;
-const DESKTOP = { viewport: { width: 1280, height: 800 }, isMobile: false, hasTouch: false };
+const DESKTOP = {
+  viewport: { width: 1280, height: 800 },
+  deviceScaleFactor: 1,
+  isMobile: false,
+  hasTouch: false,
+};
 
 interface TableMap {
-  loaded(): boolean;
   getCenter(): { lng: number; lat: number };
   getZoom(): number;
   getFeatureState(feature: { source: string; sourceLayer: string; id: number }): {
@@ -25,25 +39,12 @@ type E2eWindow = {
 
 interface Session {
   errors: string[];
-  tableRequests: string[];
+  tableRequests: () => string[];
 }
 
-async function openMap(page: Page, hash = ''): Promise<Session> {
-  const session: Session = { errors: [], tableRequests: [] };
-  const local = new URL(test.info().project.use.baseURL ?? '').host;
-  page.on('pageerror', (error) => session.errors.push(error.message));
-  page.on('request', (request) => {
-    if (TABLE_CHUNK.test(new URL(request.url()).pathname))
-      session.tableRequests.push(request.url());
-  });
-  await page.route('**/*', (route) =>
-    new URL(route.request().url()).host === local ? route.fallback() : route.abort(),
-  );
-  await page.goto(`/?e2e${hash}`);
-  await page.waitForFunction(
-    () => (window as unknown as E2eWindow).__investmap?.map.loaded() === true,
-  );
-  return session;
+async function openMap(page: Page, link = PNO): Promise<Session> {
+  const { errors, requests } = await open(page, link);
+  return { errors, tableRequests: () => requests.filter((path) => TABLE_CHUNK.test(path)) };
 }
 
 const tableButton = (page: Page) => page.getByRole('button', { name: 'Taulukko', exact: true });
@@ -79,9 +80,7 @@ async function openTable(page: Page): Promise<void> {
 
 /** Chooses quarterly data with the keyboard: the arrow key moves from the yearly radio button. */
 async function chooseQuarterly(page: Page): Promise<void> {
-  const frequency = page
-    .locator('.sgroup', { has: page.locator('#g-prices-on') })
-    .locator('.sgroup-frequency');
+  const frequency = page.locator('#controls .frequency');
   await frequency.locator('input[value="year"]').focus();
   await page.keyboard.press('ArrowRight');
   await expect(frequency.locator('input[value="quarter"]')).toBeChecked();
@@ -94,9 +93,9 @@ test.describe('table on a desktop', () => {
     page,
   }) => {
     const session = await openMap(page);
-    expect(session.tableRequests).toEqual([]);
+    expect(session.tableRequests()).toEqual([]);
     await openTable(page);
-    expect(session.tableRequests).toHaveLength(1);
+    expect(session.tableRequests()).toHaveLength(1);
     await expect(heading(page)).toBeFocused();
     await expect(page.locator('#map')).toBeHidden();
     const total = await page.evaluate(
@@ -120,7 +119,7 @@ test.describe('table on a desktop', () => {
   test('Back to the map: same position, focus on the Taulukko button, hash without view', async ({
     page,
   }) => {
-    await openMap(page, '#v=2&s=price_m2.flat2&map=11/62.2420/25.7470');
+    await openMap(page, `${PNO}&map=11/62.2420/25.7470`);
     const before = await hash(page);
     const length = await page.evaluate(() => history.length);
     await openTable(page);
@@ -144,25 +143,40 @@ test.describe('table on a desktop', () => {
     await expect(row(page, '40100').locator('td').nth(2)).toHaveText('2 716 €/m²');
     await expect(row(page, '40100').locator('td').nth(3)).toHaveText('179 kpl');
     // Population has no transactions column, and a value of every area.
-    await page.locator('#g-prices-on').uncheck();
-    await page.locator('#g-population-on').check();
+    await colour(page).selectOption('population');
     await expect(page.locator('#table-view caption')).toContainText('Asukkaat');
     await expect(header(page, 'Kauppoja')).toHaveCount(0);
   });
 
-  test('The table follows the first ticked statistic, or the default one when none is ticked', async ({
+  test('The table shows the statistic on the map, and conditions leave out no row', async ({
     page,
   }) => {
-    await openMap(page, '#v=2&s=price_m2.flat2:-2500,income_median:26606-&view=table');
-    await expect(page.locator('#table-view caption')).toContainText(
-      'Neliöhinta, kerrostalokaksiot, 2025',
-    );
-    await page.locator('#g-prices-on').uncheck();
-    await expect(page.locator('#table-view caption')).toContainText('Mediaanitulot, 2024');
-    await page.locator('#g-income-on').uncheck();
-    await expect(page.locator('#table-view caption')).toContainText(
-      'Neliöhinta, kerrostalokaksiot, 2025',
-    );
+    test.slow();
+    await openMap(page, `${PNO}&f=income_median:26606-&view=table`);
+    const caption = page.locator('#table-view caption');
+    const count = page.locator('#table-view .table-count');
+    await expect(caption).toContainText('Neliöhinta, kerrostalokaksiot, 2025');
+    const all = (await count.textContent()) ?? '';
+    expect(all).toMatch(/^(\d\s\d{3}) \/ \1 aluetta$/);
+    await addCondition(page, 'population');
+    await setLimit(page, 'population', 'min', '5000');
+    await expect(caption).toContainText('Neliöhinta, kerrostalokaksiot, 2025');
+    await expect(count).toHaveText(all);
+    await colour(page).selectOption('income_median');
+    await expect(caption).toContainText('Mediaanitulot, 2024');
+    await expect(count).toHaveText(all);
+  });
+
+  test('Another tab: the open table lists its areas', async ({ page }) => {
+    const manifest = (await (await page.request.get('/data-manifest.json')).json()) as object;
+    test.skip(!('kunta' in manifest), 'the build has no municipality series');
+    test.slow();
+    await openMap(page, '');
+    await openTable(page);
+    await expect(header(page, 'Kuntanumero')).toHaveAttribute('aria-sort', 'ascending');
+    await openTab(page, 'pno');
+    await expect(header(page, 'Postinumero')).toHaveAttribute('aria-sort', 'ascending');
+    await expect(rows(page).first().locator('th')).toHaveText('00100');
   });
 
   test('The table follows the dwelling type and the quarterly period, without closing', async ({
@@ -172,11 +186,11 @@ test.describe('table on a desktop', () => {
     test.slow();
     await openMap(page);
     await openTable(page);
-    await page.locator('#g-prices-dwelling').selectOption('row');
+    await dwelling(page).selectOption('row');
     await expect(page.locator('#table-view caption')).toContainText('Neliöhinta, rivitalot, 2025');
     await expect(tableView(page)).toBeVisible();
 
-    await page.locator('#g-prices-dwelling').selectOption('flat2');
+    await dwelling(page).selectOption('flat2');
     await chooseQuarterly(page);
     await expect(page.locator('#table-view caption')).toContainText('2026 Q3 (ennakko)');
     await expect(header(page, 'Hinta-alue')).toBeVisible();
@@ -277,18 +291,18 @@ test.describe('table on a desktop', () => {
   test('A link with view=table opens the table; another view value is ignored', async ({
     page,
   }) => {
-    const session = await openMap(page, '#v=2&s=population&view=table&map=8/62.2/25.7');
+    const session = await openMap(page, '#v=3&lvl=pno&c=population&view=table&map=8/62.2/25.7');
     await expect(tableView(page)).toBeVisible();
     await expect(page.locator('#map')).toBeHidden();
     await expect(page.locator('#table-view caption')).toContainText('Asukkaat, 2024');
     await expect(header(page, 'Postinumero')).toHaveAttribute('aria-sort', 'ascending');
-    await expect.poll(() => hash(page)).toBe('#v=2&s=population&view=table&map=8/62.2000/25.7000');
+    await expect
+      .poll(() => hash(page))
+      .toBe('#v=3&lvl=pno&c=population&view=table&map=8/62.2000/25.7000');
     expect(session.errors).toEqual([]);
 
-    await page.goto('/?e2e#v=2&s=population&view=chart');
-    await page.waitForFunction(
-      () => (window as unknown as E2eWindow).__investmap?.map.loaded() === true,
-    );
+    await page.goto('about:blank');
+    await openMap(page, '#v=3&lvl=pno&c=population&view=chart');
     await expect(page.locator('#map')).toBeVisible();
     await expect(tableView(page)).toBeHidden();
     expect(await hash(page)).not.toContain('view');
@@ -323,7 +337,7 @@ test.describe('table on a phone', () => {
     page,
   }) => {
     await openMap(page);
-    await page.locator('#controls-toggle').click();
+    await openControls(page);
     await tableButton(page).click();
     await expect(tableView(page)).toBeVisible();
     await expect(page.locator('#controls-toggle')).toHaveAttribute('aria-expanded', 'false');
@@ -332,7 +346,6 @@ test.describe('table on a phone', () => {
     const panel = await page.locator('#panel').boundingBox();
     const view = await tableView(page).boundingBox();
     expect(view?.y ?? 0).toBeGreaterThanOrEqual((panel?.y ?? 0) + (panel?.height ?? 0) - 1);
-    await expect(page.locator('#disclaimer')).toBeInViewport({ ratio: 1 });
 
     // Back on the map, focus goes to the Valinnat button, since Taulukko is folded away.
     await mapButton(page).click();
@@ -342,7 +355,7 @@ test.describe('table on a phone', () => {
 
   test('No axe violations with the table open on a phone', async ({ page }) => {
     await openMap(page);
-    await page.locator('#controls-toggle').click();
+    await openControls(page);
     await openTable(page);
     await page.locator('#table-filter').fill('40100');
     const scan = await new AxeBuilder({ page }).analyze();

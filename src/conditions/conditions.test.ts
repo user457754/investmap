@@ -5,14 +5,17 @@ import type { Map as MapLibreMap } from 'maplibre-gl';
 
 import { STATE_OK, STATE_SUPPRESSED } from '../core/classify.ts';
 import type { DataManifest } from '../core/data-manifest.ts';
-import { groupOf, type StatChoice } from '../core/filters.ts';
+import type { LayerDistances } from '../core/distance-layers.ts';
+import { statKey, type StatChoice } from '../core/filters.ts';
+import type { Level } from '../core/level.ts';
+import type { StatData } from '../filters/values.ts';
 import {
+  COVER,
   createConditions,
   evaluate,
-  layerOpacity,
-  layerText,
+  limitText,
+  placeText,
   rangeText,
-  stepColour,
   type StatCondition,
 } from './conditions.ts';
 import type { OutlineMode } from './edge.ts';
@@ -26,25 +29,7 @@ const MANIFEST: DataManifest = {
   areaVintage: 2026,
   areas: 'data/areas.00000000.json',
   tiles: 't/00000000/{z}/{x}/{y}.pbf',
-  metrics: {
-    price_m2: {
-      unit: 'EUR/m2',
-      kind: 'level',
-      sources: { year: '13mu', quarter: '15is' },
-      dwellingTypes: ['studio', 'flat2', 'flat3', 'row'],
-      series: {
-        'price_m2-flat2': { periods: ['2025'], files: { 2025: 'data/m/p-2025.00000000.json' } },
-      },
-    },
-    income_median: {
-      unit: 'EUR/year',
-      kind: 'level',
-      sources: { year: '12f1' },
-      series: {
-        income_median: { periods: ['2024'], files: { 2024: 'data/m/i-2024.00000000.json' } },
-      },
-    },
-  },
+  metrics: {},
   default: { metric: 'price_m2', dwellingType: 'flat2', period: '2025' },
 };
 
@@ -53,16 +38,13 @@ const PRICE: StatChoice = {
   max: 2500,
 };
 const INCOME: StatChoice = {
-  selection: { metric: 'income_median', dwellingType: 'all', period: '2024' },
+  selection: { metric: 'income_median', dwellingType: 'flat2', period: '2024' },
   min: 26606,
 };
 const IDS = [10, 11, 12, 13];
+const OK = [STATE_OK, STATE_OK, STATE_OK, STATE_OK];
 const STATS: StatCondition[] = [
-  {
-    choice: PRICE,
-    values: { v: [2000, 2500, 3000, null], s: [STATE_OK, STATE_OK, STATE_OK, STATE_OK] },
-    zones: null,
-  },
+  { choice: PRICE, values: { v: [2000, 2500, 3000, null], s: OK }, zones: null },
   {
     choice: INCOME,
     values: {
@@ -72,45 +54,47 @@ const STATS: StatCondition[] = [
     zones: null,
   },
 ];
+const [price, income] = STATS as [StatCondition, StatCondition];
 
-/** The ticked statistics and their loaded values by group, as main.ts passes them. */
-const input = (stats: StatCondition[]) =>
-  [
-    stats.map((s) => s.choice),
-    new Map(stats.map(({ choice, values, zones }) => [groupOf(choice), { values, zones }])),
-  ] as const;
+/** The conditions and their loaded values, as the app passes them. */
+const view = (stats: StatCondition[], layers: LayerDistances = {}, level: Level = 'pno') => ({
+  level,
+  manifest: MANIFEST,
+  ids: IDS,
+  conditions: stats.map((s) => s.choice),
+  data: new Map<string, StatData>(
+    stats.map(({ choice, values, zones }) => [statKey(choice.selection), { values, zones }]),
+  ),
+  layers,
+});
 
-/** Enough of a MapLibre map to follow the layers, their order, filters and paint. */
-function fakeMap(level = 'pno') {
-  const layers: {
-    id: string;
-    filter?: unknown;
-    paint: Record<string, unknown>;
-    layout: Record<string, unknown>;
-  }[] = ['fill', 'nodata', 'line', 'selected']
-    .map((kind) => `${level}-${kind}`)
-    .map((id) => ({
-      id,
-      paint: {},
-      layout: {},
-    }));
+interface FakeLayer {
+  id: string;
+  type: string;
+  source: string;
+  filter?: unknown;
+}
+
+/** Enough of a MapLibre map to follow the layers, their order and filters. */
+function setup() {
+  const layers: FakeLayer[] = [];
+  for (const kind of ['fill', 'line']) {
+    for (const level of ['kunta', 'pno']) {
+      const [a, b] = kind === 'fill' ? ['fill', 'nodata'] : ['line', 'selected'];
+      layers.push({ id: `${level}-${a}`, type: kind, source: level });
+      layers.push({ id: `${level}-${b}`, type: kind, source: level });
+    }
+  }
   const find = (id: string) => layers.find((l) => l.id === id);
-  const outlined: (OutlineMode | null)[] = [];
   const map = {
+    getStyle: () => ({ layers }),
     getLayer: find,
-    addLayer(
-      spec: { id: string; filter?: unknown; paint?: Record<string, unknown> },
-      before?: string,
-    ) {
+    addLayer(spec: FakeLayer, before?: string) {
       const at = before ? layers.findIndex((l) => l.id === before) : layers.length;
-      layers.splice(at, 0, {
-        id: spec.id,
-        filter: spec.filter,
-        paint: { ...spec.paint },
-        layout: {},
-      });
+      assert.ok(at >= 0, `no layer ${before}`);
+      layers.splice(at, 0, { ...spec });
     },
-    removeLayer(id: string) {
+    removeLayer: (id: string) => {
       layers.splice(
         layers.findIndex((l) => l.id === id),
         1,
@@ -120,174 +104,133 @@ function fakeMap(level = 'pno') {
       const l = find(id);
       if (l) l.filter = filter;
     },
-    setPaintProperty(id: string, key: string, value: unknown) {
-      const l = find(id);
-      if (l) l.paint[key] = value;
-    },
-    setLayoutProperty(id: string, key: string, value: unknown) {
-      const l = find(id);
-      if (l) l.layout[key] = value;
-    },
   };
-  const zoneOutline = { set: (mode: OutlineMode | null) => void outlined.push(mode) };
-  return { map: map as unknown as MapLibreMap, layers, find, zoneOutline, outlined };
+  const outlined: (OutlineMode | null)[] = [];
+  const conditions = createConditions({
+    map: map as unknown as MapLibreMap,
+    zoneOutline: { set: (mode) => void outlined.push(mode) },
+  });
+  const order = () => layers.map((l) => l.id);
+  return { conditions, find, order, outlined };
 }
 
 describe('conditions', () => {
-  test('each layer is 1 − 0.15^(1/N) opaque, so all N together are 85 %', () => {
-    assert.equal(layerOpacity(1), 0.85);
-    assert.ok(Math.abs(1 - (1 - layerOpacity(3)) ** 3 - 0.85) < 1e-12);
-    assert.equal(stepColour(0, 3), '#ffffff');
-    assert.equal(stepColour(1, 1), stepColour(3, 3));
+  test('range ends are met; a missing or suppressed value misses the condition', () => {
+    assert.deepEqual(evaluate(STATS, IDS), { met: [10], missed: [11, 12, 13] });
+    assert.deepEqual(evaluate([price], IDS), { met: [10, 11], missed: [12, 13] });
+    assert.deepEqual(evaluate([], IDS), { met: IDS, missed: [] });
   });
 
-  test('range ends are met, a missing or suppressed value is not, and is listed as missing', () => {
-    const { passing, missing, allMet } = evaluate(STATS, IDS);
-    assert.deepEqual(passing, [[10, 11], [10, 11, 13].filter((id) => id !== 11)]);
-    assert.deepEqual(missing, [12, 13]);
-    assert.deepEqual(allMet, [10]);
-  });
-
-  test('the condition texts: the statistic with its period, and the range or the distance', () => {
+  test('the texts of a limit and of a distance', () => {
     assert.equal(plain(rangeText(PRICE)), 'enintään 2 500 €/m²');
     assert.equal(plain(rangeText(INCOME)), 'vähintään 26 606 €/v');
     assert.equal(plain(rangeText({ ...PRICE, min: 1000 })), '1 000–2 500 €/m²');
+    assert.equal(rangeText({ selection: PRICE.selection }), 'ei rajaa');
     const built: StatChoice = {
       selection: { metric: 'building_year_median', dwellingType: 'flat2', period: '2026' },
       min: 1990,
     };
     assert.equal(rangeText(built), 'vähintään 1990');
     assert.equal(rangeText({ ...built, max: 2005 }), '1990–2005');
-    assert.equal(layerText('shops', 5), 'Ruokakauppa alle 5 km tietä pitkin');
-    assert.equal(layerText('bus', 0.25), 'Bussipysäkki alle 250 m tietä pitkin');
-    assert.equal(layerText('tram', 0.5), 'Raitiovaunupysäkki alle 500 m tietä pitkin');
-    assert.equal(layerText('schools', 2), 'Alle 2 km tietä pitkin');
+    assert.equal(`${placeText('shops')} ${limitText(5)}`, 'Ruokakauppa alle 5 km tietä pitkin');
+    assert.equal(`${placeText('bus')} ${limitText(0.25)}`, 'Bussipysäkki alle 250 m tietä pitkin');
   });
 
-  test('the source line names Statistics Finland with its tables, Ryhti for building figures, or both', () => {
-    const { map, zoneOutline } = fakeMap();
-    const built: StatCondition = {
-      choice: {
-        selection: { metric: 'building_year_median', dwellingType: 'flat2', period: '2026' },
-        min: 1990,
-      },
-      values: { v: [1995, 1980, 2001, null], s: [STATE_OK, STATE_OK, STATE_OK, STATE_OK] },
-      zones: null,
-    };
-    const [, income] = STATS;
-    assert.ok(income);
-    const conditions = createConditions({ map, manifest: MANIFEST, ids: IDS, zoneOutline });
-    const source = (stats: StatCondition[]) => conditions.render(...input(stats), {}).legend.source;
-    const ryhti = 'Rakennustiedot: Ryhti, Suomen ympäristökeskus, CC BY 4.0';
-    assert.equal(source([income]), 'Lähde: Tilastokeskus, taulukot 12f1, CC BY 4.0');
-    assert.equal(source([built]), ryhti);
-    assert.equal(
-      source([income, built]),
-      `Lähde: Tilastokeskus, taulukot 12f1, CC BY 4.0. ${ryhti}`,
-    );
-  });
-
-  test('one fill per condition under the hatching, the value colours transparent, and the outline', () => {
-    const { map, layers, find, zoneOutline } = fakeMap();
-    const conditions = createConditions({ map, manifest: MANIFEST, ids: IDS, zoneOutline });
-    const { count, legend } = conditions.render(...input(STATS), {});
-    assert.deepEqual(
-      layers.map((l) => l.id),
-      ['pno-fill', 'cond-0', 'cond-1', 'pno-nodata', 'pno-line', 'cond-outline', 'pno-selected'],
-    );
-    assert.equal(find('pno-fill')?.paint['fill-opacity'], 0);
-    assert.equal(find('cond-0')?.paint['fill-opacity'], layerOpacity(2));
-    assert.deepEqual(find('cond-0')?.filter, ['match', ['id'], [10, 11], true, false]);
-    assert.deepEqual(find('pno-nodata')?.filter, ['match', ['id'], [12, 13], true, false]);
+  test('an area is covered once however many it misses, under the borders, and matches are outlined', () => {
+    const { conditions, find, order } = setup();
+    const result = conditions.render(view(STATS));
+    assert.deepEqual(order(), [
+      'kunta-fill',
+      'kunta-nodata',
+      'pno-fill',
+      'pno-nodata',
+      COVER,
+      'kunta-line',
+      'kunta-selected',
+      'pno-line',
+      'cond-outline',
+      'pno-selected',
+    ]);
+    assert.deepEqual(find(COVER)?.filter, ['match', ['id'], [11, 12, 13], true, false]);
     assert.deepEqual(find('cond-outline')?.filter, ['match', ['id'], [10], true, false]);
-    assert.deepEqual(count, { opacity: layerOpacity(2), level: 'pno' });
-
-    assert.equal(legend.title, '2 ehtoa');
+    assert.equal(result.active, 2);
+    assert.equal(result.summary, '2 ehtoa');
+    assert.equal(result.matching, '1 / 4 aluetta täyttää ehdot');
     assert.deepEqual(
-      legend.classes.map((c) => c.label),
-      [
-        '2/2 ehtoa täyttyy',
-        '1/2 ehtoa täyttyy',
-        '0/2: pohjakartta',
-        'Reunaviiva: kaikki ehdot täyttyvät',
-      ],
+      result.marks.map((m) => m.kind),
+      ['faded', 'outline'],
     );
-    assert.equal(
-      plain(legend.note),
-      'Neliöhinta, kerrostalokaksiot, 2025: enintään 2 500 €/m²\nMediaanitulot, 2024: vähintään 26 606 €/v',
-    );
-    assert.match(legend.source, /13mu, 12f1/);
-    assert.match(legend.noData, /2 aluetta/);
+  });
 
+  test('one condition alone fades and outlines too', () => {
+    const { conditions, find } = setup();
+    const result = conditions.render(view([price]));
+    assert.equal(result.summary, '1 ehto');
+    assert.deepEqual(find(COVER)?.filter, ['match', ['id'], [12, 13], true, false]);
+    assert.deepEqual(find('cond-outline')?.filter, ['match', ['id'], [10, 11], true, false]);
+  });
+
+  test('a condition without a limit, or without its values, has no effect', () => {
+    const { conditions, order, outlined } = setup();
+    const before = order();
+    const open: StatCondition = { ...price, choice: { selection: PRICE.selection } };
+    const none = { active: 0, summary: '', matching: '', marks: [] };
+    assert.deepEqual(conditions.render(view([open])), none);
+    assert.deepEqual(order(), before);
+    assert.equal(outlined.at(-1), null);
+    assert.deepEqual(conditions.render({ ...view([price]), data: new Map() }), none);
+    assert.deepEqual(conditions.rows(0), []);
+  });
+
+  test('with a distance, the zone is outlined inside the areas that meet every statistic', () => {
+    const { conditions, order, outlined } = setup();
+    const result = conditions.render(view([price], { shops: 5 }));
+    assert.deepEqual(outlined, [{ distances: { shops: 5 }, allMet: [10, 11], level: 'pno' }]);
+    assert.ok(order().includes(COVER));
+    assert.ok(!order().includes('cond-outline'));
+    assert.equal(result.summary, '2 ehtoa');
+    assert.equal(
+      result.matching,
+      '2 / 4 aluetta täyttää tilastoehdot (etäisyydet eivät ole mukana luvussa)',
+    );
+  });
+
+  test('a distance alone covers no area itself and has no count', () => {
+    const { conditions, order, outlined } = setup();
+    const result = conditions.render(view([], { rail: 5 }));
+    assert.ok(!order().includes(COVER));
+    assert.deepEqual(outlined, [{ distances: { rail: 5 }, allMet: IDS, level: 'pno' }]);
+    assert.equal(result.matching, '');
+    assert.equal(result.active, 1);
+  });
+
+  test('removing the last condition leaves the map as it was', () => {
+    const { conditions, order, outlined } = setup();
+    const before = order();
+    conditions.render(view([price], { shops: 5 }));
+    conditions.render(view(STATS));
+    conditions.render(view([]));
+    assert.deepEqual(order(), before);
+    assert.equal(outlined.at(-1), null);
+  });
+
+  test('at the other level, the cover and the outline are on its areas', () => {
+    const { conditions, find } = setup();
+    conditions.render(view([price]));
+    conditions.render(view([price], {}, 'kunta'));
+    assert.equal(find(COVER)?.source, 'kunta');
+    assert.equal(find('cond-outline')?.source, 'kunta');
+  });
+
+  test('the area panel says of each condition whether the area meets it', () => {
+    const { conditions } = setup();
+    conditions.render(view(STATS, { shops: 5 }));
     assert.deepEqual(plain(conditions.rows(1)), [
-      ['Neliöhinta, kerrostalokaksiot, 2025', 'täyttyy (2 500 €/m²)'],
-      ['Mediaanitulot, 2024', 'ei täyty (20 000 €/v)'],
+      ['Neliöhinta, kerrostalokaksiot, 2025: enintään 2 500 €/m²', 'täyttyy (2 500 €/m²)'],
+      ['Mediaanitulot, 2024: vähintään 26 606 €/v', 'ei täyty (20 000 €/v)'],
+      ['Ruokakauppa alle 5 km tietä pitkin', 'kartalla'],
     ]);
     assert.equal(conditions.rows(3)[0]?.[1], 'ei tietoa');
-  });
-
-  test('with a distance layer, it counts as a condition and the areas are not outlined themselves', () => {
-    const { map, layers, zoneOutline, outlined } = fakeMap();
-    const conditions = createConditions({ map, manifest: MANIFEST, ids: IDS, zoneOutline });
-    const { count, legend } = conditions.render(...input(STATS.slice(0, 1)), { shops: 5 });
-    // The zone is outlined inside the areas that meet every statistic, until the conditions go.
-    assert.deepEqual(outlined, [{ distances: { shops: 5 }, allMet: [10, 11], level: 'pno' }]);
-    assert.deepEqual(count, { opacity: layerOpacity(2), level: 'pno' });
-    assert.ok(!layers.some((l) => l.id === 'cond-outline'));
-    assert.equal(
-      plain(legend.note),
-      'Neliöhinta, kerrostalokaksiot, 2025: enintään 2 500 €/m²\nRuokakauppa alle 5 km tietä pitkin',
-    );
-    assert.deepEqual(plain(conditions.rows(0)[1]), [
-      'Ruokakauppa alle 5 km tietä pitkin',
-      'kartalla',
-    ]);
-
-    conditions.clear();
-    assert.equal(outlined.at(-1), null);
-    assert.deepEqual(
-      layers.map((l) => l.id),
-      ['pno-fill', 'pno-nodata', 'pno-line', 'pno-selected'],
-    );
-    assert.equal(layers[0]?.paint['fill-opacity'], 0.75);
-  });
-
-  test('at the Kunta level, on the municipality layers, the outline included', () => {
-    const { map, layers, zoneOutline } = fakeMap('kunta');
-    const conditions = createConditions({
-      map,
-      manifest: MANIFEST,
-      ids: IDS,
-      level: 'kunta',
-      zoneOutline,
-    });
-    const { count } = conditions.render(...input(STATS), {});
-    assert.deepEqual(
-      layers.map((l) => l.id),
-      [
-        'kunta-fill',
-        'cond-0',
-        'cond-1',
-        'kunta-nodata',
-        'kunta-line',
-        'cond-outline',
-        'kunta-selected',
-      ],
-    );
-    assert.equal(count.level, 'kunta');
-    const shops = conditions.render(...input(STATS.slice(0, 1)), { shops: 5 });
-    assert.deepEqual(shops.count, { opacity: layerOpacity(2), level: 'kunta' });
-  });
-
-  test('fewer conditions remove the extra layers; one condition has no outline', () => {
-    const { map, layers, zoneOutline } = fakeMap();
-    const conditions = createConditions({ map, manifest: MANIFEST, ids: IDS, zoneOutline });
-    conditions.render(...input(STATS), {});
-    const { legend } = conditions.render(...input(STATS.slice(0, 1)), {});
-    assert.deepEqual(
-      layers.map((l) => l.id),
-      ['pno-fill', 'cond-0', 'pno-nodata', 'pno-line', 'pno-selected'],
-    );
-    assert.equal(legend.classes.length, 2);
+    assert.equal(income.choice, INCOME);
   });
 });

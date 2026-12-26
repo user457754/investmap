@@ -1,4 +1,4 @@
-// The outline of the places that meet every condition when a distance layer is on. A zone is cut
+// The outline of the places that meet every condition when one is a distance. A zone is cut
 // into pieces by band, area and tile, and a map filter sees one piece at a time, so the edge is
 // worked out from pixels: the zones are filled on a canvas that keeps what every layer covers, and
 // the met pixels with an unmet one within the line's width are the edge. The canvas is north up
@@ -6,7 +6,7 @@
 
 import type { Map as MapLibreMap } from 'maplibre-gl';
 
-import { beforeId, OUTLINE_COLOUR, OUTLINE_WIDTH } from '../distance-layers/style.ts';
+import { beforeId, OUTLINE_COLOUR, OUTLINE_WIDTH, withinId } from '../distance-layers/style.ts';
 import {
   edgePixels,
   frame,
@@ -43,7 +43,7 @@ export function createOutline(map: MapLibreMap): ZoneOutline {
   function draw(): void {
     if (!mode) return;
     const { distances, allMet, level } = mode;
-    const layers = Object.entries(distances).map(([id, km]) => ({ fill: `${id}-dim`, km }));
+    const layers = Object.entries(distances).map(([id, km]) => ({ fill: withinId(id), km }));
     // A layer still loading makes the map idle again when it is there.
     if (!layers.every(({ fill }) => map.getLayer(fill))) return;
     const screen = map.getCanvas();
@@ -94,7 +94,8 @@ export function createOutline(map: MapLibreMap): ZoneOutline {
           });
         }
       }
-      // One fill for all pieces, so there are no seams (their rings are closed already); each further layer keeps what it covers.
+      // One fill for all pieces, so there are no seams (their rings are closed already); each
+      // further layer keeps what it covers.
       ctx.globalCompositeOperation = k === 0 ? 'source-over' : 'destination-in';
       ctx.fill();
       return true;
@@ -126,7 +127,7 @@ export function createOutline(map: MapLibreMap): ZoneOutline {
     });
     map.addLayer(
       { id: EDGE, type: 'raster', source: EDGE, paint: { 'raster-fade-duration': 0 } },
-      beforeId(map.getStyle().layers, 'dim'),
+      beforeId(map.getStyle().layers, 'outline'),
     );
   }
 

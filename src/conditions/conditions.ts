@@ -1,25 +1,29 @@
-// Conditions mode, loaded when it first starts: every ticked statistic is one condition, met by
-// the areas within its range, and every distance layer that is on is one more, met within its
-// distance. Each met condition adds one translucent layer of the same purple, so the more
-// conditions a place meets, the darker it is; with N conditions each layer's opacity is
-// 1 − 0.15^(1/N), so all N together are 85 % opaque. The places that meet every condition are
-// outlined, and areas without a value for some statistic are hatched. Texts are inserted as text
-// only.
+// The conditions on the map, loaded with the first one: every statistic with a limit is a condition,
+// met by the areas within its range, and every distance layer in use is one more, met within its
+// distance. The areas that miss a statistic condition fade under one cover, however many they miss;
+// each distance layer fades what is beyond its distance itself. The places that meet every
+// condition are outlined. Texts are inserted as text only.
 
 import type { FilterSpecification, Map as MapLibreMap } from 'maplibre-gl';
 
-import { periodFrequency, type DataManifest } from '../core/data-manifest.ts';
+import type { DataManifest } from '../core/data-manifest.ts';
 import type { Level } from '../core/level.ts';
-import type { CountMode, LayerDistances } from '../core/distance-layers.ts';
-import { groupOf, type StatChoice } from '../core/filters.ts';
-import { BUILDING_SOURCE, mapMetric, type MetricGroup } from '../core/map-metrics.ts';
+import { DISTANCE_LAYERS, type LayerDistances } from '../core/distance-layers.ts';
+import { effective, statKey, type StatChoice } from '../core/filters.ts';
+import { mapMetric } from '../core/map-metrics.ts';
 import { isPreliminary } from '../core/selection.ts';
 import { distanceText } from '../distance-layers/shops.ts';
-import { COUNT_COLOUR, OUTLINE_COLOUR, OUTLINE_WIDTH } from '../distance-layers/style.ts';
-import { fiFilters, tf, type FiltersMessageId } from '../i18n/fi-filters.ts';
-import { selectionTitle, type LegendModel } from '../map/legend.ts';
+import {
+  COVER_COLOUR,
+  COVER_OPACITY,
+  OUTLINE_COLOUR,
+  OUTLINE_WIDTH,
+  beforeId,
+} from '../distance-layers/style.ts';
+import { tf, type FiltersMessageId } from '../i18n/fi-filters.ts';
+import { selectionTitle, type LegendMark } from '../map/legend.ts';
 import { formatNumber, formatValue } from '../map/format.ts';
-import { FILL_OPACITY, levelLayers } from '../map/style.ts';
+import { levelLayers } from '../map/style.ts';
 import { valueAt, within, type StatData } from '../filters/values.ts';
 import type { ZoneOutline } from './edge.ts';
 
@@ -28,30 +32,19 @@ export interface StatCondition extends StatData {
 }
 
 export interface ConditionsResult {
-  /** What the distance layers draw: their condition layer. */
-  count: CountMode;
-  legend: LegendModel;
+  /** How many conditions have an effect. */
+  active: number;
+  /** The same as text, e.g. "3 ehtoa"; empty without any. */
+  summary: string;
+  /** How many areas meet every statistic condition, as text; empty without one. */
+  matching: string;
+  /** What fading and the outline mean, for the legend; none without an effect. */
+  marks: LegendMark[];
 }
 
-/** Each layer's opacity for `n` conditions, so that all of them together are 85 % opaque. */
-export const layerOpacity = (n: number): number => 1 - 0.15 ** (1 / Math.max(1, n));
-
-/** The colour of `met` layers over a white basemap, as the legend shows it. */
-export function stepColour(met: number, n: number): string {
-  const a = 1 - (1 - layerOpacity(n)) ** met;
-  const channel = (k: number) => {
-    const v = parseInt(COUNT_COLOUR.slice(k, k + 2), 16);
-    return Math.round(255 - (255 - v) * a)
-      .toString(16)
-      .padStart(2, '0');
-  };
-  return `#${channel(1)}${channel(3)}${channel(5)}`;
-}
-
-/** The range as text: "enintään 2 500 €/m²", "vähintään 26 606 €/v", a span, or any value. */
-export function rangeText(choice: StatChoice): string {
-  const unit = mapMetric(choice.selection.metric).unit;
-  const { min, max } = choice;
+/** The range as text: "enintään 2 500 €/m²", "vähintään 26 606 €/v", a span, or no limit. */
+export function rangeText({ selection, min, max }: StatChoice): string {
+  const unit = mapMetric(selection.metric).unit;
   if (min !== undefined && max !== undefined) {
     return tf('conditions.between', { min: formatNumber(min, unit), max: formatValue(max, unit) });
   }
@@ -60,173 +53,146 @@ export function rangeText(choice: StatChoice): string {
   return tf('conditions.any');
 }
 
-/** A distance layer's condition, e.g. "Ruokakauppa alle 5 km tietä pitkin". */
-export function layerText(id: string, km: number): string {
-  const own = `conditions.layer.${id}`;
-  const distance = distanceText(km);
-  return tf(own in fiFilters ? (own as FiltersMessageId) : 'conditions.layer', { distance });
-}
+/** What a distance layer's condition is about, e.g. "Ruokakauppa". */
+export const placeText = (id: string): string => tf(`conditions.place.${id}` as FiltersMessageId);
+/** Its limit, e.g. "alle 5 km tietä pitkin". */
+export const limitText = (km: number): string =>
+  tf('conditions.distance', { distance: distanceText(km) });
 
 /** A filter of the areas (feature ids) in `ids`; matches none for an empty list. */
 const idFilter = (ids: readonly number[]): FilterSpecification =>
   ids.length > 0 ? ['match', ['id'], [...ids], true, false] : false;
 
 /**
- * Which areas meet each condition and which have no value, from the values of each statistic in
- * area index order (`ids` are the feature ids in that order).
+ * Which areas meet every condition and which miss one, from the values of each statistic in area
+ * index order (`ids` are the feature ids in that order). An area without a value misses it.
  */
-export function evaluate(stats: readonly StatCondition[], ids: readonly number[]) {
-  const passing = stats.map(() => [] as number[]);
-  const missing: number[] = [];
-  const allMet: number[] = [];
+export function evaluate(
+  stats: readonly StatCondition[],
+  ids: readonly number[],
+): { met: number[]; missed: number[] } {
+  const met: number[] = [];
+  const missed: number[] = [];
   ids.forEach((id, i) => {
-    let all = true;
-    let gap = false;
-    stats.forEach((stat, k) => {
+    const all = stats.every((stat) => {
       const v = valueAt(stat, i);
-      if (v === null) gap = true;
-      if (v !== null && within(v, stat.choice.min, stat.choice.max)) passing[k]?.push(id);
-      else all = false;
+      return v !== null && within(v, stat.choice.min, stat.choice.max);
     });
-    if (gap) missing.push(id);
-    if (all) allMet.push(id);
+    (all ? met : missed).push(id);
   });
-  return { passing, missing, allMet };
+  return { met, missed };
 }
 
 export interface ConditionsOptions {
   map: MapLibreMap;
-  manifest: DataManifest;
-  /** The areas' feature ids in area index order. */
-  ids: readonly number[];
-  /** The level whose areas are drawn; the postal code areas by default. */
-  level?: Level;
-  /** Draws the outline when a distance layer is on. */
+  /** Draws the outline when a condition is a distance. */
   zoneOutline: ZoneOutline;
 }
 
-const condId = (k: number) => `cond-${k}`;
+/** The areas and the conditions to draw. */
+export interface ConditionsView {
+  /** The shown level, its manifest and its areas' feature ids in area index order. */
+  level: Level;
+  manifest: DataManifest;
+  ids: readonly number[];
+  conditions: readonly StatChoice[];
+  /** The loaded values by `statKey`; a statistic that failed to load is left out. */
+  data: ReadonlyMap<string, StatData>;
+  layers: LayerDistances;
+}
+
+export const COVER = 'cond-cover';
 const OUTLINE = 'cond-outline';
 
-export function createConditions({
-  map,
-  manifest,
-  ids,
-  level = 'pno',
-  zoneOutline,
-}: ConditionsOptions) {
-  const layer = levelLayers(level);
-  let shown = 0;
+export function createConditions({ map, zoneOutline }: ConditionsOptions) {
+  let manifest: DataManifest | null = null;
   let stats: readonly StatCondition[] = [];
-  let distances: LayerDistances = {};
+  let distances: [id: string, km: number][] = [];
 
-  function removeLayers(from: number): void {
-    for (let k = from; k < shown; k++) if (map.getLayer(condId(k))) map.removeLayer(condId(k));
-    shown = Math.min(shown, from);
-    if (map.getLayer(OUTLINE)) map.removeLayer(OUTLINE);
-  }
+  const remove = (id: string) => {
+    if (map.getLayer(id)) map.removeLayer(id);
+  };
 
   return {
-    /**
-     * Draws the conditions of the ticked statistics whose values are loaded (`data` by group; a
-     * statistic that failed to load is left out) and of the distance layers that are on.
-     */
-    render(
-      choices: readonly StatChoice[],
-      data: ReadonlyMap<MetricGroup, StatData>,
-      on: LayerDistances,
-    ): ConditionsResult {
-      const next = choices.flatMap((choice) => {
-        const d = data.get(groupOf(choice));
+    /** Draws the conditions that have an effect; without any, the map is as if there were none. */
+    render(view: ConditionsView): ConditionsResult {
+      const { level, ids } = view;
+      const layer = levelLayers(level);
+      const area = { source: layer.source, 'source-layer': layer.source } as const;
+      manifest = view.manifest;
+      stats = effective(view.conditions).flatMap((choice) => {
+        const d = view.data.get(statKey(choice.selection));
         return d ? [{ choice, ...d }] : [];
       });
-      stats = next;
-      distances = { ...on };
-      const layerIds = Object.keys(distances);
-      const n = next.length + layerIds.length;
-      const opacity = layerOpacity(n);
-      const { passing, missing, allMet } = evaluate(next, ids);
-
-      // Transparent rather than hidden: clicks find the areas in this layer.
-      map.setPaintProperty(layer.fill, 'fill-opacity', 0);
-      map.setFilter(layer.noData, idFilter(missing));
-      removeLayers(next.length);
-      next.forEach((_, k) => {
-        const id = condId(k);
-        if (!map.getLayer(id)) {
-          map.addLayer(
-            {
-              id,
-              type: 'fill',
-              source: layer.source,
-              'source-layer': layer.source,
-              paint: { 'fill-color': COUNT_COLOUR, 'fill-antialias': false },
-            },
-            layer.noData,
-          );
-        }
-        map.setFilter(id, idFilter(passing[k] ?? []));
-        map.setPaintProperty(id, 'fill-opacity', opacity);
+      distances = DISTANCE_LAYERS.flatMap(({ id }): [string, number][] => {
+        const km = view.layers[id];
+        return km === undefined ? [] : [[id, km]];
       });
-      shown = next.length;
-      // The outline of the places that meet everything: the areas themselves without distance
-      // layers, else the edge of what every layer's zone covers inside those areas.
-      const outline = n >= 2;
-      if (outline && layerIds.length === 0) {
+      const active = stats.length + distances.length;
+      const { met, missed } = evaluate(stats, ids);
+
+      const covered = map.getLayer(COVER);
+      if (covered && covered.source !== layer.source) remove(COVER);
+      if (missed.length === 0) remove(COVER);
+      else if (map.getLayer(COVER)) map.setFilter(COVER, idFilter(missed));
+      else {
+        map.addLayer(
+          {
+            id: COVER,
+            type: 'fill',
+            ...area,
+            filter: idFilter(missed),
+            paint: {
+              'fill-color': COVER_COLOUR,
+              'fill-opacity': COVER_OPACITY,
+              'fill-antialias': false,
+            },
+          },
+          beforeId(map.getStyle().layers, 'cover'),
+        );
+      }
+
+      // The outline of the places that meet everything: the areas themselves without distances,
+      // else the edge of what every layer's zone covers inside those areas.
+      remove(OUTLINE);
+      if (stats.length > 0 && distances.length === 0) {
         map.addLayer(
           {
             id: OUTLINE,
             type: 'line',
-            source: layer.source,
-            'source-layer': layer.source,
-            filter: idFilter(allMet),
+            ...area,
+            filter: idFilter(met),
             paint: { 'line-color': OUTLINE_COLOUR, 'line-width': OUTLINE_WIDTH },
           },
           layer.selected,
         );
       }
-      zoneOutline.set(outline && layerIds.length > 0 ? { distances, allMet, level } : null);
+      zoneOutline.set(
+        distances.length > 0
+          ? { distances: Object.fromEntries(distances), allMet: met, level }
+          : null,
+      );
 
-      const steps = Array.from({ length: n }, (_, j) => n - j);
-      const lines = [
-        ...next.map(
-          ({ choice }) =>
-            `${selectionTitle(choice.selection, isPreliminary(manifest, choice.selection))}: ${rangeText(choice)}`,
-        ),
-        ...layerIds.map((id) => layerText(id, distances[id] ?? 0)),
-      ];
-      const sources = [
-        ...new Set(
-          next.map(
-            ({ choice }) =>
-              mapMetric(choice.selection.metric).sources[
-                periodFrequency(choice.selection.period) ?? 'year'
-              ] ?? '',
-          ),
-        ),
-      ].filter(Boolean);
-      const tables = sources.filter((s) => s !== BUILDING_SOURCE);
-      const source = [
-        ...(tables.length > 0 ? [tf('conditions.source', { tables: tables.join(', ') })] : []),
-        ...(sources.includes(BUILDING_SOURCE) ? [tf('conditions.sourceBuildings')] : []),
-      ].join('. ');
+      const count = { count: formatNumber(met.length), total: formatNumber(ids.length) };
       return {
-        count: { opacity, level },
-        legend: {
-          title: n === 1 ? tf('conditions.summaryOne') : tf('conditions.summary', { count: n }),
-          classes: [
-            ...steps.map((met) => ({
-              colour: stepColour(met, n),
-              label: tf('conditions.step', { met, total: n }),
-            })),
-            { colour: '#ffffff', label: tf('conditions.zero', { total: n }) },
-            ...(outline ? [{ colour: OUTLINE_COLOUR, label: tf('conditions.outline') }] : []),
-          ],
-          range: '',
-          noData: tf('conditions.noData', { count: formatNumber(missing.length) }),
-          note: lines.join('\n'),
-          source,
-        },
+        active,
+        summary:
+          active === 0
+            ? ''
+            : active === 1
+              ? tf('conditions.summaryOne')
+              : tf('conditions.summary', { count: active }),
+        matching:
+          stats.length === 0
+            ? ''
+            : tf(distances.length > 0 ? 'conditions.matchingStats' : 'conditions.matching', count),
+        marks:
+          active === 0
+            ? []
+            : [
+                { kind: 'faded', label: tf('conditions.faded') },
+                { kind: 'outline', label: tf('conditions.outline') },
+              ],
       };
     },
 
@@ -235,29 +201,18 @@ export function createConditions({
       return [
         ...stats.map(({ choice, ...data }): [string, string] => {
           const v = valueAt(data, i);
-          const unit = mapMetric(choice.selection.metric).unit;
-          const title = selectionTitle(choice.selection, isPreliminary(manifest, choice.selection));
+          const { selection } = choice;
+          const title = `${selectionTitle(selection, manifest !== null && isPreliminary(manifest, selection))}: ${rangeText(choice)}`;
           if (v === null) return [title, tf('conditions.noValue')];
           const met = within(v, choice.min, choice.max);
-          return [
-            title,
-            `${tf(met ? 'conditions.met' : 'conditions.notMet')} (${formatValue(v, unit)})`,
-          ];
+          const value = formatValue(v, mapMetric(selection.metric).unit);
+          return [title, `${tf(met ? 'conditions.met' : 'conditions.notMet')} (${value})`];
         }),
-        ...Object.keys(distances).map((id): [string, string] => [
-          layerText(id, distances[id] ?? 0),
+        ...distances.map(([id, km]): [string, string] => [
+          `${placeText(id)} ${limitText(km)}`,
           tf('conditions.onMap'),
         ]),
       ];
-    },
-
-    /** Back to value mode: the condition layers go and the value colours show again. */
-    clear(): void {
-      removeLayers(0);
-      zoneOutline.set(null);
-      map.setPaintProperty(layer.fill, 'fill-opacity', FILL_OPACITY);
-      stats = [];
-      distances = {};
     },
   };
 }

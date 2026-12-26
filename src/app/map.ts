@@ -10,10 +10,10 @@ import type { Level } from '../core/level.ts';
 import {
   BASEMAP_STYLE_URL,
   HATCH_IMAGE,
-  areaSource,
   fallbackStyle,
   levelLayers,
   withAreas,
+  type AreaSources,
   type Colouring,
 } from '../map/style.ts';
 
@@ -43,7 +43,7 @@ export interface AreaMap {
   recolour(colours: Colouring): void;
   /** Moves the view so the box [west, south, east, north] is in sight. */
   fitArea(bbox: [number, number, number, number]): void;
-  /** Clicks, colours and the highlight go to the areas of `level`; clears the highlight. */
+  /** Shows the areas of `level` instead of the other level's; clears the highlight. */
   setLevel(level: Level): void;
   /** Resolves when the style has first loaded, so layers can be added. */
   ready: Promise<void>;
@@ -73,8 +73,10 @@ function hatchImage(): { width: number; height: number; data: Uint8Array } {
 export function createMap(options: {
   container: HTMLElement;
   basemap: StyleSpecification | null;
-  tilesUrl: string;
-  vintage: number;
+  /** The areas of each level that the site has. */
+  sources: AreaSources;
+  /** The level shown first, in `colours`. */
+  level: Level;
   colours: Colouring;
   onAreaClick: (code: string | null, featureId: number | null) => void;
   /** Where the map opens; the whole of Finland when not given. */
@@ -82,13 +84,13 @@ export function createMap(options: {
   /** Called with the view after every pan or zoom has ended. */
   onMoveEnd?: (view: MapView) => void;
 }): AreaMap {
-  const source = areaSource(options.tilesUrl, options.vintage);
-  const style = options.basemap
-    ? withAreas(options.basemap, source, options.colours)
-    : fallbackStyle(source, options.colours);
+  const { basemap, sources, colours, container } = options;
+  const style = basemap
+    ? withAreas(basemap, sources, options.level, colours)
+    : fallbackStyle(sources, options.level, colours);
   const view = options.initialView ?? DEFAULT_VIEW;
   const map = new maplibregl.Map({
-    container: options.container,
+    container,
     style,
     center: [view.lon, view.lat],
     zoom: view.zoom,
@@ -109,11 +111,20 @@ export function createMap(options: {
   });
   map.addControl(new maplibregl.NavigationControl({ showCompass: false }));
   map.addControl(new maplibregl.AttributionControl({ compact: false }));
+  // The attribution's height depends on the screen width and on the layers in use; what sits above it
+  // follows it.
+  const attribution = container.querySelector('.maplibregl-ctrl-bottom-right');
+  if (attribution) {
+    new ResizeObserver(() => {
+      const { height } = attribution.getBoundingClientRect();
+      document.documentElement.style.setProperty('--attribution-height', `${height}px`);
+    }).observe(attribution);
+  }
 
   // A linked area can be selected before the style has loaded; its highlight waits for the style.
   let styleLoaded = false;
   let selected: number | null = null;
-  let level: Level = 'pno';
+  let level = options.level;
   let ids = levelLayers(level);
   const highlight = (id: number, on: boolean) =>
     map.setFeatureState({ source: ids.source, sourceLayer: ids.source, id }, { selected: on });
@@ -155,17 +166,32 @@ export function createMap(options: {
   function setLevel(next: Level): void {
     select(null);
     level = next;
+    for (const l of ['kunta', 'pno'] as const) {
+      const { fill, noData, line, selected: outline } = levelLayers(l);
+      for (const id of [fill, noData, line, outline]) {
+        if (map.getLayer(id)) {
+          map.setLayoutProperty(id, 'visibility', l === level ? 'visible' : 'none');
+        }
+      }
+    }
     ids = levelLayers(level);
   }
 
   function fitArea([west, south, east, north]: [number, number, number, number]): void {
+    // An open panel on a wide screen covers the left edge of the map.
+    const edge = document.getElementById('panel')?.getBoundingClientRect();
+    const covered = edge && container.clientWidth > 900 ? edge.right : 0;
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     map.fitBounds(
       [
         [west, south],
         [east, north],
       ],
-      { padding: 40, maxZoom: 12, duration: reduced ? 0 : 600 },
+      {
+        padding: { top: 40, right: 40, bottom: 40, left: covered + 40 },
+        maxZoom: 12,
+        duration: reduced ? 0 : 600,
+      },
     );
   }
 

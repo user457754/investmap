@@ -10,6 +10,7 @@ import type {
 } from 'maplibre-gl';
 
 import { NO_DATA_COLOUR, OUTSIDE, OUTSIDE_COLOUR, type Classification } from '../core/classify.ts';
+import type { Level } from '../core/level.ts';
 import { t } from '../i18n/index.ts';
 
 export const BASEMAP_STYLE_URL = 'https://tiles.openfreemap.org/styles/positron';
@@ -98,70 +99,100 @@ export function colouring(classification: Classification, ids: readonly number[]
   return { colour, noData: hatch };
 }
 
-/** The value colours' opacity; conditions mode sets it to 0 so the areas stay clickable. */
+/** The value colours' opacity over the basemap. */
 export const FILL_OPACITY = 0.75;
 
-export function areaLayers(
-  colours: Colouring = NO_COLOURING,
-  level = SOURCE_ID,
-): LayerSpecification[] {
+/** The levels in the map's style, bottom first. */
+const LEVELS = ['kunta', 'pno'] as const satisfies readonly Level[];
+/** The area borders, bottom first: what fades places goes below the first one in the style. */
+export const AREA_BORDERS: readonly string[] = LEVELS.map((l) => levelLayers(l).line);
+
+/** The area source of each level that the site has data for. */
+export type AreaSources = Partial<Record<Level, VectorSourceSpecification>>;
+
+/** One level's layers: the colours with the hatch, and the borders with the selected area's. */
+function areaLayers(
+  level: Level,
+  colours: Colouring,
+  shown: boolean,
+): { fills: LayerSpecification[]; lines: LayerSpecification[] } {
   const ids = levelLayers(level);
-  const base = { source: ids.source, 'source-layer': ids.source } as const;
-  return [
-    {
-      id: ids.fill,
-      type: 'fill',
-      ...base,
-      paint: { 'fill-color': colours.colour, 'fill-opacity': FILL_OPACITY },
-    },
-    {
-      id: ids.noData,
-      type: 'fill',
-      ...base,
-      filter: colours.noData,
-      paint: { 'fill-pattern': HATCH_IMAGE, 'fill-opacity': 0.75 },
-    },
-    {
-      id: ids.line,
-      type: 'line',
-      ...base,
-      paint: {
-        'line-color': '#3d4f61',
-        'line-opacity': 0.6,
-        'line-width': ['interpolate', ['linear'], ['zoom'], 4, 0.3, 10, 1],
+  const base = {
+    source: ids.source,
+    'source-layer': ids.source,
+    layout: { visibility: shown ? 'visible' : 'none' },
+  } as const;
+  return {
+    fills: [
+      {
+        id: ids.fill,
+        type: 'fill',
+        ...base,
+        paint: { 'fill-color': colours.colour, 'fill-opacity': FILL_OPACITY },
       },
-    },
-    {
-      id: ids.selected,
-      type: 'line',
-      ...base,
-      paint: {
-        'line-color': '#a63c00',
-        'line-width': 2.5,
-        'line-opacity': ['case', SELECTED, 1, 0],
+      {
+        id: ids.noData,
+        type: 'fill',
+        ...base,
+        filter: colours.noData,
+        paint: { 'fill-pattern': HATCH_IMAGE, 'fill-opacity': 0.75 },
       },
-    },
-  ];
+    ],
+    lines: [
+      {
+        id: ids.line,
+        type: 'line',
+        ...base,
+        paint: {
+          'line-color': '#3d4f61',
+          'line-opacity': 0.6,
+          'line-width': ['interpolate', ['linear'], ['zoom'], 4, 0.3, 10, 1],
+        },
+      },
+      {
+        id: ids.selected,
+        type: 'line',
+        ...base,
+        paint: {
+          'line-color': '#a63c00',
+          'line-width': 2.5,
+          'line-opacity': ['case', SELECTED, 1, 0],
+        },
+      },
+    ],
+  };
 }
 
 /**
- * Returns a copy of `style` with the postal code areas added below the first label (symbol)
- * layer, so that place names stay readable. Without symbol layers the areas go on top.
+ * Returns a copy of `style` with the areas of every level in `sources` added below the first label
+ * (symbol) layer, so that place names stay readable; without symbol layers they go on top. Only
+ * `level` is visible, in `colours`: the map loads no tiles for a level that is not. All fills are
+ * below all borders, so what fades places fits between them at either level.
  */
 export function withAreas(
   style: StyleSpecification,
-  source: VectorSourceSpecification,
+  sources: AreaSources,
+  level: Level = 'pno',
   colours: Colouring = NO_COLOURING,
 ): StyleSpecification {
+  const own = LEVELS.filter((l) => sources[l]).map((l) =>
+    areaLayers(l, l === level ? colours : NO_COLOURING, l === level),
+  );
   const layers = [...style.layers];
   const at = layers.findIndex((l) => l.type === 'symbol');
-  layers.splice(at >= 0 ? at : layers.length, 0, ...areaLayers(colours));
-  return { ...style, sources: { ...style.sources, [SOURCE_ID]: source }, layers };
+  layers.splice(
+    at >= 0 ? at : layers.length,
+    0,
+    ...own.flatMap((l) => l.fills),
+    ...own.flatMap((l) => l.lines),
+  );
+  return { ...style, sources: { ...style.sources, ...sources }, layers };
 }
 
-/** A style with only a background and the postal code areas, for when the basemap is unavailable. */
+/** A style with only a background and the areas, for when the basemap is unavailable. */
 export function fallbackStyle(
-  source: VectorSourceSpecification,
+  sources: AreaSources,
+  level: Level = 'pno',
   colours: Colouring = NO_COLOURING,
 ): StyleSpecification {
   return withAreas(
@@ -170,7 +201,8 @@ export function fallbackStyle(
       sources: {},
       layers: [{ id: 'background', type: 'background', paint: { 'background-color': '#eef2f6' } }],
     },
-    source,
+    sources,
+    level,
     colours,
   );
 }

@@ -4,13 +4,13 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 
+import { idle, open, PNO } from './controls.ts';
 import { SOURCE_ID, SOURCE_LAYER } from '../src/map/style.ts';
 
 const JYVASKYLA_KESKUS: [number, number] = [25.7473, 62.2416];
 const SEARCH_FILE = /\/data\/search\.[0-9a-f]{8}\.json$/;
 
 interface SearchMap {
-  loaded(): boolean;
   isMoving(): boolean;
   getCenter(): { lng: number; lat: number };
   getZoom(): number;
@@ -26,26 +26,12 @@ type E2eWindow = { __investmap?: { map: SearchMap } };
 
 interface Session {
   errors: string[];
-  searchRequests: string[];
+  searchRequests: () => string[];
 }
 
-async function openMap(page: Page): Promise<Session> {
-  const session: Session = { errors: [], searchRequests: [] };
-  const local = new URL(test.info().project.use.baseURL ?? '').host;
-  page.on('pageerror', (error) => session.errors.push(error.message));
-  page.on('request', (request) => {
-    if (SEARCH_FILE.test(request.url())) session.searchRequests.push(request.url());
-  });
-  await page.route('**/*', (route) => {
-    const url = new URL(route.request().url());
-    // fallback() lets a test's own earlier route (a failing search file) see the request.
-    return url.host === local ? route.fallback() : route.abort();
-  });
-  await page.goto('/?e2e');
-  await page.waitForFunction(
-    () => (window as unknown as E2eWindow).__investmap?.map.loaded() === true,
-  );
-  return session;
+async function openMap(page: Page, link = PNO): Promise<Session> {
+  const { errors, requests } = await open(page, link);
+  return { errors, searchRequests: () => requests.filter((path) => SEARCH_FILE.test(path)) };
 }
 
 function selectedState(page: Page, id: number): Promise<boolean> {
@@ -72,10 +58,10 @@ test('the search file loads on first focus, and choosing 40100 shows and frames 
 }) => {
   const session = await openMap(page);
   await expect(input(page)).toBeVisible();
-  expect(session.searchRequests).toEqual([]);
+  expect(session.searchRequests()).toEqual([]);
 
   await input(page).focus();
-  await expect.poll(() => session.searchRequests.length).toBe(1);
+  await expect.poll(() => session.searchRequests().length).toBe(1);
   await input(page).fill('40100');
   await expect(options(page).first()).toHaveText('40100 Jyväskylä Keskus, Jyväskylä');
   await expect(input(page)).toHaveAttribute('aria-expanded', 'true');
@@ -98,7 +84,7 @@ test('the search file loads on first focus, and choosing 40100 shows and frames 
   expect(
     await page.evaluate(() => (window as unknown as E2eWindow).__investmap?.map.getZoom()),
   ).toBeLessThanOrEqual(12);
-  expect(session.searchRequests).toHaveLength(1);
+  expect(session.searchRequests()).toHaveLength(1);
   expect(session.errors).toEqual([]);
 });
 
@@ -208,8 +194,39 @@ test('without the search file, search still finds codes and chooses without movi
   await expect(page.getByText('Ruotsinkieliset nimet eivät ole nyt haettavissa.')).toBeHidden();
 });
 
+test('in the tab "Kunnat" a name, a postal code and a place name suggest their municipality once', async ({
+  page,
+}) => {
+  const manifest = (await (await page.request.get('/data-manifest.json')).json()) as object;
+  test.skip(!('kunta' in manifest), 'the build has no municipality series');
+  const session = await openMap(page, '');
+  await input(page).fill('jyväs');
+  await expect(options(page).filter({ hasText: 'Jyväskylä' })).toHaveCount(1);
+  await expect(options(page).first()).toHaveText('Jyväskylä');
+  await input(page).fill('tikkakoski');
+  await expect(options(page).first()).toContainText('Jyväskylä');
+  await expect(options(page).first()).toContainText('Tikkakoski');
+  await input(page).fill('40100');
+  await expect(options(page)).toHaveCount(1);
+  await options(page).first().click();
+  await expect(page.locator('#area-panel-list')).toContainText('Jyväskylä (179)');
+  // The map moves to the whole municipality.
+  await idle(page);
+  const zoom = await page.evaluate(() =>
+    (window as unknown as E2eWindow).__investmap?.map.getZoom(),
+  );
+  expect(zoom).toBeGreaterThan(6);
+  expect(zoom).toBeLessThan(10);
+  expect(session.errors).toEqual([]);
+});
+
 test.describe('on a desktop screen', () => {
-  test.use({ viewport: { width: 1280, height: 800 }, isMobile: false, hasTouch: false });
+  test.use({
+    viewport: { width: 1280, height: 800 },
+    deviceScaleFactor: 1,
+    isMobile: false,
+    hasTouch: false,
+  });
 
   test('the search box sits above the controls and a click chooses', async ({ page }) => {
     await openMap(page);

@@ -1,48 +1,65 @@
 # InvestMap
 
-A browser-based map of Finnish postal code areas, in Finnish (Sijoituskartta). The map colours
-every postal code area of the whole country by a statistic: price per m² and number of transactions
-of old dwellings by dwelling type, population, mean and median income, households, average household
-size and dwellings, for every year Statistics Finland publishes. It also shows figures calculated
-from them: the yearly change of prices and population, the age structure, household types, tenure
-and the share of dwellings in blocks of flats. Prices and numbers of transactions can also be shown
-by quarter, and free-market rents (rent per m² and its annual change) are quarterly only; Statistics
-Finland publishes these only for price and rent areas and cities, so every postal code area in such
-an area shows that area's value, marked as such, and the rest are drawn as having no quarterly data
-at that level. Tapping an area shows its postal code, name, municipality and the value of the
-selected statistic.
+A browser-based map of Finnish municipalities and postal code areas, in Finnish (Sijoituskartta).
+The panel at the left has a tab for each level: "Kunnat", which the page opens with, compares
+municipalities, and "Postinumeroalueet" goes on to the postal code areas at the same place on the
+map. In each tab the user chooses:
 
-InvestMap shows statistics. It is not investment advice. The page says so at all times: in the
-side panel on wide screens, and as one line at the bottom edge of the map on phones.
+- **One statistic that colours the map** ("Näytä kartalla"), such as price per m² or number of
+  transactions of old dwellings by dwelling type, rent, population, income, households and
+  dwellings, and figures calculated from them, such as yearly change and age structure. Net
+  migration, the employment rate and the crime rate are offered for municipalities only.
+- **Any number of conditions** ("Ehdot"): limits on statistics, and the greatest distance by road
+  to a grocery shop, school, daycare, station or stop. Places that miss a condition fade, and
+  places that meet all of them get an outline. For municipalities the only distance is that to a
+  railway station, since the other places are found in practically every municipality.
 
-The "Tietoa aineistosta" (about the data) button, in the side panel or under "Valinnat" on phones,
-opens a view that lists every Statistics Finland table and classification the map uses, with its
-id and, for tables, Statistics Finland's last update date; the licence and the basemap's sources;
-the known limitations of the data (suppressed values, prices published for only some areas,
-quarterly data by price and rent area, statistical postal code areas and changing area divisions);
-and a privacy note. Its dates come from the site's own data, written by the build from the
-statistics lock file: the date the statistics release was made (from its tag) and the newest update
-date among the tables. The app never contacts Statistics Finland.
+The menus list both in the same order: prices and rents, demand, housing and construction,
+services, public transport and safety. A choice that the other tab does not have comes back when
+the user returns. On wide screens the panel folds to a strip at the left edge, and the legend moves
+onto the map; on phones the panel is under "Valinnat".
+
+Quarterly prices and rents are published only for price and rent areas and cities, so every postal
+code area in such an area shows that area's value, marked as such, and the rest are drawn as having
+no quarterly data at that level. Tapping an area shows its name, its value, whether it meets each
+condition, and all its figures and charts.
+
+The legend's info button lists the source of each statistic in use, and opens "Tietoa aineistosta"
+(about the data): every table and classification the map uses, with its id and, for tables,
+Statistics Finland's last update date; the licences and the basemap's sources; the known
+limitations of the data (suppressed values, prices published for only some areas, quarterly data by
+price and rent area, statistical postal code areas and changing area divisions); a privacy note;
+and the notice that InvestMap shows statistics and is not investment advice. Its dates come from
+the site's own data, written by the build from the statistics lock file. The app never contacts
+Statistics Finland.
 
 An area can also be found by searching: by postal code, by its Finnish or Swedish name or a word
-of it, or by municipality. Choosing a suggestion shows the area as if it had been tapped and
-brings it into view. Letters with or without Nordic marks match the same (`toolo` finds Töölö).
+of it, or by municipality. In the tab "Kunnat" the same words suggest the municipality. Choosing a
+suggestion shows the area as if it had been tapped and brings it into view. Letters with or without
+Nordic marks match the same (`toolo` finds Töölö).
 
-The address keeps the view, so it can be shared or bookmarked. The hash holds the statistic, the
-dwelling type, the period, the selected area and the map position:
+The address keeps the view, so it can be shared or bookmarked. The hash holds the level, the
+statistic on the map, the conditions, the selected area and the map position:
 
 ```text
-#v=1&m=price_m2&dt=row&y=2024&pno=40100&map=11/62.2420/25.7470
+#v=3&lvl=pno&c=price_m2.flat2&f=price_m2.flat2:-2500,income_median:26606-&pno=40100&shops=5&map=11/62.2420/25.7470
 ```
 
-`v` is the link format version, `m` the statistic, `dt` the dwelling type (only for statistics by
-dwelling type), `y` a year (`2024`) or a quarter (`2026Q3`), `pno` the postal code of the selected
-area (only when one is selected) and `map` the zoom, latitude and longitude. The hash is updated
-in place as the view changes, without adding browser history entries. Each value is checked on
-its own: an unknown statistic or dwelling type gives the default one, a period without data the
-nearest one, a postal code that no longer exists no selection, and a map position outside Finland
-the whole country; the rest of the link is still used. Links without `v` are read as version 1,
-and every later version of the format keeps reading version 1 links.
+- `v` is the link format version and `lvl` the level, `kunta` or `pno`.
+- `c` is the statistic on the map, with its dwelling type (`price_m2.flat2`) and `.q` for quarterly
+  data. The latest period is always shown.
+- `f` lists the statistic conditions, each with its limits as `min-max`; either can be left out.
+- `shops`, `school`, `upper`, `daycare`, `rail`, `metro`, `tram` and `bus` are the distances in
+  kilometres; one that is not offered opens as the nearest one that is.
+- `pno` or `kunta` is the code of the selected area, `view=table` opens the table, and `map` is the
+  zoom, latitude and longitude.
+
+The hash is updated in place as the view changes, without adding browser history entries. Each
+value is checked on its own: an unknown statistic gives the default one, an area that no longer
+exists no selection, and a map position outside Finland the whole country; the rest of the link is
+still used. Links of the versions 1 and 2 keep working and are rewritten in the current format:
+their first statistic colours the map, and those with a limit become conditions. A link without a
+level is of the postal code areas.
 
 The site is static: it is built into `dist/` and served from Cloudflare Workers static assets.
 There is no server code, no cookies and no third-party scripts.
@@ -51,8 +68,9 @@ There is no server code, no cookies and no third-party scripts.
 
 Requires Node 26 (see `.nvmrc`) and [tippecanoe](https://github.com/felt/tippecanoe) v2.53.0 on
 the `PATH` for the map tiles (CI builds it from the tag's source), and GDAL's `ogr2ogr` with
-SpatiaLite (Debian/Ubuntu: `gdal-bin`), which cuts the distance layers' zones along the postal code
-areas. The cut takes a few minutes and is kept in `.cache/shop-split/`, one file per layer.
+SpatiaLite (Debian/Ubuntu: `gdal-bin`), which cuts the distance layers' zones along the area
+borders. The cut takes about ten minutes for each of the large layers and is kept in
+`.cache/shop-split/`, one file per layer.
 
 ```sh
 npm ci

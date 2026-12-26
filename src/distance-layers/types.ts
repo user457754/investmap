@@ -4,14 +4,10 @@
 // of its own (shops.ts, schools.ts, daycares.ts, rail.ts), loaded with the overlay.
 
 export interface DistanceLayerTexts {
-  /** Next to the switch while the layer's tiles load. */
-  loading: string;
   /** Label of the distance control. */
   distance: string;
   /** The distance as the control's value text, e.g. "7 km". */
   km(km: number): string;
-  /** The layer's part of the legend line, e.g. "ruokakauppa alle 5 km". */
-  within(km: number): string;
   /** Title of the list of places in view, without and with its count. */
   list: string;
   listCount(count: number): string;

@@ -16,6 +16,12 @@ import {
   withUnit,
 } from './format.ts';
 
+/** What fading or the outline means, shown while a condition has an effect. */
+export interface LegendMark {
+  kind: 'faded' | 'outline';
+  label: string;
+}
+
 export interface LegendModel {
   title: string;
   classes: { colour: string; label: string }[];
@@ -25,7 +31,9 @@ export interface LegendModel {
   /** Quarterly data: the areas outside every price or rent area, and what the values are. */
   outside?: string;
   note?: string;
+  /** The source line of the popup behind the info button. */
   source: string;
+  marks?: LegendMark[];
 }
 
 export interface LegendOptions {
@@ -76,14 +84,26 @@ export function legendModel(
         }
       : {}),
     ...(note ? { note } : {}),
-    source: t(sourceMessage(source, derived), {
-      table: source,
-      year: formatPeriod(selection.period),
-    }),
+    source: sourceText(selection, source, derived),
   };
 }
 
-/** The source line: the building register for building figures, else Statistics Finland's table. */
+const sourceText = (selection: Selection, source: string, derived: boolean): string =>
+  t(sourceMessage(source, derived), { table: source, year: formatPeriod(selection.period) });
+
+/** The source line of a statistic: its publisher, table, period and licence. */
+export function sourceLine(selection: Selection): string {
+  const metric = mapMetric(selection.metric);
+  const frequency = selection.period.length > 4 ? 'quarter' : 'year';
+  // Quarterly price change is published, not derived.
+  return sourceText(
+    selection,
+    metric.sources[frequency] ?? '',
+    metric.derived === true && frequency === 'year',
+  );
+}
+
+/** The source message: the building register for building figures, else Statistics Finland's table. */
 function sourceMessage(source: string, derived: boolean) {
   if (source === BUILDING_SOURCE) return 'legend.sourceBuildings';
   return derived ? 'legend.sourceDerived' : 'legend.source';

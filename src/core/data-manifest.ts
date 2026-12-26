@@ -114,6 +114,8 @@ export interface LayerTiles {
    * the other layers, or longer for older releases.
    */
   minKm: number;
+  /** The longest of the offered distances the release has a band for: 5 or 10 km. */
+  maxKm: number;
   /** The name of the zones' tile layer, when it is not `zones`: in tiles that layers share. */
   zones?: string;
 }
@@ -245,6 +247,14 @@ function parseMetric(id: MetricId, json: unknown): ManifestMetric {
     ...(dwellingTypes ? { dwellingTypes } : {}),
     series,
   };
+}
+
+export const KUNTA_TILES_PATH = /^data\/t-kunta-[0-9a-f]{8}\/\{z\}\/\{x\}\/\{y\}\.pbf$/;
+
+/** The municipality tiles' URL template, or undefined when the site has no municipality data. */
+export function kuntaTiles(manifest: DataManifest): string | undefined {
+  const tiles = (manifest.kunta as { tiles?: unknown } | undefined)?.tiles;
+  return typeof tiles === 'string' && KUNTA_TILES_PATH.test(tiles) ? tiles : undefined;
 }
 
 export function parseManifest(json: unknown): DataManifest {
@@ -441,12 +451,14 @@ function layerFields(json: Record<string, unknown>): Partial<Record<LayerId, Lay
     const layer = json[id];
     if (layer === undefined) continue;
     if (!isObject(layer)) invalid();
-    // Manifests from before band 0.5 have no `minKm`: their shortest band is 1 km.
-    const { tiles, minKm = 1, zones } = layer;
+    // Manifests from before band 0.5 have no `minKm`: their shortest band is 1 km. Those without
+    // `maxKm` have bands to 5 km at least.
+    const { tiles, minKm = 1, maxKm = 5, zones } = layer;
     if (typeof tiles !== 'string' || !LAYER_TILES_PATH.test(tiles)) invalid();
     if (minKm !== 0.25 && minKm !== 0.5 && minKm !== 1) invalid();
+    if (maxKm !== 5 && maxKm !== 10) invalid();
     if (zones !== undefined && zones !== `${id}-zones`) invalid();
-    layers[id] = { tiles, minKm, ...(zones === undefined ? {} : { zones }) };
+    layers[id] = { tiles, minKm, maxKm, ...(zones === undefined ? {} : { zones }) };
   }
   return layers;
 }

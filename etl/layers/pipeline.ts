@@ -22,7 +22,7 @@ import {
 import { createInterface } from 'node:readline';
 import { join } from 'node:path';
 
-import { distanceLayer } from '../../src/core/distance-layers.ts';
+import { dataSteps } from '../../src/core/distance-layers.ts';
 import {
   checkNetwork,
   checkPlaces,
@@ -282,8 +282,7 @@ async function runLayer<P extends LayerPoint>(
 ): Promise<LayerRun<P>> {
   const { graph, index, grid } = shared;
   const { step } = options;
-  const steps = distanceLayer(layer.id)?.steps;
-  if (steps === undefined) throw new Error(`layer ${layer.id} has no distances`);
+  const steps = dataSteps(layer.id);
   const longest = Math.max(...steps);
   const points = layer.points(ctx);
   const projected = points.map((p) => {

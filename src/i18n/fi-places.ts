@@ -5,7 +5,6 @@
 import { format, type Params } from './index.ts';
 
 export const fiPlaces = {
-  'school.within': 'peruskoulu alle {distance}',
   'school.list': 'Näkyvät peruskoulut',
   'school.listCount': 'Näkyvät peruskoulut ({count})',
   'school.listMore': 'Näytetään {shown} / {total} peruskoulua.',
@@ -13,7 +12,6 @@ export const fiPlaces = {
   'school.none': 'Näkymässä ei ole peruskouluja.',
   'school.countAnnounce': '{count} peruskoulua näkymässä',
   'school.unnamed': 'Nimetön koulu',
-  'upper.within': 'lukio alle {distance}',
   'upper.list': 'Näkyvät lukiot',
   'upper.listCount': 'Näkyvät lukiot ({count})',
   'upper.listMore': 'Näytetään {shown} / {total} lukiota.',
@@ -21,7 +19,6 @@ export const fiPlaces = {
   'upper.none': 'Näkymässä ei ole lukioita.',
   'upper.countAnnounce': '{count} lukiota näkymässä',
   'upper.unnamed': 'Nimetön lukio',
-  'daycare.within': 'päiväkoti alle {distance}',
   'daycare.list': 'Näkyvät päiväkodit',
   'daycare.listCount': 'Näkyvät päiväkodit ({count})',
   'daycare.listMore': 'Näytetään {shown} / {total} päiväkotia.',

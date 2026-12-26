@@ -5,6 +5,7 @@
 
 import { t } from '../i18n/index.ts';
 import type { TableState, TableView } from '../table/view.ts';
+import { byId } from './dom.ts';
 
 export interface TableSwitchOptions {
   /** The map's container, hidden while the table is shown. */
@@ -34,19 +35,14 @@ export interface TableSwitch {
   markSelected(code: string | null): void;
 }
 
-function byId<T extends HTMLElement>(id: string): T {
-  const el = document.getElementById(id);
-  if (!el) throw new Error(`#${id} missing from the page`);
-  return el as T;
-}
-
 export function createTableSwitch(options: TableSwitchOptions): TableSwitch {
   const button = byId<HTMLButtonElement>('table-open');
   const error = byId<HTMLElement>('table-error');
   const root = byId<HTMLElement>('table-view');
   const panel = byId<HTMLElement>('panel');
   const main = root.parentElement;
-  const toggle = document.getElementById('controls-toggle');
+  const toggle = byId('controls-toggle');
+  const openButton = byId('panel-open');
   button.textContent = t('table.open');
 
   let view: TableView | null = null;
@@ -112,8 +108,9 @@ export function createTableSwitch(options: TableSwitchOptions): TableSwitch {
     root.hidden = true;
     options.map.hidden = false;
     options.onMapShown();
-    // On narrow screens the button is in the folded controls; focus goes to their toggle then.
-    if (focus) (button.checkVisibility() ? button : (toggle ?? button)).focus();
+    // The button may be folded away; focus goes to the one that opens the panel then.
+    const visible = [button, toggle, openButton].find((b) => b.checkVisibility());
+    if (focus) visible?.focus();
     options.onToggle();
   }
 

@@ -36,7 +36,7 @@ describe('the layers of places', () => {
     );
   });
 
-  test('every layer has its definition, its switch texts and OpenStreetMap in its attribution', () => {
+  test('every layer has its definition, its texts and OpenStreetMap in its attribution', () => {
     assert.deepEqual(
       LAYERS.map((l) => l.id),
       DISTANCE_LAYERS.map((l) => l.id),
@@ -48,16 +48,9 @@ describe('the layers of places', () => {
     }
   });
 
-  test('the legend and the list name what the layer shows', () => {
-    assert.equal(schoolLayer.texts.within(3), 'peruskoulu alle 3 km');
-    assert.equal(upperLayer.texts.within(10), 'lukio alle 10 km');
-    assert.equal(daycareLayer.texts.within(0.5), 'päiväkoti alle 500 m');
+  test('the list names what the layer shows', () => {
     assert.equal(upperLayer.texts.listCount(4), 'Näkyvät lukiot (4)');
-    assert.equal(railLayer.texts.within(5), 'juna-asema alle 5 km');
-    assert.equal(metroLayer.texts.within(1), 'metroasema alle 1 km');
-    assert.equal(tramLayer.texts.within(0.5), 'raitiovaunupysäkki alle 500 m');
     assert.equal(tramLayer.texts.listCount(4), 'Näkyvät raitiovaunupysäkit (4)');
-    assert.equal(busLayer.texts.within(0.25), 'bussipysäkki alle 250 m');
     assert.equal(busLayer.texts.km(0.25), '250 m');
     assert.equal(busLayer.texts.zoomIn, 'Lähennä nähdäksesi bussipysäkit');
   });

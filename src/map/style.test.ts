@@ -5,6 +5,7 @@ import type { StyleSpecification } from 'maplibre-gl';
 
 import { NO_DATA_COLOUR, OUTSIDE_COLOUR, classify, classifyZones } from '../core/classify.ts';
 import {
+  AREA_BORDERS,
   FILL_LAYER,
   HATCH_IMAGE,
   LINE_LAYER,
@@ -53,7 +54,7 @@ describe('map style', () => {
   });
 
   test('areas go below the first label layer of the basemap', () => {
-    const style = withAreas(basemap(), SOURCE);
+    const style = withAreas(basemap(), { pno: SOURCE });
     assert.deepEqual(
       style.layers.map((l) => l.id),
       ['background', 'water', 'road', ...AREA_LAYERS, 'place_label', 'poi_label'],
@@ -61,16 +62,35 @@ describe('map style', () => {
     assert.deepEqual(Object.keys(style.sources), ['openmaptiles', SOURCE_ID]);
   });
 
+  test('both levels: only the shown one is visible, and every fill is below every border', () => {
+    const style = withAreas(basemap(), { pno: SOURCE, kunta: SOURCE }, 'kunta');
+    const own = style.layers.filter((l) => /^(pno|kunta)-/.test(l.id));
+    assert.deepEqual(
+      own.map((l) => [l.id, l.layout?.visibility]),
+      [
+        ['kunta-fill', 'visible'],
+        ['kunta-nodata', 'visible'],
+        ['pno-fill', 'none'],
+        ['pno-nodata', 'none'],
+        ['kunta-line', 'visible'],
+        ['kunta-selected', 'visible'],
+        ['pno-line', 'none'],
+        ['pno-selected', 'none'],
+      ],
+    );
+    assert.deepEqual(AREA_BORDERS, ['kunta-line', 'pno-line']);
+  });
+
   test('the basemap style itself is not modified', () => {
     const original = basemap();
-    withAreas(original, SOURCE);
+    withAreas(original, { pno: SOURCE });
     assert.deepEqual(original, basemap());
   });
 
   test('without label layers the areas go on top', () => {
     const style = withAreas(
       { version: 8, sources: {}, layers: [{ id: 'bg', type: 'background' }] },
-      SOURCE,
+      { pno: SOURCE },
     );
     assert.deepEqual(
       style.layers.map((l) => l.id),
@@ -79,7 +99,7 @@ describe('map style', () => {
   });
 
   test('the fallback style has only a background and the areas, with no external URLs', () => {
-    const style = fallbackStyle(SOURCE);
+    const style = fallbackStyle({ pno: SOURCE });
     assert.deepEqual(
       style.layers.map((l) => l.id),
       ['background', ...AREA_LAYERS],
@@ -90,7 +110,9 @@ describe('map style', () => {
   });
 
   test('all area layers read the pno layer of the pno source', () => {
-    for (const layer of fallbackStyle(SOURCE).layers.filter((l) => AREA_LAYERS.includes(l.id))) {
+    for (const layer of fallbackStyle({ pno: SOURCE }).layers.filter((l) =>
+      AREA_LAYERS.includes(l.id),
+    )) {
       assert.ok('source' in layer && layer.source === SOURCE_ID, layer.id);
       assert.ok('source-layer' in layer && layer['source-layer'] === 'pno', layer.id);
     }
@@ -133,7 +155,7 @@ describe('colouring', () => {
   });
 
   test('the fallback style has the coloured fill and the hatch layer', () => {
-    const style = fallbackStyle(SOURCE, c);
+    const style = fallbackStyle({ pno: SOURCE }, 'pno', c);
     const fill = style.layers.find((l) => l.id === FILL_LAYER);
     const hatch = style.layers.find((l) => l.id === NO_DATA_LAYER);
     assert.ok(fill && 'paint' in fill);
@@ -144,7 +166,7 @@ describe('colouring', () => {
   });
 
   test('the selected area is not filled with another colour', () => {
-    const fill = fallbackStyle(SOURCE, c).layers.find((l) => l.id === FILL_LAYER);
+    const fill = fallbackStyle({ pno: SOURCE }, 'pno', c).layers.find((l) => l.id === FILL_LAYER);
     assert.ok(!JSON.stringify(fill).includes('selected'));
   });
 });
@@ -164,7 +186,7 @@ describe('colouring of quarterly data', () => {
     return expr.at(-1);
   };
 
-  test('an area outside every price area is light grey, without hatch', () => {
+  test('an area outside every price area is a flat grey, without hatch', () => {
     assert.equal(colourOf(140), OUTSIDE_COLOUR);
   });
 

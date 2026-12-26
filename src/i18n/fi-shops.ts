@@ -5,14 +5,9 @@
 import { format, type Params } from './index.ts';
 
 export const fiShops = {
-  'shops.loading': 'Ladataan…',
   'shops.distance': 'Etäisyys tietä pitkin',
   'shops.km': '{km} km',
   'shops.m': '{m} m',
-  'shops.within': 'ruokakauppa alle {distance}',
-  // The legend line of every distance layer; {places} joins the layers that are on.
-  'layers.legend': 'Kirkas alue: {places} tietä pitkin',
-  'layers.and': '{first} ja {last}',
   'shops.list': 'Näkyvät kaupat',
   'shops.listCount': 'Näkyvät kaupat ({count})',
   'shops.listMore': 'Näytetään {shown} / {total} kauppaa.',
@@ -33,7 +28,7 @@ export const fiShops = {
     'Etäisyys on laskettu autolla ajettavia yleisiä teitä pitkin. Yksisuuntaisuutta ei ole otettu huomioon.',
   'about.shops.limit.ferries': 'Lautat lasketaan matkan pituuden mukaan ilman odotusaikaa.',
   'about.shops.limit.land':
-    'Kirkkaina näkyvät vain alueet, jotka ovat enintään 300 metrin päässä tiestä; kauempana tiestä alue himmennetään.',
+    'Ehto voi täyttyä vain alueilla, jotka ovat enintään 300 metrin päässä tiestä; kauempana tiestä kartta on haalea.',
   'about.shops.limit.finland':
     'Mukana ovat vain Suomessa olevat kaupat. Rajan takana olevia kauppoja ei lasketa.',
   'about.shops.limit.osm':

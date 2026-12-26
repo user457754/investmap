@@ -7,11 +7,12 @@ import type { DataManifest } from '../core/data-manifest.ts';
 import type { Selection } from '../core/selection.ts';
 import { t } from '../i18n/index.ts';
 import { announcement, detailsRows } from '../map/details-text.ts';
+import { byId } from './dom.ts';
 
 /** What the panel shows: the area, its value on the map, and the selection that value is of. */
 export interface PanelView {
   area: Area;
-  /** The value on the map, as label and value lines. */
+  /** The value on the map and the conditions, as label and value lines. */
   rows: [string, string][];
   selection: Selection;
 }
@@ -40,12 +41,6 @@ export interface DetailsOptions {
   onClose: () => void;
   /** Called when the sheet is expanded, so that the folded controls can close. */
   onExpand?: () => void;
-}
-
-function byId<T extends HTMLElement>(id: string): T {
-  const el = document.getElementById(id);
-  if (!el) throw new Error(`#${id} missing from the page`);
-  return el as T;
 }
 
 type PanelModule = typeof import('../panel/panel.ts');

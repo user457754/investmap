@@ -1,12 +1,11 @@
 // A distance layer's map source and style layers. Pure functions, no DOM and no MapLibre runtime.
 //
-// The zone tiles hold non-overlapping bands: one polygon set per step of the layer (250 and
-// 500 m, from data releases that have them, then every whole km to the layer's maximum), and the next band for
-// the rest of Finland (from data releases that have it). While a
-// layer is on at X km, every band beyond X is covered with a neutral dimming fill; inside X the
-// statistics colours are untouched. Each layer has its own dimming fill, so where several
-// layers are on, their dimming adds up and only the places within every layer's distance stay
-// bright. Changing the distance only changes a filter.
+// The zone tiles hold non-overlapping bands: one polygon set per step of the layer, and the next band
+// for the rest of Finland (from data releases that have it). While a layer is on at X km, every band
+// beyond X is covered with a light fill, so it fades; inside X the statistic's colours are
+// untouched. Each layer has its own cover, so only the places within every layer's distance keep
+// their colours. A second fill that cannot be seen holds the bands within X, which the outline of
+// the places that meet every condition is worked out from. Changing the distance only changes filters.
 
 import type {
   CircleLayerSpecification,
@@ -18,32 +17,29 @@ import type {
   VectorSourceSpecification,
 } from 'maplibre-gl';
 
+import { AREA_BORDERS } from '../map/style.ts';
 import type { DistanceLayer, DotShape } from './types.ts';
 
 /** The tiles' zoom range, the same for every distance layer. */
 export const TILE_ZOOM = { min: 4, max: 10 } as const;
 
 /**
- * The dimming: a neutral grey, so it shifts no statistics colour towards another class's hue. At
- * 0.45 one layer's dimming keeps the classes apart, and two layers' (about 0.7 together) still
- * read as darker than one.
+ * The cover over the places that miss a condition: light enough that no faded colour looks like a
+ * class of the legend (see colour-difference.test.ts), and thin enough to show the map below.
  */
-export const DIM_COLOUR = '#808080';
-export const DIM_OPACITY = 0.45;
+export const COVER_COLOUR = '#f1f1f1';
+export const COVER_OPACITY = 0.92;
 
-/**
- * Conditions mode: every met condition adds one translucent layer of this purple, which no
- * statistics palette uses, and the places that meet every condition get an amber outline.
- */
-export const COUNT_COLOUR = '#4a1486';
+/** The outline of the places that meet every condition. */
 export const OUTLINE_COLOUR = '#ffb000';
 export const OUTLINE_WIDTH = 2.5;
 
-/** Marks a layer's dots in the style, so that every layer's dimming goes below all dots. */
+/** Marks a layer's dots in the style, so that the outline goes below all dots. */
 const ROLE = 'distance-layer-role';
 
 export const sourceId = (layer: DistanceLayer): string => layer.id;
-export const dimLayerId = (layer: DistanceLayer): string => `${layer.id}-dim`;
+export const coverId = (id: string): string => `${id}-cover`;
+export const withinId = (id: string): string => `${id}-within`;
 export const dotLayerId = (layer: DistanceLayer): string => `${layer.id}-dot`;
 
 export function layerSource(layer: DistanceLayer, tilesUrl: string): VectorSourceSpecification {
@@ -56,26 +52,34 @@ export function layerSource(layer: DistanceLayer, tilesUrl: string): VectorSourc
   };
 }
 
-/** The bands beyond `km`: everything the layer dims. */
-export function dimFilter(km: number): FilterSpecification {
-  return ['>', ['get', 'km'], km];
-}
+/** The bands beyond `km`: everything the layer fades. */
+export const beyondFilter = (km: number): FilterSpecification => ['>', ['get', 'km'], km];
 
-/** Conditions mode: the bands within `km`, where the layer's condition is met. */
-export function countFilter(km: number): ExpressionSpecification {
-  return ['<=', ['get', 'km'], km];
-}
+/** The bands within `km`, where the layer's condition is met. */
+export const withinFilter = (km: number): ExpressionSpecification => ['<=', ['get', 'km'], km];
 
-export function dimLayer(layer: DistanceLayer, km: number): FillLayerSpecification {
-  return {
-    id: dimLayerId(layer),
+/** The cover beyond the distance, and the unseen fill within it. */
+export function zoneLayers(layer: DistanceLayer, km: number): FillLayerSpecification[] {
+  const zones = {
     type: 'fill',
     source: sourceId(layer),
     'source-layer': layer.zonesLayer,
-    filter: dimFilter(km),
-    // No antialiasing, so the seams between neighbouring bands do not show as lines.
-    paint: { 'fill-color': DIM_COLOUR, 'fill-opacity': DIM_OPACITY, 'fill-antialias': false },
-  };
+  } as const;
+  return [
+    {
+      id: coverId(layer.id),
+      ...zones,
+      filter: beyondFilter(km),
+      // No antialiasing, so the seams between neighbouring bands do not show as lines.
+      paint: {
+        'fill-color': COVER_COLOUR,
+        'fill-opacity': COVER_OPACITY,
+        'fill-antialias': false,
+      },
+    },
+    // Fully transparent, so it costs no drawing, but the map can still be asked what is in it.
+    { id: withinId(layer.id), ...zones, filter: withinFilter(km), paint: { 'fill-opacity': 0 } },
+  ];
 }
 
 /** The name of a layer's dot image in the map's style; circles are drawn without one. */
@@ -170,10 +174,18 @@ const isDot = (l: StyleLayer): boolean =>
   (l.metadata as Record<string, unknown>)[ROLE] === 'dot';
 
 /**
- * Where a layer's style layers go: the dimming below the first label (symbol) layer and below
- * every layer's dots, the dots below the first label layer; dots drawn as symbols are no labels. So the statistics stay under the
- * dimming and place names above it. Undefined puts it on top (the fallback style has no labels).
+ * Where style layers go. The covers: over the statistic's colours and hatching, under the areas'
+ * borders and the selected area's outline. The outline of the places that meet everything: below
+ * every layer's dots. The dots: below the first label (symbol) layer; dots drawn as symbols are no
+ * labels. Undefined puts it on top (the fallback style has no labels).
  */
-export function beforeId(layers: readonly StyleLayer[], kind: 'dim' | 'dot'): string | undefined {
-  return layers.find((l) => (isDot(l) ? kind === 'dim' : l.type === 'symbol'))?.id;
+export function beforeId(
+  layers: readonly StyleLayer[],
+  kind: 'cover' | 'outline' | 'dot',
+): string | undefined {
+  if (kind === 'cover') {
+    const border = layers.find((l) => AREA_BORDERS.includes(l.id));
+    if (border) return border.id;
+  }
+  return layers.find((l) => (isDot(l) ? kind !== 'dot' : l.type === 'symbol'))?.id;
 }

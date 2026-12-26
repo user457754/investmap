@@ -1,8 +1,10 @@
-// Browser tests of the outline of the places that meet every condition when a distance layer is
-// on, read from the pixels of the screen, against the built site. Every request to another host is
-// aborted, as in map.spec.ts, so the map uses the fallback style.
+// Browser tests of the outline of the places that meet every condition when a distance is one, read
+// from the pixels of the screen, against the built site. Every request to another host is aborted,
+// as in map.spec.ts, so the map uses the fallback style.
 
 import { expect, test, type Page } from '@playwright/test';
+
+import { cardToggle, open, openCard } from './controls.ts';
 
 interface OutlineMap {
   loaded(): boolean;
@@ -24,7 +26,9 @@ interface OutlineMap {
 type E2eWindow = { __investmap?: { map: OutlineMap } };
 
 /** Population at least 0, which nearly every area has, and shops within 5 km, at Jyväskylä. */
-const VIEW = 'v=2&s=population:0-&shops=5&map=10/62.2416/25.7473';
+const VIEW = '#v=3&lvl=pno&c=population&f=population:0-&shops=5&map=10/62.2416/25.7473';
+/** The same at the Kunta level, where railway stations are the only distance. */
+const KUNTA = '#v=3&lvl=kunta&c=pop_change&f=pop_change:-100-&rail=2&map=11/62.2416/25.7473';
 const SWITCH = { timeout: 30_000 };
 
 // The default software rendering leaves white rectangles in some screenshots of the map.
@@ -32,19 +36,16 @@ test.use({ launchOptions: { args: ['--use-angle=swiftshader'] } });
 // Every point looked at is a query of the map, which takes a while on a slow machine.
 test.setTimeout(180_000);
 
-async function openMap(page: Page, hash: string, layers = ['shops']): Promise<string[]> {
-  const errors: string[] = [];
-  const local = new URL(test.info().project.use.baseURL ?? '').host;
-  page.on('pageerror', (error) => errors.push(error.message));
-  await page.route('**/*', (route) =>
-    new URL(route.request().url()).host === local ? route.fallback() : route.abort(),
-  );
-  await page.goto(`/?e2e#${hash}`);
-  await expect(page.locator('#legend-heading')).toHaveText(`${layers.length + 1} ehtoa`, SWITCH);
+async function openMap(
+  page: Page,
+  hash: string,
+  layers: readonly string[] = ['shops'],
+): Promise<string[]> {
+  const { errors } = await open(page, hash);
   await page.waitForFunction(
     (ids) => {
       const map = (window as unknown as E2eWindow).__investmap?.map;
-      return ids.every((id) => map?.getLayer(`${id}-dim`) !== undefined);
+      return ids.every((id) => map?.getLayer(`${id}-within`) !== undefined);
     },
     layers,
     SWITCH,
@@ -71,9 +72,9 @@ async function settle(page: Page): Promise<void> {
 /**
  * Compares the screen with the zones under it, on a grid of points 4 px apart in the middle of the
  * map. A point is met when it lies in a zone of every layer in `layers` within its distance and in an
- * area that meets the statistic. Returns how many places have the outline's colour near them, and how many were
- * looked at: `edge`, met points beside an unmet one, and `inner`, borders between two bands with
- * nothing unmet around. `partly` are points in only some layers' zones, with nothing met around.
+ * area that meets the statistic. Returns how many places have the outline's colour near them, and how
+ * many were looked at: `edge`, met points beside an unmet one, and `inner`, borders between two bands
+ * with nothing unmet around. `partly` are points in only some layers' zones, with nothing met around.
  */
 async function compare(page: Page, layers: readonly string[]) {
   // Only the map: the controls cover much of it on a phone.
@@ -117,15 +118,18 @@ async function compare(page: Page, layers: readonly string[]) {
       const bandsAt = (at: [number, number]): string | null => {
         const bands: unknown[] = [];
         for (const id of ids) {
-          const zone = map.queryRenderedFeatures(at, { layers: [`${id}-dim`] })[0];
+          const zone = map.queryRenderedFeatures(at, { layers: [`${id}-within`] })[0];
           if (!zone) return null;
           bands.push(zone.properties['km']);
         }
-        const area = map.queryRenderedFeatures(at, { layers: ['cond-0'] })[0];
-        return area ? bands.join() : null;
+        // The areas that miss the statistic are under its cover.
+        const missed =
+          map.getLayer('cond-cover') !== undefined &&
+          map.queryRenderedFeatures(at, { layers: ['cond-cover'] }).length > 0;
+        return missed ? null : bands.join();
       };
       const inSome = (at: [number, number]) =>
-        ids.some((id) => map.queryRenderedFeatures(at, { layers: [`${id}-dim`] }).length > 0);
+        ids.some((id) => map.queryRenderedFeatures(at, { layers: [`${id}-within`] }).length > 0);
       /** Looks at every pixel: a corner of an unmet place can fall between the grid's points. */
       const unmetNear = (x: number, y: number, r: number) => {
         for (let dy = -r; dy <= r; dy++) {
@@ -213,17 +217,23 @@ async function expectOutline(page: Page, layers: readonly string[] = ['shops']) 
 }
 
 test.describe('the outline with a distance layer', () => {
-  test.use({ viewport: { width: 1280, height: 800 }, isMobile: false, hasTouch: false });
+  test.use({
+    viewport: { width: 1280, height: 800 },
+    deviceScaleFactor: 1,
+    isMobile: false,
+    hasTouch: false,
+  });
 
-  for (const [level, link] of [
-    ['postal code', VIEW],
-    ['Kunta', `lvl=kunta&${VIEW}`],
+  for (const [name, link, layer] of [
+    ['At the postal code level', VIEW, 'shops'],
+    ['At the Kunta level', KUNTA, 'rail'],
+    ['Shops as the only condition', VIEW.replace('&f=population:0-', ''), 'shops'],
   ] as const) {
-    test(`At the ${level} level: along the 5 km edge, and not where two bands meet`, async ({
-      page,
-    }) => {
-      const errors = await openMap(page, link);
-      await expectOutline(page);
+    test(`${name}: along the edge, and not where two bands meet`, async ({ page }) => {
+      const manifest = (await (await page.request.get('/data-manifest.json')).json()) as object;
+      test.skip(!(layer in manifest), `built without the layer ${layer}`);
+      const errors = await openMap(page, link, [layer]);
+      await expectOutline(page, [layer]);
       expect(errors).toEqual([]);
     });
   }
@@ -237,9 +247,10 @@ test.describe('the outline with a distance layer', () => {
     await page.waitForTimeout(1000);
     expect(await draws()).toBe(0);
 
+    await openCard(page, 'shops');
     await page.locator('#shops-km').focus();
     await page.keyboard.press('ArrowLeft');
-    await expect(page.locator('#legend-note')).toContainText('alle 4 km');
+    await expect(cardToggle(page, 'shops')).toContainText('alle 4 km');
     await settle(page);
     await expectOutline(page);
     expect(await draws()).toBe(1);

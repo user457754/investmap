@@ -3,46 +3,61 @@ import { test } from 'node:test';
 
 import {
   DISTANCE_LAYERS,
-  distanceLayer,
-  isLayerKm,
-  layerSteps,
+  DISTANCE_STEPS,
   TRANSIT_IDS,
+  dataSteps,
+  distanceLayer,
+  layerSteps,
+  layersAt,
+  linkKm,
+  offeredKm,
+  type LayerId,
 } from './distance-layers.ts';
 
-const shops = distanceLayer('shops')!;
+const steps = (id: LayerId, minKm: number, maxKm: number) =>
+  layerSteps(distanceLayer(id)!, { minKm, maxKm });
 
-test('the shop layer offers 500 m and every whole km from 1 to 20, starting at 5 km', () => {
-  assert.deepEqual(shops.steps, [0.5, ...Array.from({ length: 20 }, (_, i) => i + 1)]);
-  assert.equal(shops.steps.length, 21);
-  assert.equal(shops.defaultKm, 5);
+test('the present data: shops from 500 m to 10 km, bus stops to 5 km, stations from 1 km', () => {
+  assert.deepEqual(steps('shops', 0.5, 10), [0.5, 1, 2, 3, 4, 5, 10]);
+  assert.deepEqual(steps('bus', 0.25, 5), [0.25, 0.5, 1, 2, 3, 4, 5]);
+  assert.deepEqual(steps('rail', 0.25, 5), [1, 2, 3, 4, 5]);
+  assert.deepEqual(steps('shops', 1, 10), [1, 2, 3, 4, 5, 10]);
 });
 
-test('only the steps are distances of the layer', () => {
-  for (const km of [0.5, 1, 7, 20]) assert.equal(isLayerKm(shops, km), true, String(km));
-  for (const km of [0, 1.5, 21, -1, '5', null])
-    assert.equal(isLayerKm(shops, km), false, String(km));
-});
-
-test('without a 500 m band the steps start at 1 km', () => {
-  assert.deepEqual(layerSteps(shops, 0.5), shops.steps);
-  assert.deepEqual(layerSteps(shops, 1), shops.steps.slice(1));
-  assert.equal(layerSteps(shops, 1)[0], 1);
-});
-
-test('public transport offers 250 m to 5 km, the other layers 500 m to 20 km', () => {
-  for (const { id, steps, defaultKm } of DISTANCE_LAYERS) {
-    const transit = ['rail', 'metro', 'tram', 'bus'].includes(id);
-    assert.deepEqual(
-      [steps[0], steps.at(-1), steps.length],
-      transit ? [0.25, 5, 7] : [0.5, 20, 21],
-    );
-    assert.ok(steps.includes(defaultKm), id);
+test('data with every distance: one list for all layers, stations from 1 km', () => {
+  for (const { id } of DISTANCE_LAYERS) {
+    const from = id === 'rail' ? 2 : 0;
+    assert.deepEqual(steps(id, 0.25, 10), DISTANCE_STEPS.slice(from), id);
   }
 });
 
-test('every public transport layer is a distance layer', () => {
-  assert.deepEqual(
-    DISTANCE_LAYERS.slice(-4).map((l) => l.id),
-    [...TRANSIT_IDS],
-  );
+test('every layer starts at a distance it offers', () => {
+  for (const { id, defaultKm } of DISTANCE_LAYERS) {
+    const transit = TRANSIT_IDS.some((t) => t === id);
+    assert.ok(steps(id, transit ? 0.25 : 0.5, transit ? 5 : 10).includes(defaultKm), id);
+  }
+});
+
+test('the bands of the data hold every distance offered from it', () => {
+  assert.equal(dataSteps('shops').at(-1), 20);
+  assert.deepEqual(dataSteps('bus'), [0.25, 0.5, 1, 2, 3, 4, 5]);
+  for (const km of steps('daycare', 0.5, 10)) assert.ok(dataSteps('daycare').includes(km));
+});
+
+test('a distance of a link: one of the list, or 10 km for a longer whole one', () => {
+  for (const km of DISTANCE_STEPS) assert.equal(linkKm(km), km);
+  for (const km of [6, 7, 15, 20]) assert.equal(linkKm(km), 10, String(km));
+  for (const km of [0, 0.3, 1.5, 21, -1, NaN]) assert.equal(linkKm(km), undefined, String(km));
+});
+
+test('a distance the layer lacks becomes its shortest or longest', () => {
+  assert.equal(offeredKm(steps('rail', 0.25, 5), 0.5), 1);
+  assert.equal(offeredKm(steps('rail', 0.25, 5), 10), 5);
+  assert.equal(offeredKm(steps('bus', 0.25, 5), 0.25), 0.25);
+});
+
+test('municipalities have only the railway stations', () => {
+  const layers = { shops: 1, rail: 5, bus: 0.5 };
+  assert.deepEqual(layersAt(layers, 'kunta'), { rail: 5 });
+  assert.deepEqual(layersAt(layers, 'pno'), layers);
 });
