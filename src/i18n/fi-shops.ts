@@ -23,8 +23,9 @@ export const fiShops = {
   'shops.credit': '© OpenStreetMap contributors',
   'shops.close': 'Sulje',
   'about.shops.heading': 'Ruokakaupat',
+  // Without the distributor: the extract may come from a mirror, and the linked release names it.
   'about.shops.source':
-    'Ruokakauppojen sijainnit ja tiet: OpenStreetMap, Geofabrikin Suomen-aineisto {date}. Kauppoja on {count}.',
+    'Ruokakauppojen sijainnit ja tiet: OpenStreetMap, Suomen-aineisto {date}. Kauppoja on {count}.',
   'about.shops.licence': '© OpenStreetMap contributors, lisenssi ODbL 1.0.',
   'about.shops.release': 'Kauppa-aineiston julkaisu {tag}',
   'about.shops.limitsHeading': 'Kauppavyöhykkeiden rajoitukset',
