@@ -12,7 +12,7 @@ import { runProcess } from './build-data.ts';
 import {
   LAYER_TILE_ARGS,
   checkLayerAssets,
-  layerMinKm,
+  layerRange,
   readLayerRelease,
   splitZones,
   withMinZoom,
@@ -80,11 +80,11 @@ describe('layer tiles', () => {
     ]);
   });
 
-  test('the shortest distance is 0.5 km with band 0.5, and 1 km for releases without it', () => {
-    assert.equal(layerMinKm('shops', zonesText([0.5, ...ALL_KM, 21])), 0.5);
-    assert.equal(layerMinKm('shops', zonesText([...ALL_KM, 21])), 1);
-    assert.equal(layerMinKm('bus', zonesText([0.25, 0.5, 1, 2, 3, 4, 5, 21])), 0.25);
-    assert.equal(layerMinKm('rail', zonesText([0.5, ...ALL_KM, 21])), 0.5);
+  test('the shortest and longest distance of the list that the zones have bands for', () => {
+    const range = (kms: number[]) => layerRange(zonesText(kms));
+    assert.deepEqual(range([0.5, ...ALL_KM, 21]), { minKm: 0.5, maxKm: 10 });
+    assert.deepEqual(range([...ALL_KM, 21]), { minKm: 1, maxKm: 10 });
+    assert.deepEqual(range([0.25, 0.5, 1, 2, 3, 4, 5, 21]), { minKm: 0.25, maxKm: 5 });
   });
 
   test('public transport needs its bands to 5 km; those to 20 km of older releases are accepted', () => {
@@ -197,13 +197,14 @@ const collection = (features: { properties: object; geometry: object }[]) =>
 
 describe('cutting the zones along the postal code areas', () => {
   test(
-    'each band gets one piece per area it meets, with the area and municipality codes as numbers; sea is dropped',
+    'each distance gets one piece per area it meets, with the codes as numbers, and the land beyond all distances one per municipality; sea is dropped',
     { skip: HAS_OGR2OGR ? false : 'needs ogr2ogr (gdal-bin)' },
     async () => {
       const work = mkdtempSync(join(tmpdir(), 'split-'));
       try {
         // Two areas side by side, 00100 west and 00200 east; the 1 km band reaches over both and
-        // out to sea in the south, the 2 km band lies in the east area only.
+        // out to sea in the south, the 2 km band lies in the east area only. In the north the 7 km
+        // and 8 km bands meet, and the 15 km and 21 km bands.
         const areas = join(work, 'areas.geojson');
         writeFileSync(
           areas,
@@ -224,6 +225,10 @@ describe('cutting the zones along the postal code areas', () => {
           collection([
             { properties: { km: 1 }, geometry: square(25.05, 61.95, 25.15, 62.05) },
             { properties: { km: 2 }, geometry: square(25.16, 62.06, 25.19, 62.09) },
+            { properties: { km: 7 }, geometry: square(25.01, 62.06, 25.02, 62.07) },
+            { properties: { km: 8 }, geometry: square(25.02, 62.06, 25.03, 62.07) },
+            { properties: { km: 15 }, geometry: square(25.04, 62.06, 25.05, 62.07) },
+            { properties: { km: 21 }, geometry: square(25.05, 62.06, 25.06, 62.07) },
           ]),
         );
         const out = join(work, 'out.geojson');
@@ -231,7 +236,7 @@ describe('cutting the zones along the postal code areas', () => {
         const pieces = (
           JSON.parse(readFileSync(out, 'utf8')) as {
             features: {
-              properties: { km: number; pno: number; kunta: number };
+              properties: { km: number; pno: number | null; kunta: number };
               geometry: { type: string };
             }[];
           }
@@ -243,7 +248,9 @@ describe('cutting the zones along the postal code areas', () => {
           [
             [1, 100, 91, 'MultiPolygon'],
             [1, 200, 49, 'MultiPolygon'],
+            [10, 100, 91, 'MultiPolygon'],
             [2, 200, 49, 'MultiPolygon'],
+            [21, null, 91, 'MultiPolygon'],
           ],
         );
       } finally {

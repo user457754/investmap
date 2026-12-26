@@ -27,7 +27,7 @@ import type { StatsLock } from '../etl/normalise/lock.ts';
 import { parseManifest, parseSearchData } from '../src/core/data-manifest.ts';
 import { parseSources } from '../src/core/sources.ts';
 import { buildData, checkStatistics, checkTippecanoe, listFiles, type Run } from './build-data.ts';
-import { LAYER_TILE_ARGS, SHARED_TILE_BYTES } from './layer-tiles.ts';
+import { LAYER_TILE_ARGS, SHARED_TILE_BYTES, SPLIT_SQL } from './layer-tiles.ts';
 import { buildingBundleOf, buildingRelease, twoAreas } from './test-buildings.ts';
 import { DERIVED, inputsOf } from './derive.ts';
 import { MERGE_SQL } from './kunta-tiles.ts';
@@ -214,7 +214,8 @@ function fakeTools(version = 'tippecanoe v2.53.0', tileBytes = 'tile'): Run {
       // The areas loaded for the merge: the last argument is the input.
       if (args.includes('kunta') && args.includes('areas')) kuntaAreas = args.at(-1) ?? '';
       // The merged municipalities: the postal code areas' polygons grouped by municipality.
-      else if (args.includes(MERGE_SQL)) writeFileSync(args.at(-2) ?? '', merged(kuntaAreas));
+      else if (args.includes(MERGE_SQL) && kuntaAreas)
+        writeFileSync(args.at(-2) ?? '', merged(kuntaAreas));
       // The cut zones: the last but one argument is the output.
       else if (args.includes('-sql')) writeFileSync(args.at(-2) ?? '', SPLIT_ZONES);
       return Promise.resolve({ stdout: '', stderr: '' });
@@ -1409,7 +1410,7 @@ describe('build-data', () => {
     });
 
     assert.match(manifest.shops?.tiles ?? '', /^k\/[0-9a-f]{8}\/\{z\}\/\{x\}\/\{y\}\.pbf$/);
-    assert.deepEqual(Object.keys(manifest.shops ?? {}), ['tiles', 'minKm']);
+    assert.deepEqual(Object.keys(manifest.shops ?? {}), ['tiles', 'minKm', 'maxKm']);
     // The release has no band 0.5, so the distance control starts at 1 km.
     assert.equal(manifest.shops?.minKm, 1);
     assert.deepEqual(
@@ -1432,7 +1433,7 @@ describe('build-data', () => {
     const zonesPath = layers[0]?.slice('zones:'.length) ?? '';
     assert.match(zonesPath, /\.cache\/shop-split\/zones\.[0-9a-f]{16}\.geojson$/);
     assert.equal(readFileSync(zonesPath, 'utf8'), SPLIT_ZONES);
-    assert.deepEqual(ogr.filter((a) => a.includes('-sql')).length, 1);
+    assert.deepEqual(ogr.filter((a) => a.includes(SPLIT_SQL)).length, 1);
     await buildData({
       catalogue: STATS_CATALOGUE,
       root,
@@ -1443,7 +1444,7 @@ describe('build-data', () => {
         return tools(file, args);
       },
     });
-    assert.deepEqual(ogr.filter((a) => a.includes('-sql')).length, 1);
+    assert.deepEqual(ogr.filter((a) => a.includes(SPLIT_SQL)).length, 1);
     // The about view's sources file names the same release.
     assert.deepEqual(parseSources(readJson(join(distDir, manifest.sources ?? ''))).shops, {
       tag: SHOPS_TAG,
@@ -1518,7 +1519,7 @@ describe('build-data', () => {
         distDir,
         fetch: release.serving(serving(asset)),
         run: async (file, args) => {
-          if (file === 'ogr2ogr' && args.includes('-sql')) cuts += 1;
+          if (file === 'ogr2ogr' && args.includes(SPLIT_SQL)) cuts += 1;
           const result = await tools(file, args);
           if (file === 'tippecanoe' && args.includes('-L')) {
             tippecanoe.push(args);
