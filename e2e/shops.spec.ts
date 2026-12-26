@@ -383,7 +383,7 @@ test.describe('shop overlay on a desktop', () => {
     const about = page.getByRole('dialog', { name: 'Tietoa aineistosta' }).locator('.about-shops');
     await expect(about).toBeVisible();
     await expect(about).toContainText(
-      /OpenStreetMap, Geofabrikin Suomen-aineisto \d+\.\d+\.\d{4}\. Kauppoja on \d+\./,
+      /OpenStreetMap, Suomen-aineisto \d+\.\d+\.\d{4}\. Kauppoja on \d+\./,
     );
     await expect(about).toContainText('© OpenStreetMap contributors, lisenssi ODbL 1.0.');
     await expect(about).toContainText('vain Suomessa olevat kaupat');

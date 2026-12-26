@@ -100,7 +100,7 @@ describe('shop data in the about view', () => {
 
   test('Shop data listed: the source, the extract date, the count and the licence', () => {
     assert.deepEqual(about.sources, [
-      'Ruokakauppojen sijainnit ja tiet: OpenStreetMap, Geofabrikin Suomen-aineisto 18.12.2026. Kauppoja on 2824.',
+      'Ruokakauppojen sijainnit ja tiet: OpenStreetMap, Suomen-aineisto 18.12.2026. Kauppoja on 2824.',
       '© OpenStreetMap contributors, lisenssi ODbL 1.0.',
     ]);
     assert.deepEqual(about.release, {
