@@ -5,14 +5,13 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 
+import { idle as waitForIdle, open, openControls, PNO } from './controls.ts';
+
 const JYVASKYLA_KESKUS: [number, number] = [25.7473, 62.2416];
 const PANEL_CHUNK = /^\/assets\/panel-[^/]+\.js$/;
 const SERIES_FILE = /^\/data\/s\/\d{2}\.[0-9a-f]{8}\.json$/;
 
 interface PanelMap {
-  loaded(): boolean;
-  once(event: string, listener: () => void): void;
-  triggerRepaint(): void;
   jumpTo(options: { center: [number, number]; zoom: number }): void;
   project(lngLat: [number, number]): { x: number; y: number };
 }
@@ -24,38 +23,13 @@ type E2eWindow = { __investmap?: { map: PanelMap } };
 interface Session {
   errors: string[];
   /** Paths of the panel code and area series files requested. */
-  panelRequests: string[];
+  panelRequests: () => string[];
 }
 
-async function openMap(page: Page, hash = ''): Promise<Session> {
-  const session: Session = { errors: [], panelRequests: [] };
-  const local = new URL(test.info().project.use.baseURL ?? '').host;
-  page.on('pageerror', (error) => session.errors.push(error.message));
-  page.on('request', (request) => {
-    const path = new URL(request.url()).pathname;
-    if (PANEL_CHUNK.test(path) || SERIES_FILE.test(path)) session.panelRequests.push(path);
-  });
-  await page.route('**/*', (route) =>
-    new URL(route.request().url()).host === local ? route.fallback() : route.abort(),
-  );
-  await page.goto(`/?e2e${hash}`);
-  await page.waitForFunction(
-    () => (window as unknown as E2eWindow).__investmap?.map.loaded() === true,
-  );
-  return session;
-}
-
-function waitForIdle(page: Page): Promise<unknown> {
-  return page.evaluate(
-    () =>
-      new Promise<void>((resolve) => {
-        const map = (window as unknown as E2eWindow).__investmap?.map;
-        map?.once('idle', () => {
-          resolve();
-        });
-        map?.triggerRepaint();
-      }),
-  );
+async function openMap(page: Page, link = PNO): Promise<Session> {
+  const { errors, requests } = await open(page, link);
+  const own = (path: string) => PANEL_CHUNK.test(path) || SERIES_FILE.test(path);
+  return { errors, panelRequests: () => requests.filter(own) };
 }
 
 /** Centres the map on a point at street level and taps it. */
@@ -83,7 +57,7 @@ const body = (page: Page) => page.locator('#area-panel-body');
 const expand = (page: Page) => page.locator('#area-panel-expand');
 const figures = (page: Page) => page.locator('#area-panel .panel-figures');
 const charts = (page: Page) => page.locator('#area-panel .panel-charts');
-const link = (pno: string, rest = 's=price_m2.flat2') => `#v=2&${rest}&pno=${pno}`;
+const link = (pno: string, rest = 'c=price_m2.flat2') => `#v=3&lvl=pno&${rest}&pno=${pno}`;
 
 /** Expands the phone sheet, so the figures and charts are shown. */
 async function expandSheet(page: Page): Promise<void> {
@@ -106,7 +80,7 @@ test('Start-up without an area: no panel code or area series file is requested',
 }) => {
   const session = await openMap(page);
   await waitForIdle(page);
-  expect(session.panelRequests).toEqual([]);
+  expect(session.panelRequests()).toEqual([]);
   await expect(panel(page)).toBeHidden();
 });
 
@@ -132,7 +106,7 @@ test('40100: key figures with sources and years, context, and the series loaded 
   await expect(figure(page, 'Asukasmäärän muutos')).toContainText('laskettu, taulukko 12ey, 2024');
 
   // Another dwelling type reloads nothing: the prefix's file is fetched once.
-  expect(session.panelRequests.filter((p) => SERIES_FILE.test(p))).toHaveLength(1);
+  expect(session.panelRequests().filter((p) => SERIES_FILE.test(p))).toHaveLength(1);
   expect(session.errors).toEqual([]);
 });
 
@@ -140,7 +114,7 @@ test('40100: building figures with the year ungrouped, and Ryhti as their source
   page,
 }) => {
   await needsBuildings(page);
-  const session = await openMap(page, link('40100', 's=building_year_median'));
+  const session = await openMap(page, link('40100', 'c=building_year_median'));
   await expandSheet(page);
   await expect(figures(page).getByRole('heading', { name: 'Rakennukset' })).toBeVisible();
   await expect(figures(page).getByRole('heading', { name: 'Uudistuotanto' })).toBeVisible();
@@ -151,7 +125,9 @@ test('40100: building figures with the year ungrouped, and Ryhti as their source
   await expect(year).toContainText(/laskettu, Ryhti, Suomen ympäristökeskus, \d{4}/);
   await expect(year).not.toContainText('taulukko');
   await expect(figure(page, 'Tuleva tarjonta, % asuntokannasta')).toContainText(/\d\s%/);
-  await expect(page.locator('#legend-source')).toHaveText(
+  await openControls(page);
+  await page.locator('#info-open').click();
+  await expect(page.locator('#info')).toContainText(
     /Laskettu rakennustiedoista: Ryhti, Suomen ympäristökeskus, \d{4}, CC BY 4\.0/,
   );
   expect(session.errors).toEqual([]);
@@ -227,7 +203,7 @@ test('Series break: the sales chart marks 2019', async ({ page }) => {
 });
 
 test('the price chart follows the dwelling type', async ({ page }) => {
-  await openMap(page, link('40100', 's=price_m2.studio'));
+  await openMap(page, link('40100', 'c=price_m2.studio'));
   await expandSheet(page);
   await expect(charts(page).locator('figcaption').first()).toHaveText(
     'Neliöhinta, kerrostaloyksiöt',
@@ -246,7 +222,7 @@ test('Failed series file: the panel shows the area, its value and an error', asy
   await expect(body(page)).toContainText('Aluetietojen lataus epäonnistui');
 });
 
-test('Phone view: the tapped area fits in 40 % of the height above the disclaimer', async ({
+test('Phone view: the tapped area fits in 40 % of the height above the attribution', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 412, height: 839 });
@@ -257,9 +233,7 @@ test('Phone view: the tapped area fits in 40 % of the height above the disclaime
     /Postinumero\s*40100\s*Alue\s*Jyväskylä Keskus\s*Kunta\s*Jyväskylä/,
   );
   const sheet = await panel(page).boundingBox();
-  const disclaimer = page.locator('#disclaimer');
-  await expect(disclaimer).toBeVisible();
-  const line = await disclaimer.boundingBox();
+  const line = await page.locator('.maplibregl-ctrl-attrib').boundingBox();
   const controls = await page.locator('#panel').boundingBox();
   expect(sheet && line && controls).toBeTruthy();
   if (!sheet || !line || !controls) return;
@@ -325,7 +299,7 @@ test('wide screens: a long statistic label wraps and every value stays inside th
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await openMap(page, link('40100', 's=rent_m2.flat2.q'));
+  await openMap(page, link('40100', 'c=rent_m2.flat2.q'));
   const list = page.locator('#area-panel-list');
   await expect(list).toContainText('Vuokra €/m² (vapaarahoitteinen), kerrostalokaksiot');
   const box = await panel(page).boundingBox();

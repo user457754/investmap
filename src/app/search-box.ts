@@ -1,14 +1,12 @@
-// The area search box: a combobox with a list of suggestions. Matching runs at once on the area
-// index; the search file with Swedish names and bounding boxes is loaded on the first focus, and
-// the current text is matched again when it arrives. A failed load is retried on the next focus.
+// The area search box: a combobox with a list of suggestions from the open tab's source. Matching
+// runs at once on what is loaded; the rest (Swedish names, boxes, and in "Kunnat" the postal code
+// areas) is loaded on the first focus, and the current text is matched again when it arrives. A
+// failed load is retried on the next focus.
 
-import type { AreaIndex } from '../core/area-index.ts';
 import { parseSearchData, type SearchData } from '../core/data-manifest.ts';
 import { t } from '../i18n/index.ts';
 import { enterChoice, escapeAction, moveActive, searchable } from '../search/combobox.ts';
-import { createSearchIndex, search, type Match, type SearchIndex } from '../search/search.ts';
-
-export type Bbox = [number, number, number, number];
+import type { Bbox, SearchSource, Suggestion } from '../search/sources.ts';
 
 export async function loadSearchData(path: string, areaCount: number): Promise<SearchData> {
   const res = await fetch(new URL(`/${path}`, location.origin));
@@ -18,11 +16,13 @@ export async function loadSearchData(path: string, areaCount: number): Promise<S
 
 export interface SearchBoxOptions {
   root: HTMLElement;
-  index: AreaIndex;
-  /** Loads the search file; called on the first focus, and again after a failure. */
-  load: () => Promise<SearchData>;
   /** A suggestion was chosen; `bbox` is null when the search file is not available. */
-  onChoose: (code: string, bbox: Bbox | null, data?: SearchData) => void;
+  onChoose: (code: string, bbox: Bbox | null) => void;
+}
+
+export interface SearchBox {
+  /** Suggests the areas of another source, and empties the box. */
+  use(source: SearchSource): void;
 }
 
 const ANNOUNCE_DELAY_MS = 300;
@@ -33,8 +33,8 @@ function part<T extends HTMLElement>(root: HTMLElement, selector: string): T {
   return el;
 }
 
-export function createSearchBox(options: SearchBoxOptions): void {
-  const { root, index } = options;
+export function createSearchBox(options: SearchBoxOptions): SearchBox {
+  const { root } = options;
   const input = part<HTMLInputElement>(root, 'input');
   const label = part<HTMLLabelElement>(root, 'label');
   const list = part<HTMLUListElement>(root, '[role="listbox"]');
@@ -47,12 +47,13 @@ export function createSearchBox(options: SearchBoxOptions): void {
   empty.textContent = t('search.noResult');
   note.textContent = t('search.svUnavailable');
 
-  let searchIndex: SearchIndex = createSearchIndex(index);
-  let data: SearchData | null = null;
-  let loading: Promise<void> | null = null;
-  let matches: Match[] = [];
+  let source: SearchSource | null = null;
+  let loading: SearchSource | null = null;
+  let matches: Suggestion[] = [];
   let active = -1;
   let open = false;
+  /** The text is a chosen suggestion's or its list was closed: no list opens when the rest loads. */
+  let settled = false;
   let announceTimer: ReturnType<typeof setTimeout> | undefined;
 
   const optionId = (n: number) => `${list.id}-${n}`;
@@ -87,7 +88,8 @@ export function createSearchBox(options: SearchBoxOptions): void {
 
   function render(): void {
     const text = input.value;
-    matches = search(searchIndex, text);
+    settled = false;
+    matches = source?.find(text) ?? [];
     list.replaceChildren(
       ...matches.map((m, n) => {
         const li = document.createElement('li');
@@ -95,14 +97,13 @@ export function createSearchBox(options: SearchBoxOptions): void {
         li.setAttribute('role', 'option');
         li.setAttribute('aria-selected', 'false');
         const main = document.createElement('span');
-        main.textContent = `${m.code} ${index.names[m.i] ?? ''}, ${index.municipalities[m.i] ?? ''}`;
+        main.textContent = m.label;
         li.append(main);
-        const sv = data?.sv[m.i];
-        if (m.sv && sv) {
+        if (m.detail) {
           const second = document.createElement('span');
           second.className = 'search-sv';
-          second.lang = 'sv';
-          second.textContent = sv;
+          if (m.lang) second.lang = m.lang;
+          second.textContent = m.detail;
           li.append(second);
         }
         // mousedown, so the choice happens before the input loses focus and closes the list.
@@ -121,29 +122,30 @@ export function createSearchBox(options: SearchBoxOptions): void {
   function choose(n: number): void {
     const m = matches[n];
     if (!m) return;
-    input.value = `${m.code} ${index.names[m.i] ?? ''}`;
+    input.value = m.text;
+    settled = true;
     matches = [];
     list.replaceChildren();
     empty.hidden = true;
     setOpen(false);
-    options.onChoose(m.code, data?.bbox[m.i] ?? null, data ?? undefined);
+    options.onChoose(m.code, source?.box(m.code) ?? null);
   }
 
   function loadData(): void {
-    if (data || loading) return;
-    loading = options
+    const mine = source;
+    if (!mine || loading === mine) return;
+    loading = mine;
+    void mine
       .load()
+      .then(
+        () => true,
+        () => false,
+      )
       .then((loaded) => {
-        data = loaded;
-        searchIndex = createSearchIndex(index, loaded.sv);
-        note.hidden = true;
-        if (document.activeElement === input && input.value !== '') render();
-      })
-      .catch(() => {
-        note.hidden = false;
-      })
-      .finally(() => {
-        loading = null;
+        if (loading === mine) loading = null;
+        if (source !== mine) return;
+        note.hidden = loaded;
+        if (document.activeElement === input && input.value !== '' && !settled) render();
       });
   }
 
@@ -172,6 +174,7 @@ export function createSearchBox(options: SearchBoxOptions): void {
         e.preventDefault();
         e.stopPropagation();
         if (action === 'close') {
+          settled = true;
           setOpen(false);
         } else {
           input.value = '';
@@ -184,7 +187,19 @@ export function createSearchBox(options: SearchBoxOptions): void {
     }
   });
 
-  root.hidden = false;
+  return {
+    use(next) {
+      source = next;
+      input.value = '';
+      matches = [];
+      list.replaceChildren();
+      empty.hidden = true;
+      note.hidden = true;
+      setOpen(false);
+      root.hidden = false;
+      if (document.activeElement === input) loadData();
+    },
+  };
 }
 
 function countText(count: number): string {

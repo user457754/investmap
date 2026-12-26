@@ -2,15 +2,16 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
 import type { DataManifest, SeriesFiles } from './data-manifest.ts';
-import { changeChoice, firstChoice } from './filter-edits.ts';
+import { changeChoice, newCondition } from './filter-edits.ts';
 import {
   choiceText,
+  effective,
   hasLimit,
-  isConditions,
   parseChoices,
-  sortChoices,
+  statKey,
   type StatChoice,
 } from './filters.ts';
+import type { MetricId } from './map-metrics.ts';
 import { isPreliminary } from './selection.ts';
 
 function files(id: string, periods: (number | string)[], preliminary?: string[]): SeriesFiles {
@@ -73,37 +74,55 @@ const INCOME: StatChoice = {
 };
 
 describe('statistic choices', () => {
-  describe('mode', () => {
-    test('one statistic without a range, alone, is value mode', () => {
-      assert.equal(isConditions([PRICE], 0), false);
-    });
-
-    test('a range turns conditions mode on', () => {
-      assert.equal(isConditions([{ ...PRICE, max: 2500 }], 0), true);
+  describe('conditions', () => {
+    test('only a condition with a limit has an effect', () => {
       assert.equal(hasLimit({ ...PRICE, min: 0 }), true);
       assert.equal(hasLimit(PRICE), false);
+      const limited = { ...INCOME, min: 30000 };
+      assert.deepEqual(effective([PRICE, limited]), [limited]);
     });
 
-    test('a second statistic, or a distance layer with a statistic, is conditions mode', () => {
-      assert.equal(isConditions([PRICE, INCOME], 0), true);
-      assert.equal(isConditions([PRICE], 1), true);
+    test('a condition is identified by statistic, dwelling type and frequency', () => {
+      assert.equal(statKey({ ...PRICE.selection, period: '2026Q3' }), 'price_m2.flat2.q');
+      assert.equal(statKey(INCOME.selection), 'income_median');
     });
 
-    test('nothing ticked is value mode, with or without distance layers', () => {
-      assert.equal(isConditions([], 0), false);
-      assert.equal(isConditions([], 2), false);
+    test('two of one group, and one statistic with two dwelling types; a repeated one once', () => {
+      const text =
+        'income_mean:1-,price_m2.row:-2000,income_median:2-,price_m2.flat2,income_mean:9-';
+      assert.deepEqual(parseChoices(text, MANIFEST).map(choiceText), text.split(',').slice(0, 4));
+    });
+  });
+
+  describe('adding', () => {
+    const add = (metric: MetricId, conditions: StatChoice[] = [], colour = PRICE.selection) =>
+      newCondition(MANIFEST, metric, colour, conditions);
+
+    test('the statistic on the map gives its own dwelling type and frequency', () => {
+      const row = { ...PRICE.selection, dwellingType: 'row', period: '2026Q3' } as const;
+      assert.deepEqual(add('price_m2', [], row), { selection: row });
+    });
+
+    test('another statistic starts at its default type, latest year and no range', () => {
+      assert.deepEqual(add('income_median'), INCOME);
+      assert.deepEqual(add('price_m2', [], INCOME.selection), PRICE);
+      assert.equal(add('rent_m2'), null);
+    });
+
+    test('a statistic that is there gets its next dwelling type, until all are there', () => {
+      const conditions: StatChoice[] = [];
+      for (let c = add('price_m2'); c; c = add('price_m2', conditions)) conditions.push(c);
+      assert.deepEqual(conditions.map(choiceText), [
+        'price_m2.flat2',
+        'price_m2.row',
+        'price_m2.flat2.q',
+        'price_m2.row.q',
+      ]);
+      assert.equal(add('income_median', [{ ...INCOME, min: 1 }]), null);
     });
   });
 
   describe('latest period', () => {
-    test('a ticked group starts with its first statistic in its latest year, no range', () => {
-      assert.deepEqual(firstChoice(MANIFEST, 'prices'), PRICE);
-      assert.deepEqual(firstChoice(MANIFEST, 'income'), {
-        selection: { metric: 'income_mean', dwellingType: 'flat2', period: '2024' },
-      });
-      assert.equal(firstChoice(MANIFEST, 'rents'), null);
-    });
-
     test('quarterly data uses the latest quarter, marked preliminary', () => {
       const q = changeChoice(MANIFEST, PRICE, { frequency: 'quarter' });
       assert.deepEqual(q?.selection, {
@@ -147,10 +166,6 @@ describe('statistic choices', () => {
       ] satisfies StatChoice[]) {
         assert.deepEqual(parseChoices(choiceText(choice), MANIFEST), [choice], choiceText(choice));
       }
-    });
-
-    test('choices sort by group', () => {
-      assert.deepEqual(sortChoices([INCOME, PRICE]), [PRICE, INCOME]);
     });
   });
 });

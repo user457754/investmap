@@ -3,12 +3,14 @@
 // data/layers.lock.json. The railway stations, metro stations and tram stops share one tile set,
 // since the site can hold only so many files; every other layer has its own. Each layer has:
 //   layer `zones`: (`<id>-zones` in the shared tiles) non-overlapping road distance bands,
-//                  property `km` with the layer's distances, and 21 for the rest of Finland (the
-//                  shortest and 21 from releases that have them), cut along the postal code area borders,
-//                  with each piece's area in `pno` (the area tiles' feature id) and its
-//                  municipality in `kunta` (the municipality tiles' feature id), so that the map
-//                  can outline a band only inside chosen areas or municipalities; pieces outside
-//                  every area (sea) are dropped
+//                  property `km` with the distances the map offers, and 21 for the rest of
+//                  Finland. The bands within the longest distance are cut along the postal code
+//                  area borders, with each piece's area in `pno` (the area tiles' feature id) and
+//                  its municipality in `kunta` (the municipality tiles' feature id), so that the
+//                  map can outline a band only inside chosen areas or municipalities. The rest is
+//                  never outlined: it is cut along the municipalities only, without `pno`, which
+//                  keeps the far zooms' tiles within the size limit. Pieces outside every area
+//                  (sea) are dropped
 //   layer `<id>`:  the layer's places with the release's fields (for shops `type`, `id`, `name`
 //                  and `chain`), from zoom 8, the bus stops from zoom 10
 // The assets are downloaded and checked against the lock file like the statistics bundle, and
@@ -40,9 +42,11 @@ import {
   type LayersLockAsset,
 } from '../etl/layers/lock.ts';
 import type { Run } from './build-data.ts';
+import { MERGE_SQL } from './kunta-tiles.ts';
 import type { LayerTiles } from '../src/core/data-manifest.ts';
 import {
-  distanceLayer,
+  dataSteps,
+  DISTANCE_STEPS,
   LAYER_IDS,
   LAYER_STEPS,
   TRANSIT_IDS,
@@ -192,8 +196,6 @@ const inside = (lon: unknown, lat: unknown): boolean =>
   lat >= LAT_RANGE[0] &&
   lat <= LAT_RANGE[1];
 
-/** The distances a layer offers. */
-const stepsOf = (id: LayerId): readonly number[] => distanceLayer(id)?.steps ?? LAYER_STEPS;
 /** The band of the places beyond the layer's longest distance, or further than 300 m from a road. */
 export const BEYOND_BAND = 21;
 /**
@@ -209,16 +211,18 @@ export function zoneBands(zonesText: string): Set<number> {
   return bands;
 }
 
-/** The shortest of the layer's distances the zones have a band for: older releases lack the first. */
-export function layerMinKm(id: LayerId, zonesText: string): number {
+/** The shortest and the longest of the offered distances that the zones have a band for. */
+export function layerRange(zonesText: string): { minKm: number; maxKm: number } {
   const bands = zoneBands(zonesText);
-  return stepsOf(id).find((km) => bands.has(km)) ?? 1;
+  const covered = DISTANCE_STEPS.filter((km) => bands.has(km));
+  return { minKm: covered[0] ?? 1, maxKm: covered.at(-1) ?? 1 };
 }
 
 /**
  * Checks a layer's unpacked data against the lock file: the number of places, every place a point
- * in Finland with an id, and a zone for every whole km the layer offers; the bands below 1 km and
- * the band beyond the last distance are optional. Returns the problems, each naming the layer; empty when it passes.
+ * in Finland with an id, and a zone for every whole km the pipeline makes for the layer; the bands
+ * below 1 km and the band beyond the last distance are optional. Returns the problems, each naming
+ * the layer; empty when it passes.
  */
 export function checkLayerAssets(
   { id, count }: Pick<LockedLayer, 'id' | 'count'>,
@@ -249,7 +253,7 @@ export function checkLayerAssets(
     problems.push(`${id}: ${bad.length} places are not points in Finland with an id`);
   }
   const bands = zoneBands(zonesText);
-  const missing = stepsOf(id).filter((km) => Number.isInteger(km) && !bands.has(km));
+  const missing = dataSteps(id).filter((km) => Number.isInteger(km) && !bands.has(km));
   if (missing.length > 0)
     problems.push(`${id}: no zone for ${missing.map((km) => `${km} km`).join(', ')}`);
   // Band 21 covers the rest of Finland; releases before it lack it, and then places beyond the
@@ -272,22 +276,37 @@ export function withMinZoom(id: LayerId, pointsText: string): string {
   return JSON.stringify(json);
 }
 
-/**
- * The SQL that cuts the zone bands along the postal code area borders: each band and area that
- * meet give one piece, found through the areas' spatial index, with the codes of the area and its
- * municipality as numbers.
- */
-export const SPLIT_SQL =
-  'SELECT z.km AS km, CAST(a.posti_alue AS INTEGER) AS pno, CAST(a.kunta AS INTEGER) AS kunta, ' +
-  'ST_Intersection(z.GEOMETRY, a.GEOMETRY) AS geometry ' +
-  'FROM zones z JOIN areas a ON a.ROWID IN (' +
-  "SELECT ROWID FROM SpatialIndex WHERE f_table_name = 'areas' AND search_frame = z.GEOMETRY) " +
-  'WHERE ST_Intersects(z.GEOMETRY, a.GEOMETRY)';
+/** Cuts the zones that meet `bands` along the shapes of `table`, one piece per `band` and shape. */
+const cutSql = (table: string, band: string, pno: string, bands: string): string =>
+  `SELECT ${band} AS km, ${pno} AS pno, CAST(a.kunta AS INTEGER) AS kunta, ` +
+  'ST_Union(ST_Intersection(z.GEOMETRY, a.GEOMETRY)) AS geometry ' +
+  `FROM zones z JOIN ${table} a ON a.ROWID IN (` +
+  `SELECT ROWID FROM SpatialIndex WHERE f_table_name = '${table}' AND search_frame = z.GEOMETRY) ` +
+  `WHERE ${bands} AND ST_Intersects(z.GEOMETRY, a.GEOMETRY) GROUP BY 1, a.ROWID`;
+
+const LONGEST_STEP = Math.max(...DISTANCE_STEPS);
 
 /**
- * Cuts the zones in `zonesPath` along the areas in `areasPath` (GeoJSON with `posti_alue` and `kunta`) into
- * `outPath`, with GDAL's ogr2ogr and SpatiaLite: both are loaded into one database in `work`, and
- * the pieces written one part each, with 5 decimals (about 1 m).
+ * The SQL that cuts the zone bands, found through the shapes' spatial index. The bands up to the
+ * longest distance are cut along the postal code areas, one piece per distance the map offers, with
+ * the codes of the area and its municipality as numbers. Everything beyond it only fades, whatever
+ * area it is in, so it is one band cut along the municipalities. Fewer and larger pieces keep the
+ * tiles small; in a tile that is too big, the small pieces are lost and leave gaps.
+ */
+export const SPLIT_SQL =
+  cutSql(
+    'areas',
+    `CAST(CASE ${DISTANCE_STEPS.map((km) => `WHEN z.km <= ${km} THEN ${km}`).join(' ')} END AS REAL)`,
+    'CAST(a.posti_alue AS INTEGER)',
+    `z.km <= ${LONGEST_STEP}`,
+  ) +
+  ' UNION ALL ' +
+  cutSql('municipalities', `CAST(${BEYOND_BAND} AS REAL)`, 'NULL', `z.km > ${LONGEST_STEP}`);
+
+/**
+ * Cuts the zones in `zonesPath` along the areas in `areasPath` (GeoJSON with `posti_alue` and `kunta`)
+ * and their municipalities into `outPath`, with GDAL's ogr2ogr and SpatiaLite: all are loaded into
+ * one database in `work`, and the pieces written one part each, with 5 decimals (about 1 m).
  */
 export async function splitZones(
   run: Run,
@@ -297,10 +316,15 @@ export async function splitZones(
   work: string,
 ): Promise<void> {
   const db = join(work, 'split.sqlite');
+  const municipalities = join(work, 'municipalities.geojson');
+  const polygons = ['-nlt', 'MULTIPOLYGON'];
   rmSync(db, { force: true });
+  rmSync(outPath, { force: true });
+  rmSync(municipalities, { force: true });
   await run('ogr2ogr', ['-f', 'SQLite', '-dsco', 'SPATIALITE=YES', '-nln', 'zones', db, zonesPath]);
   await run('ogr2ogr', ['-update', '-nln', 'areas', '-select', 'posti_alue,kunta', db, areasPath]);
-  rmSync(outPath, { force: true });
+  await run('ogr2ogr', ['-f', 'GeoJSON', '-sql', MERGE_SQL, ...polygons, municipalities, db]);
+  await run('ogr2ogr', ['-update', '-nln', 'municipalities', ...polygons, db, municipalities]);
   await run('ogr2ogr', [
     '-f',
     'GeoJSON',
@@ -308,8 +332,7 @@ export async function splitZones(
     SPLIT_SQL,
     '-nln',
     'zones',
-    '-nlt',
-    'MULTIPOLYGON',
+    ...polygons,
     '-explodecollections',
     '-lco',
     'COORDINATE_PRECISION=5',
@@ -387,7 +410,7 @@ export async function buildLayerTiles(
 
   // Every layer is checked before any tiles are made.
   const problems: string[] = [];
-  const minKm = new Map<LayerId, number>();
+  const ranges = new Map<LayerId, ReturnType<typeof layerRange>>();
   for (const layer of release.layers) {
     const text = async (asset: LayersLockAsset): Promise<string> => {
       const cache = join(options.root, '.cache', 'layers-release');
@@ -400,7 +423,7 @@ export async function buildLayerTiles(
     const own = checkLayerAssets(layer, points, zones);
     problems.push(...own);
     if (own.length > 0) continue;
-    minKm.set(layer.id, layerMinKm(layer.id, zones));
+    ranges.set(layer.id, layerRange(zones));
     writeFileSync(join(work, `${layer.id}.points.geojson`), withMinZoom(layer.id, points));
     writeFileSync(join(work, `${layer.id}.zones.geojson`), zones);
   }
@@ -438,7 +461,7 @@ export async function buildLayerTiles(
     for (const { id } of layers) {
       out[id] = {
         tiles: `k/${hash}/{z}/{x}/{y}.pbf`,
-        minKm: minKm.get(id) ?? 1,
+        ...(ranges.get(id) ?? { minKm: 1, maxKm: 5 }),
         ...(SHARED.includes(id) ? { zones: zonesName(id) } : {}),
       };
     }

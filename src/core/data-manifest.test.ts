@@ -347,7 +347,7 @@ describe('sources file', () => {
 });
 
 describe('shop overlay', () => {
-  const SHOPS = { tiles: 'k/0123abcd/{z}/{x}/{y}.pbf', minKm: 0.5 };
+  const SHOPS = { tiles: 'k/0123abcd/{z}/{x}/{y}.pbf', minKm: 0.5, maxKm: 10 };
 
   test('the manifest may name the shop tiles', () => {
     assert.deepEqual(parseManifest({ ...MANIFEST, shops: SHOPS }).shops, SHOPS);
@@ -359,6 +359,11 @@ describe('shop overlay', () => {
   test('the shortest distance is 0.25, 0.5 or 1 km, and 1 km for manifests before it', () => {
     assert.equal(parseManifest({ ...MANIFEST, shops: { ...SHOPS, minKm: 1 } }).shops?.minKm, 1);
     assert.equal(parseManifest({ ...MANIFEST, shops: { tiles: SHOPS.tiles } }).shops?.minKm, 1);
+    // Without the longest distance, only what every release has.
+    assert.equal(parseManifest({ ...MANIFEST, shops: { tiles: SHOPS.tiles } }).shops?.maxKm, 5);
+    for (const maxKm of [0, 4, 20, '10', null]) {
+      assert.throws(() => parseManifest({ ...MANIFEST, shops: { ...SHOPS, maxKm } }));
+    }
     assert.equal(parseManifest({ ...MANIFEST, bus: { ...SHOPS, minKm: 0.25 } }).bus?.minKm, 0.25);
     for (const minKm of [0, 2, '0.5', null]) {
       assert.throws(
@@ -370,7 +375,7 @@ describe('shop overlay', () => {
   });
 
   test('the manifest may name the tiles of every layer; an unknown layer is left out', () => {
-    const school = { tiles: 'k/89abcdef/{z}/{x}/{y}.pbf', minKm: 0.5 };
+    const school = { tiles: 'k/89abcdef/{z}/{x}/{y}.pbf', minKm: 0.5, maxKm: 5 };
     const manifest = parseManifest({ ...MANIFEST, shops: SHOPS, school, other: school });
     assert.deepEqual(manifest.shops, SHOPS);
     assert.deepEqual(manifest.school, school);

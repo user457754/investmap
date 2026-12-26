@@ -1,5 +1,4 @@
-/* A distance layer's distance control, legend line, list of places and popup; loaded with the
-   overlay. */
+/* A distance layer's distance control, list of places and popup; loaded with the overlay. */
 
 .dlayer-distance {
   display: flex;
@@ -14,29 +13,10 @@
   font-weight: 600;
 }
 
-.dlayer input[type='range'] {
+#cond-list .dlayer input[type='range'] {
   width: 100%;
   margin: 0.1rem 0 0;
   accent-color: var(--dot);
-}
-
-.dlayer-legend {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  margin: 0.2rem 0 0;
-  font-size: 0.75rem;
-}
-
-/* A statistics colour as it is, with a place's dot, beside the same colour dimmed. */
-.dlayer-swatch {
-  flex: none;
-  width: 1.4rem;
-  height: 0.8rem;
-  border: 1px solid #8c9aa8;
-  background:
-    radial-gradient(circle at 25% 50%, var(--dot) 0 0.2rem, #fff 0.2rem 0.3rem, transparent 0.3rem),
-    linear-gradient(90deg, #41b6c4 50%, #5d9ea5 50%);
 }
 
 .dlayer-list {

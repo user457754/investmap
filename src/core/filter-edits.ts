@@ -1,14 +1,20 @@
-// Changes of the ticked statistics from the controls: ticking a group, and choosing another
-// statistic, dwelling type or frequency in it. Each gives the latest period and no range. They
-// load with the range code (see filters/range.ts), since they are needed only once the user
-// changes something. Pure, so the rules can be tested without a DOM.
+// Changes of the statistics from the controls: adding a condition, and choosing another dwelling type
+// or frequency for one. Each gives the latest period and no range. They load with the code for
+// conditions, since they are needed only once there is one. Pure, so the rules can be tested
+// without a DOM.
 
 import type { DataManifest } from './data-manifest.ts';
-import { latest, parseChoices, type StatChoice } from './filters.ts';
-import { mapMetric, type MetricGroup } from './map-metrics.ts';
-import { availableMetrics, changeSelection, type SelectionChange } from './selection.ts';
+import { latest, statKey, type StatChoice } from './filters.ts';
+import { hasDwellingTypes, mapMetric, type MetricId } from './map-metrics.ts';
+import {
+  availableDwellingTypes,
+  availableFrequencies,
+  changeSelection,
+  type Selection,
+  type SelectionChange,
+} from './selection.ts';
 
-/** A change of the statistic, dwelling type or frequency: the latest period, and no range. */
+/** A change of the dwelling type or frequency: the latest period, and no range. */
 export function changeChoice(
   manifest: DataManifest,
   choice: StatChoice,
@@ -20,8 +26,35 @@ export function changeChoice(
   return selection ? { selection } : null;
 }
 
-/** The statistic a group starts with when it is ticked: its first one, without a range. */
-export function firstChoice(manifest: DataManifest, group: MetricGroup): StatChoice | null {
-  const metric = availableMetrics(manifest).find((m) => mapMetric(m).group === group);
-  return (metric && parseChoices(metric, manifest)[0]) ?? null;
+/** Every statistic, dwelling type and frequency of a metric, the metric's default type first. */
+function variants(manifest: DataManifest, metric: MetricId): Selection[] {
+  const m = mapMetric(metric);
+  return availableFrequencies(manifest, metric).flatMap((frequency) => {
+    const types = hasDwellingTypes(m)
+      ? availableDwellingTypes(manifest, metric, frequency).sort(
+          (a, b) => Number(b === m.defaultDwellingType) - Number(a === m.defaultDwellingType),
+        )
+      : (['flat2'] as const);
+    return types.flatMap(
+      (dwellingType) => latest(manifest, { metric, dwellingType, period: '' }, frequency) ?? [],
+    );
+  });
+}
+
+/**
+ * The condition the menu adds for `metric`: the statistic on the map when it is that one, else its
+ * default type by year, or the first variant that is not a condition yet. Null when all of them are.
+ */
+export function newCondition(
+  manifest: DataManifest,
+  metric: MetricId,
+  colour: Selection,
+  conditions: readonly StatChoice[],
+): StatChoice | null {
+  const used = new Set(conditions.map((c) => statKey(c.selection)));
+  const shown = colour.metric === metric ? [colour] : [];
+  const selection = [...shown, ...variants(manifest, metric)].find((s) => !used.has(statKey(s)));
+  if (!selection) return null;
+  const { dwellingType, period } = selection;
+  return { selection: { metric, dwellingType, period } };
 }

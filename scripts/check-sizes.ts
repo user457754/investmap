@@ -11,17 +11,21 @@ import { gzipSync } from 'node:zlib';
 import { parseManifest, valueFilePath } from '../src/core/data-manifest.ts';
 import { LAYER_IDS, type LayerId } from '../src/core/distance-layers.ts';
 import { parseKuntaManifest } from '../src/core/kunta-manifest.ts';
+import { KUNTA_METRICS } from '../src/core/kunta-metrics.ts';
+import { MAP_METRICS, useMetrics } from '../src/core/map-metrics.ts';
+import { kuntaView } from '../src/kunta/switch.ts';
 
 export const BUDGETS = {
-  /** Application code loaded at start-up: the entry chunk and its static imports, without MapLibre. */
+  /** Application code loaded at start-up: the entry chunk and its static imports, without MapLibre,
+   * and the municipalities' code, which the default view needs. */
   appStartup: 75_000,
   /** The MapLibre main chunk. */
   mapEngine: 300_000,
   /** The MapLibre worker. */
   mapWorker: 160_000,
   /** All CSS, including MapLibre's. */
-  css: 14_100,
-  /** The data manifest, the area index and the default metric's value file. */
+  css: 16_000,
+  /** The data manifest, and the default view's area index and value file. */
   startupData: 150_000,
   /** Any single map tile. */
   tile: 100_000,
@@ -97,7 +101,7 @@ export const SHOPS_ENTRIES = [
   'src/distance-layers/daycares.ts',
   'src/distance-layers/rail.ts',
 ];
-/** The Kunta level's code, loaded when the level is first chosen. */
+/** The municipalities' code. The default view loads it, a link to a postal code view does not. */
 export const KUNTA_ENTRY = 'src/kunta/level.ts';
 /** Budgets measured as their largest file rather than as a sum. */
 const LARGEST: readonly BudgetName[] = ['tile', 'areaSeries', 'layerTile', 'kuntaTile'];
@@ -166,7 +170,6 @@ export function measure(dir: string): SizeReport {
   );
   const chunks = startupChunks(viteManifest);
   const tilePrefix = dataManifest.tiles.slice(0, dataManifest.tiles.indexOf('{'));
-  const defaultValues = valueFilePath(dataManifest, dataManifest.default);
   const layerFiles = LAYER_IDS.flatMap((id) => {
     const template = dataManifest[id]?.tiles;
     if (template === undefined) return [];
@@ -174,6 +177,11 @@ export function measure(dir: string): SizeReport {
     return [{ id, files: files.filter((f) => f.startsWith(prefix) && f.endsWith('.pbf')) }];
   });
   const kunta = dataManifest.kunta && parseKuntaManifest(dataManifest.kunta);
+  // The page opens on the municipalities when the data has them.
+  const view = kunta ? kuntaView(dataManifest, kunta) : dataManifest;
+  useMetrics(kunta ? KUNTA_METRICS : MAP_METRICS);
+  const defaultValues = valueFilePath(view, view.default);
+  useMetrics(MAP_METRICS);
   const kuntaTiles = kunta?.tiles;
   const kuntaPrefix = kuntaTiles?.slice(0, kuntaTiles.indexOf('{'));
   const named: Partial<Record<BudgetName, boolean>> = {
@@ -183,15 +191,11 @@ export function measure(dir: string): SizeReport {
   const startup = [...chunks.app, ...chunks.engine];
 
   const groups: Record<BudgetName, string[]> = {
-    appStartup: chunks.app,
+    appStartup: [...chunks.app, ...(kunta ? lazyChunks(viteManifest, [KUNTA_ENTRY], startup) : [])],
     mapEngine: chunks.engine,
     mapWorker: files.filter((f) => WORKER.test(f)),
     css: files.filter((f) => f.endsWith('.css')),
-    startupData: [
-      'data-manifest.json',
-      dataManifest.areas,
-      ...(defaultValues ? [defaultValues] : []),
-    ],
+    startupData: ['data-manifest.json', view.areas, ...(defaultValues ? [defaultValues] : [])],
     tile: files.filter((f) => f.startsWith(tilePrefix) && f.endsWith('.pbf')),
     search: dataManifest.search ? [dataManifest.search] : [],
     panel: lazyChunks(viteManifest, [PANEL_ENTRY], startup),
@@ -206,7 +210,7 @@ export function measure(dir: string): SizeReport {
       ? files.filter((f) => f.startsWith(kuntaPrefix) && f.endsWith('.pbf'))
       : [],
   };
-  // On-demand code must not be loaded at start-up.
+  // On-demand code must not be in the entry chunk or its static imports.
   for (const [name, entries] of [
     ['panel', [PANEL_ENTRY]],
     ['shops', SHOPS_ENTRIES],

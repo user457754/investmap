@@ -4,6 +4,7 @@ import { afterEach, describe, test } from 'node:test';
 import type { DataManifest, SeriesFiles } from './data-manifest.ts';
 import {
   hasLinkState,
+  linkLevel,
   parseLink,
   resolveLink,
   resolveView,
@@ -92,75 +93,85 @@ const PRICE: StatChoice = {
 const POPULATION: StatChoice = {
   selection: { metric: 'population', dwellingType: 'flat2', period: '2024' },
 };
-const DEFAULT_STATE: LinkState = { choices: [PRICE], code: null, view: null };
-const selectionOf = (hash: string) => resolve(hash).choices[0]?.selection;
+const DEFAULT_STATE: LinkState = {
+  level: 'pno',
+  colour: PRICE.selection,
+  conditions: [],
+  code: null,
+  view: null,
+};
+const START = 'v=3&lvl=pno&c=price_m2.flat2';
+const selectionOf = (hash: string) => resolve(hash).colour;
 
 describe('link state', () => {
   describe('format', () => {
-    test('the default view is written with version, statistic and view', () => {
+    test('the default view is written with version, level, statistic and view', () => {
       assert.equal(
         serialiseLink({ ...DEFAULT_STATE, view: { zoom: 4.3, lat: 64.8, lon: 25.5 } }),
-        'v=2&s=price_m2.flat2&map=4.3/64.8000/25.5000',
+        `${START}&map=4.3/64.8000/25.5000`,
       );
     });
 
     test('a metric without dwelling types has no dwelling type', () => {
-      assert.equal(serialiseLink({ ...DEFAULT_STATE, choices: [POPULATION] }), 'v=2&s=population');
+      assert.equal(
+        serialiseLink({ ...DEFAULT_STATE, colour: POPULATION.selection }),
+        'v=3&lvl=pno&c=population',
+      );
     });
 
-    test('two conditions: quarterly data, ranges with an open end', () => {
-      const choices: StatChoice[] = [
-        {
-          selection: { metric: 'price_m2', dwellingType: 'flat2', period: '2026Q3' },
-          max: 2500,
-        },
+    test('conditions keep the order they were added in, also two of one group', () => {
+      const conditions: StatChoice[] = [
         {
           selection: { metric: 'income_median', dwellingType: 'flat2', period: '2024' },
           min: 26606,
         },
+        {
+          selection: { metric: 'price_m2', dwellingType: 'flat2', period: '2026Q3' },
+          max: 2500,
+        },
+        { selection: { metric: 'income_mean', dwellingType: 'flat2', period: '2024' } },
+        { ...POPULATION, min: -2.5, max: 10.25 },
       ];
-      const hash = serialiseLink({ ...DEFAULT_STATE, choices });
-      assert.equal(hash, 'v=2&s=price_m2.flat2.q:-2500,income_median:26606-');
-      assert.deepEqual(resolve(`#${hash}`).choices, choices);
+      const hash = serialiseLink({ ...DEFAULT_STATE, conditions });
+      assert.equal(
+        hash,
+        `${START}&f=income_median:26606-,price_m2.flat2.q:-2500,income_mean,population:-2.5-10.25`,
+      );
+      assert.deepEqual(resolve(`#${hash}`).conditions, conditions);
     });
 
-    test('negative and decimal ranges read back', () => {
-      const choices: StatChoice[] = [{ ...POPULATION, min: -2.5, max: 10.25 }];
-      const hash = serialiseLink({ ...DEFAULT_STATE, choices });
-      assert.equal(hash, 'v=2&s=population:-2.5-10.25');
-      assert.deepEqual(resolve(`#${hash}`).choices, choices);
-    });
-
-    test('nothing ticked writes no s, and reads back as nothing ticked', () => {
-      const state: LinkState = { ...DEFAULT_STATE, choices: [] };
-      assert.equal(serialiseLink(state), 'v=2');
-      assert.deepEqual(resolve('#v=2&map=5/62.0000/25.0000').choices, []);
-    });
-
-    test('a selected area is written as pno, and the view is rounded', () => {
-      const hash = serialiseLink({
-        choices: [{ selection: { metric: 'price_m2', dwellingType: 'row', period: '2025' } }],
-        code: '40100',
-        view: { zoom: 11.004, lat: 62.24196, lon: 25.74704 },
-      });
-      assert.equal(hash, 'v=2&s=price_m2.row&pno=40100&map=11/62.2420/25.7470');
-    });
-
-    test('a written link reads back to the same state', () => {
+    test('a link with every key reads back to the same state', () => {
       const state: LinkState = {
-        choices: [{ selection: { metric: 'rent_m2', dwellingType: 'flat2', period: '2026Q3' } }],
-        code: '00100',
-        view: { zoom: 9.5, lat: 60.1699, lon: 24.9384 },
+        level: 'pno',
+        colour: { metric: 'rent_m2', dwellingType: 'flat2', period: '2026Q3' },
+        conditions: [{ ...PRICE, max: 2500 }],
+        code: '40100',
+        table: true,
+        layers: { shops: 0.5, rail: 5, bus: 0.25 },
+        view: { zoom: 11, lat: 62.242, lon: 25.747 },
       };
-      assert.equal(serialiseLink(state), 'v=2&s=rent_m2.flat2.q&pno=00100&map=9.5/60.1699/24.9384');
-      assert.deepEqual(resolve(`#${serialiseLink(state)}`), state);
+      const hash = serialiseLink(state);
+      assert.equal(
+        hash,
+        'v=3&lvl=pno&c=rent_m2.flat2.q&f=price_m2.flat2:-2500&pno=40100&view=table&shops=0.5&rail=5&bus=0.25&map=11/62.2420/25.7470',
+      );
+      assert.deepEqual(resolve(`#${hash}`), state);
+    });
+
+    test('the view is rounded', () => {
+      assert.equal(
+        serialiseLink({ ...DEFAULT_STATE, view: { zoom: 11.004, lat: 62.24196, lon: 25.74704 } }),
+        `${START}&map=11/62.2420/25.7470`,
+      );
     });
 
     test('a comparison and unknown keys are ignored', () => {
-      assert.deepEqual(resolve('#v=2&s=price_m2.flat2&cmp=40520,40320&foo=1'), DEFAULT_STATE);
+      assert.deepEqual(resolve('#v=3&c=price_m2.flat2&cmp=40520,40320&foo=1'), DEFAULT_STATE);
       assert.equal(hasLinkState(parseLink('#cmp=40520,40320')), false);
       assert.equal(hasLinkState(parseLink('')), false);
       assert.equal(hasLinkState(parseLink('#s=population')), true);
+      assert.equal(hasLinkState(parseLink('#c=population')), true);
+      assert.equal(hasLinkState(parseLink('#f=population:1-')), true);
       assert.equal(hasLinkState(parseLink('#y=2024')), true);
     });
   });
@@ -173,11 +184,14 @@ describe('link state', () => {
         table: true,
         view: { zoom: 11, lat: 62.242, lon: 25.747 },
       });
-      assert.equal(hash, 'v=2&s=price_m2.flat2&pno=40100&view=table&map=11/62.2420/25.7470');
+      assert.equal(
+        hash,
+        'v=3&lvl=pno&c=price_m2.flat2&pno=40100&view=table&map=11/62.2420/25.7470',
+      );
     });
 
     test('a link with view=table reads back to the same state', () => {
-      const state: LinkState = { ...DEFAULT_STATE, choices: [POPULATION], table: true };
+      const state: LinkState = { ...DEFAULT_STATE, colour: POPULATION.selection, table: true };
       assert.deepEqual(resolve(`#${serialiseLink(state)}`), state);
       assert.equal(hasLinkState(parseLink('#view=table')), true);
     });
@@ -201,12 +215,12 @@ describe('link state', () => {
       });
       assert.equal(
         hash,
-        'v=2&s=price_m2.flat2&pno=40100&view=table&shops=10&map=11/62.2420/25.7470',
+        'v=3&lvl=pno&c=price_m2.flat2&pno=40100&view=table&shops=10&map=11/62.2420/25.7470',
       );
     });
 
     test('a link with shops reads back to the same state', () => {
-      for (const km of [0.5, 1, 5, 20]) {
+      for (const km of [0.25, 0.5, 1, 5, 10]) {
         const state: LinkState = { ...DEFAULT_STATE, layers: { shops: km } };
         assert.deepEqual(resolve(`#${serialiseLink(state)}`), state, String(km));
       }
@@ -216,18 +230,18 @@ describe('link state', () => {
     test('half a kilometre is written as shops=0.5', () => {
       assert.equal(
         serialiseLink({ ...DEFAULT_STATE, layers: { shops: 0.5 } }),
-        'v=2&s=price_m2.flat2&shops=0.5',
+        'v=3&lvl=pno&c=price_m2.flat2&shops=0.5',
       );
     });
 
     test('shops=0.5 opens at 1 km when the data has no 500 m band', () => {
       const tiles = 'k/0123abcd/{z}/{x}/{y}.pbf';
-      const older = { ...MANIFEST, shops: { tiles, minKm: 1 } };
-      const newer = { ...MANIFEST, shops: { tiles, minKm: 0.5 } };
+      const older = { ...MANIFEST, shops: { tiles, minKm: 1, maxKm: 10 } };
+      const newer = { ...MANIFEST, shops: { tiles, minKm: 0.5, maxKm: 10 } };
       assert.deepEqual(resolveLink(parseLink('#v=2&shops=0.5'), older, exists).layers, {
         shops: 1,
       });
-      assert.deepEqual(resolveLink(parseLink('#v=2&shops=7'), older, exists).layers, { shops: 7 });
+      assert.deepEqual(resolveLink(parseLink('#v=2&shops=7'), older, exists).layers, { shops: 10 });
       assert.deepEqual(resolveLink(parseLink('#v=2&shops=0.5'), newer, exists).layers, {
         shops: 0.5,
       });
@@ -236,28 +250,28 @@ describe('link state', () => {
     test('a version 1 link with shops keeps working', () => {
       const state = resolve('#v=1&m=price_m2&dt=flat2&y=2025&shops=10');
       assert.deepEqual(state, { ...DEFAULT_STATE, layers: { shops: 10 } });
-      assert.equal(serialiseLink(state), 'v=2&s=price_m2.flat2&shops=10');
+      assert.equal(serialiseLink(state), 'v=3&lvl=pno&c=price_m2.flat2&shops=10');
     });
 
-    test('a distance other than 0.5 or a whole 1-20 is ignored and the rest of the link applies', () => {
+    test('a distance that is neither in the list nor a whole 6-20 is ignored and the rest of the link applies', () => {
       for (const value of ['25', '1.5', '0', 'abc', '5.5', '-3', '05x', '', '100', '.5', '0.50']) {
         const state = resolve(`#v=2&s=price_m2.row&shops=${value}`);
         assert.equal(state.layers, undefined, value);
-        assert.equal(serialiseLink(state), 'v=2&s=price_m2.row', value);
+        assert.equal(serialiseLink(state), 'v=3&lvl=pno&c=price_m2.row', value);
       }
     });
 
-    test('Shops and schools in the link: every layer has its key, in the order of the switches', () => {
+    test('Shops and schools in the link: every layer has its key, in one order', () => {
       const view = { zoom: 11, lat: 62.242, lon: 25.747 };
       assert.equal(
         serialiseLink({ ...DEFAULT_STATE, layers: { school: 3, shops: 5 }, view }),
-        'v=2&s=price_m2.flat2&shops=5&school=3&map=11/62.2420/25.7470',
+        'v=3&lvl=pno&c=price_m2.flat2&shops=5&school=3&map=11/62.2420/25.7470',
       );
       const all = { daycare: 0.5, upper: 10, school: 3, shops: 5 };
       const hash = serialiseLink({ ...DEFAULT_STATE, code: '40100', layers: all, view });
       assert.equal(
         hash,
-        'v=2&s=price_m2.flat2&pno=40100&shops=5&school=3&upper=10&daycare=0.5&map=11/62.2420/25.7470',
+        'v=3&lvl=pno&c=price_m2.flat2&pno=40100&shops=5&school=3&upper=10&daycare=0.5&map=11/62.2420/25.7470',
       );
       assert.deepEqual(resolve(`#${hash}`), { ...DEFAULT_STATE, code: '40100', layers: all, view });
     });
@@ -267,7 +281,11 @@ describe('link state', () => {
         for (const value of ['0', '21', '1.5', 'abc', '', '-3']) {
           const state = resolve(`#v=2&s=price_m2.flat2&shops=5&${id}=${value}`);
           assert.deepEqual(state.layers, { shops: 5 }, `${id}=${value}`);
-          assert.equal(serialiseLink(state), 'v=2&s=price_m2.flat2&shops=5', `${id}=${value}`);
+          assert.equal(
+            serialiseLink(state),
+            'v=3&lvl=pno&c=price_m2.flat2&shops=5',
+            `${id}=${value}`,
+          );
         }
         assert.equal(hasLinkState(parseLink(`#${id}=5`)), true);
       }
@@ -279,106 +297,81 @@ describe('link state', () => {
       const hash = serialiseLink({ ...DEFAULT_STATE, layers, view });
       assert.equal(
         hash,
-        'v=2&s=price_m2.flat2&daycare=3&rail=5&metro=1&tram=0.5&bus=0.25&map=11/62.2420/25.7470',
+        'v=3&lvl=pno&c=price_m2.flat2&daycare=3&rail=5&metro=1&tram=0.5&bus=0.25&map=11/62.2420/25.7470',
       );
       assert.deepEqual(resolve(`#${hash}`), { ...DEFAULT_STATE, layers, view });
       for (const id of ['rail', 'metro', 'tram', 'bus']) {
         for (const value of ['0', '21', '30', '1.5', '0.250', '.25', 'abc', '']) {
           const state = resolve(`#v=2&s=price_m2.flat2&shops=5&${id}=${value}`);
-          assert.equal(serialiseLink(state), 'v=2&s=price_m2.flat2&shops=5', `${id}=${value}`);
+          assert.equal(
+            serialiseLink(state),
+            'v=3&lvl=pno&c=price_m2.flat2&shops=5',
+            `${id}=${value}`,
+          );
         }
         assert.equal(hasLinkState(parseLink(`#${id}=5`)), true);
       }
-      // Only the public transport layers have 250 m.
-      assert.equal(resolve('#v=2&shops=0.25').layers, undefined);
     });
 
-    test('Old link with a longer distance: 6 to 20 km of public transport opens at 5 km', () => {
-      for (const id of ['rail', 'metro', 'tram', 'bus']) {
-        for (const value of ['6', '10', '20']) {
-          assert.deepEqual(resolve(`#v=2&${id}=${value}`).layers, { [id]: 5 }, `${id}=${value}`);
-        }
-      }
-      assert.deepEqual(resolve('#v=2&shops=10&tram=1').layers, { shops: 10, tram: 1 });
-    });
-
-    test('bus=0.25 opens at 500 m when the data has no 250 m band', () => {
+    test('distances of older links become ones the present data has', () => {
       const tiles = 'k/0123abcd/{z}/{x}/{y}.pbf';
-      const opened = (minKm: number) =>
-        resolveLink(parseLink('#v=2&bus=0.25'), { ...MANIFEST, bus: { tiles, minKm } }, exists)
-          .layers;
-      assert.deepEqual([opened(0.5), opened(0.25)], [{ bus: 0.5 }, { bus: 0.25 }]);
+      const present = {
+        ...MANIFEST,
+        shops: { tiles, minKm: 0.5, maxKm: 10 },
+        daycare: { tiles, minKm: 0.5, maxKm: 10 },
+        rail: { tiles, minKm: 0.25, maxKm: 5 },
+        bus: { tiles, minKm: 0.25, maxKm: 5 },
+      };
+      for (const [text, layers] of [
+        ['shops=15', { shops: 10 }],
+        ['shops=0.25', { shops: 0.5 }],
+        ['daycare=7', { daycare: 10 }],
+        ['rail=0.5', { rail: 1 }],
+        ['rail=10', { rail: 5 }],
+        ['rail=30', undefined],
+        ['bus=0.25', { bus: 0.25 }],
+      ] as const) {
+        const state = resolveLink(parseLink(`#v=2&${text}`), present, exists);
+        assert.deepEqual(state.layers, layers, text);
+      }
     });
 
     test('a layer that is off writes no key, and an unknown layer is not written', () => {
-      assert.equal(
-        serialiseLink({ ...DEFAULT_STATE, layers: { schools: 3 } }),
-        'v=2&s=price_m2.flat2',
-      );
-    });
-  });
-
-  describe('restoring', () => {
-    test('a shared link restores the statistic, area and view, in the latest period', () => {
-      assert.deepEqual(resolve('#v=2&s=price_m2.row&pno=40100&map=11/62.2420/25.7470'), {
-        choices: [{ selection: { metric: 'price_m2', dwellingType: 'row', period: '2025' } }],
-        code: '40100',
-        view: { zoom: 11, lat: 62.242, lon: 25.747 },
-      });
-    });
-
-    test('.q gives the latest quarter', () => {
-      assert.deepEqual(selectionOf('#v=2&s=price_m2.flat2.q'), {
-        metric: 'price_m2',
-        dwellingType: 'flat2',
-        period: '2026Q3',
-      });
-    });
-
-    test('statistics are put in group order', () => {
-      const choices = resolve('#v=2&s=population,income_median,price_m2.flat2').choices;
-      assert.deepEqual(
-        choices.map((c) => c.selection.metric),
-        ['price_m2', 'population', 'income_median'],
-      );
+      assert.equal(serialiseLink({ ...DEFAULT_STATE, layers: { schools: 3 } }), START);
     });
   });
 
   describe('invalid values', () => {
     test('an unknown metric is left out, the rest is kept', () => {
-      const state = resolve('#v=2&s=rent_yield,income_median&pno=40100');
-      assert.deepEqual(
-        state.choices.map((c) => c.selection.metric),
-        ['income_median'],
-      );
-      assert.equal(state.code, '40100');
-      assert.equal(serialiseLink(state), 'v=2&s=income_median&pno=40100');
+      const state = resolve('#v=3&c=population&f=rent_yield:1-,income_median:2-&pno=40100');
+      assert.equal(serialiseLink(state), 'v=3&lvl=pno&c=population&f=income_median:2-&pno=40100');
     });
 
-    test('a second metric of the same group is left out', () => {
-      assert.deepEqual(
-        resolve('#v=2&s=income_median,income_mean').choices.map((c) => c.selection.metric),
-        ['income_median'],
-      );
+    test('no valid statistic for the colour gives the default one and keeps the conditions', () => {
+      for (const c of ['c=rent_yield&', 'c=,,&', '']) {
+        const state = resolve(`#v=3&${c}f=income_median:2-`);
+        assert.equal(serialiseLink(state), `${START}&f=income_median:2-`, c);
+      }
     });
 
-    test('no valid statistic gives the default one', () => {
-      assert.deepEqual(resolve('#v=2&s=rent_yield').choices, [PRICE]);
-      assert.deepEqual(resolve('#v=2&s=,,').choices, [PRICE]);
+    test('a range of the colour is ignored, and a repeated condition counts once', () => {
+      const state = resolve('#v=3&c=population:1-2&f=population:1-,population:3-');
+      assert.equal(serialiseLink(state), 'v=3&lvl=pno&c=population&f=population:1-');
     });
 
     test('a malformed range means no range', () => {
       for (const range of ['abc', '3000-2000', '1-2-3', '', '--']) {
-        assert.deepEqual(resolve(`#v=2&s=price_m2.flat2:${range}`).choices, [PRICE], range);
+        assert.deepEqual(resolve(`#v=3&f=price_m2.flat2:${range}`).conditions, [PRICE], range);
       }
     });
 
     test('a dwelling type not offered becomes the default; .q without quarters is ignored', () => {
-      assert.equal(selectionOf('#v=2&s=price_m2.studio')?.dwellingType, 'flat2');
-      assert.equal(selectionOf('#v=2&s=price_m2.castle')?.dwellingType, 'flat2');
-      assert.equal(selectionOf('#v=2&s=rent_m2.row')?.dwellingType, 'all');
-      assert.equal(selectionOf('#v=2&s=population.q')?.period, '2024');
-      assert.equal(selectionOf('#v=2&s=rent_m2.flat2')?.period, '2026Q3');
+      assert.equal(selectionOf('#v=3&c=price_m2.studio').dwellingType, 'flat2');
+      assert.equal(selectionOf('#v=3&c=price_m2.castle').dwellingType, 'flat2');
+      assert.equal(selectionOf('#v=3&c=rent_m2.row').dwellingType, 'all');
+      assert.equal(selectionOf('#v=3&c=population.q').period, '2024');
+      assert.equal(selectionOf('#v=3&c=rent_m2.flat2').period, '2026Q3');
+      assert.equal(selectionOf('#v=3&c=price_m2.flat2.q').period, '2026Q3');
     });
 
     test('a postal code that no longer exists selects no area', () => {
@@ -401,11 +394,31 @@ describe('link state', () => {
     });
   });
 
+  describe('version 2 links', () => {
+    test('the first statistic is the colour, and each one with a limit a condition', () => {
+      const state = resolve(
+        '#v=2&s=price_m2.flat2:-2500,population,income_median:26606-&pno=40100&map=11/62.242/25.747',
+      );
+      assert.equal(
+        serialiseLink(state),
+        `${START}&f=price_m2.flat2:-2500,income_median:26606-&pno=40100&map=11/62.2420/25.7470`,
+      );
+    });
+
+    test('no statistic, or no valid one, gives the default colour', () => {
+      assert.deepEqual(resolve('#v=2&map=99/0/0'), DEFAULT_STATE);
+      assert.deepEqual(resolve('#v=2&s=rent_yield'), DEFAULT_STATE);
+    });
+
+    test('keys of version 3 mean nothing in it', () => {
+      assert.deepEqual(resolve('#v=2&c=population&f=population:1-'), DEFAULT_STATE);
+    });
+  });
+
   describe('version 1 links', () => {
     test('a link without a version opens its metric in the latest period', () => {
-      assert.deepEqual(resolve('#m=population&y=2024').choices, [POPULATION]);
-      assert.deepEqual(resolve('#m=population&y=2010').choices, [POPULATION]);
-      assert.equal(serialiseLink(resolve('#m=population&y=2024')), 'v=2&s=population');
+      assert.deepEqual(selectionOf('#m=population&y=2010'), POPULATION.selection);
+      assert.equal(serialiseLink(resolve('#m=population&y=2024')), 'v=3&lvl=pno&c=population');
     });
 
     test('a version 1 link keeps metric and dwelling type and ignores the year', () => {
@@ -414,21 +427,18 @@ describe('link state', () => {
         dwellingType: 'row',
         period: '2025',
       });
-      assert.deepEqual(resolve('#v=1&m=rent_yield&pno=40100').choices, [PRICE]);
-      assert.equal(selectionOf('#m=population&y=2030')?.period, '2024');
+      assert.deepEqual(resolve('#v=1&m=rent_yield').colour, PRICE.selection);
     });
 
     test('a version 1 quarterly link opens the latest quarter', () => {
-      assert.equal(selectionOf('#v=1&m=price_m2&dt=flat2&y=2025Q4')?.period, '2026Q3');
-      assert.equal(selectionOf('#m=rent_m2&dt=flat2&y=2024')?.period, '2026Q3');
+      assert.equal(selectionOf('#v=1&m=price_m2&dt=flat2&y=2025Q4').period, '2026Q3');
+      assert.equal(selectionOf('#m=rent_m2&dt=flat2&y=2024').period, '2026Q3');
     });
+  });
 
-    test('a link with a higher version is read with the version 2 rules', () => {
-      assert.deepEqual(resolve('#v=7&s=transactions.flat2').choices, [
-        { selection: { metric: 'transactions', dwellingType: 'flat2', period: '2025' } },
-      ]);
-      assert.deepEqual(resolve('#v=7&m=transactions').choices, []);
-    });
+  test('a link with a higher version is read with the version 3 rules', () => {
+    assert.equal(resolve('#v=7&c=transactions.flat2').colour.metric, 'transactions');
+    assert.deepEqual(resolve('#v=7&s=transactions.flat2').colour, PRICE.selection);
   });
 
   describe('the area level', () => {
@@ -451,45 +461,53 @@ describe('link state', () => {
       useMetrics(KUNTA_METRICS);
       return resolveLink(parseLink(hash), kuntaView(MANIFEST, KUNTA), (c) => MUNICIPALITIES.has(c));
     };
-    const JYVASKYLA = '#v=2&lvl=kunta&s=pop_change:0-&kunta=179&map=8/62.24/25.75';
+    const JYVASKYLA = '#v=3&lvl=kunta&c=pop_change&f=pop_change:0-&kunta=179&map=8/62.24/25.75';
     afterEach(() => useMetrics(MAP_METRICS));
 
     test('Link to Jyväskylä at the Kunta level: the level, population change from 0 % and 179', () => {
-      assert.deepEqual(parseLink(JYVASKYLA), {
-        version: 2,
-        level: 'kunta',
-        stats: 'pop_change:0-',
-        kunta: '179',
-        view: { zoom: 8, lat: 62.24, lon: 25.75 },
-      });
-      assert.deepEqual(atKunta(JYVASKYLA), {
-        choices: [
-          { selection: { metric: 'pop_change', dwellingType: 'flat2', period: '2025' }, min: 0 },
-        ],
-        code: '179',
-        level: 'kunta',
-        view: { zoom: 8, lat: 62.24, lon: 25.75 },
-      });
-    });
-
-    test('written back: lvl after the version, and kunta instead of pno', () => {
+      const selection = { metric: 'pop_change', dwellingType: 'flat2', period: '2025' } as const;
       const state = atKunta(JYVASKYLA);
+      assert.deepEqual(state, {
+        level: 'kunta',
+        colour: selection,
+        conditions: [{ selection, min: 0 }],
+        code: '179',
+        view: { zoom: 8, lat: 62.24, lon: 25.75 },
+      });
       assert.equal(
         serialiseLink(state),
-        'v=2&lvl=kunta&s=pop_change:0-&kunta=179&map=8/62.2400/25.7500',
-      );
-      assert.equal(
-        serialiseLink({ ...state, code: null }),
-        'v=2&lvl=kunta&s=pop_change:0-&map=8/62.2400/25.7500',
+        'v=3&lvl=kunta&c=pop_change&f=pop_change:0-&kunta=179&map=8/62.2400/25.7500',
       );
     });
 
-    test('Link without a level: version 1 and 2 links open at the postal code level as before', () => {
-      for (const hash of ['#v=2&s=price_m2.flat2&pno=40100', '#m=price_m2&dt=flat2&pno=40100']) {
-        const state = resolve(hash);
-        assert.equal(state.level, undefined);
-        assert.equal(state.code, '40100');
-        assert.equal(serialiseLink(state), 'v=2&s=price_m2.flat2&pno=40100');
+    test('a version 2 link to the Kunta level still opens there', () => {
+      const state = atKunta('#v=2&lvl=kunta&s=pop_change:0-&kunta=179');
+      assert.equal(serialiseLink(state), 'v=3&lvl=kunta&c=pop_change&f=pop_change:0-&kunta=179');
+    });
+
+    test('of the distances, municipalities have only the railway stations', () => {
+      const state = atKunta('#v=2&lvl=kunta&s=pop_change&shops=1&rail=5&bus=0.5');
+      assert.deepEqual(state.layers, { rail: 5 });
+      assert.equal(
+        serialiseLink({ ...state, layers: { shops: 1, rail: 5 } }),
+        'v=3&lvl=kunta&c=pop_change&rail=5',
+      );
+    });
+
+    test('the level: written, postal code areas for older links, else the default', () => {
+      const level = (hash: string) => linkLevel(parseLink(hash), 'kunta');
+      for (const hash of ['#v=2&s=price_m2.flat2', '#m=price_m2', '#pno=40100', '#v=3&lvl=pno']) {
+        assert.equal(level(hash), 'pno', hash);
+      }
+      for (const hash of [
+        '',
+        '#',
+        '#foo=1',
+        '#v=3&c=price_m2',
+        '#v=3&lvl=region',
+        '#v=2&lvl=kunta',
+      ]) {
+        assert.equal(level(hash), 'kunta', hash);
       }
     });
 
@@ -504,9 +522,9 @@ describe('link state', () => {
 
     test('an unknown lvl is ignored on its own: the postal code level, the rest kept', () => {
       const state = resolve('#v=2&lvl=region&s=price_m2.flat2&pno=40100');
-      assert.equal(state.level, undefined);
+      assert.equal(state.level, 'pno');
       assert.equal(state.code, '40100');
-      assert.deepEqual(state.choices, [PRICE]);
+      assert.deepEqual(state.colour, PRICE.selection);
       assert.equal(parseLink('#lvl=KUNTA').level, undefined);
     });
 

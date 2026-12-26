@@ -5,16 +5,36 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 
-const DESKTOP = { viewport: { width: 1280, height: 800 }, isMobile: false, hasTouch: false };
+import {
+  addCondition,
+  card,
+  cards,
+  cardToggle,
+  colour,
+  dwelling,
+  hash,
+  heading,
+  idle as waitForIdle,
+  layerIds,
+  open,
+  openTab,
+  setLimit,
+  SLOW as SWITCH,
+  tab,
+} from './controls.ts';
+
+const DESKTOP = {
+  viewport: { width: 1280, height: 800 },
+  deviceScaleFactor: 1,
+  isMobile: false,
+  hasTouch: false,
+};
 const JYVASKYLA: [number, number] = [25.7473, 62.2416];
 const MAP = `map=8/${JYVASKYLA[1]}/${JYVASKYLA[0]}`;
-/** Two-room flat prices ticked, around Jyväskylä. */
-const VIEW = `s=price_m2.flat2&${MAP}`;
+/** Two-room flat prices of the postal code areas around Jyväskylä. */
+const VIEW = `lvl=pno&c=price_m2.flat2&${MAP}`;
 
 interface KuntaMap {
-  loaded(): boolean;
-  once(event: string, listener: () => void): void;
-  triggerRepaint(): void;
   getCenter(): { lng: number; lat: number };
   getZoom(): number;
   getLayer(id: string): unknown;
@@ -35,56 +55,20 @@ interface KuntaMap {
 
 type E2eWindow = { __investmap?: { map: KuntaMap } };
 
-async function openMap(page: Page, hash = ''): Promise<string[]> {
-  const errors: string[] = [];
-  const local = new URL(test.info().project.use.baseURL ?? '').host;
-  page.on('pageerror', (error) => errors.push(error.message));
-  await page.route('**/*', (route) =>
-    new URL(route.request().url()).host === local ? route.fallback() : route.abort(),
-  );
-  await page.goto(`/?e2e#v=2&${hash}`);
-  await page.waitForFunction(
-    () => (window as unknown as E2eWindow).__investmap?.map.loaded() === true,
-  );
-  return errors;
-}
+const openMap = async (page: Page, hash: string): Promise<string[]> =>
+  (await open(page, `#v=3&${hash}`)).errors;
 
-const layerIds = (page: Page) =>
-  page.evaluate(
-    () =>
-      (window as unknown as E2eWindow).__investmap?.map.getStyle().layers.map((l) => l.id) ?? [],
-  );
+/** The statistics and distances a menu offers under one heading, or all of them. */
+const entries = (page: Page, menu: 'colour-metric' | 'cond-add', heading?: string) =>
+  page.locator(`#${menu} optgroup${heading ? `[label="${heading}"]` : ''} option`);
+const headings = (page: Page, menu: string) =>
+  page
+    .locator(`#${menu} optgroup`)
+    .evaluateAll((groups) => groups.map((g) => (g as HTMLOptGroupElement).label));
 
-function waitForIdle(page: Page): Promise<unknown> {
-  return page.evaluate(
-    () =>
-      new Promise<void>((resolve) => {
-        const map = (window as unknown as E2eWindow).__investmap?.map;
-        if (!map) return resolve();
-        map.once('idle', () => resolve());
-        map.triggerRepaint();
-      }),
-  );
-}
-
-const kunta = (page: Page) => page.getByRole('radio', { name: 'Kunta' });
-const pno = (page: Page) => page.getByRole('radio', { name: 'Postinumeroalue' });
-const heading = (page: Page) => page.locator('#legend-heading');
-const hash = (page: Page) => page.evaluate(() => location.hash);
-/** The labels of the statistic groups shown, in order. */
-const groups = (page: Page) => page.locator('#controls .sgroup > legend label').allTextContents();
-const tick = (page: Page, name: string) => page.getByRole('checkbox', { name, exact: true });
-
-/**
- * How long a change of level may take in the test browser, whose map draws in software: the
- * Kunta level's code, index, tiles and values load, and the map draws them.
- */
-const SWITCH = { timeout: 15_000 };
-
-/** Chooses the Kunta level and waits until it is shown and the map has drawn it. */
+/** Opens the tab "Kunnat" and waits until the map has drawn it. */
 async function toKunta(page: Page): Promise<void> {
-  await kunta(page).check();
-  await expect(page.locator('#announce')).toHaveText('Taso: Kunta', SWITCH);
+  await openTab(page, 'kunta');
   await waitForIdle(page);
 }
 
@@ -153,13 +137,13 @@ test.describe('the Kunta level', () => {
       properties: { kunta: '179' },
     });
     await expect(heading(page)).toHaveText(/^Neliöhinta, kerrostalot, \d{4}$/);
-    await expect(page.locator('#g-prices-dwelling option')).toHaveText([
+    await expect(dwelling(page).locator('option')).toHaveText([
       'Kerrostalot',
       'Rivitalot',
       'Kaikki',
     ]);
     // Jyväskylä has a colour of its own, not the no-data one.
-    const colour = JSON.stringify(
+    const colours = JSON.stringify(
       await page.evaluate(() =>
         (window as unknown as E2eWindow).__investmap?.map.getPaintProperty(
           'kunta-fill',
@@ -167,7 +151,7 @@ test.describe('the Kunta level', () => {
         ),
       ),
     );
-    expect(colour).toMatch(/179[,\]]/);
+    expect(colours).toMatch(/179[,\]]/);
     expect(errors).toEqual([]);
   });
 
@@ -181,10 +165,9 @@ test.describe('the Kunta level', () => {
     const before = await where();
     await toKunta(page);
     // The counts name municipalities at the Kunta level.
-    const count = page.locator('#controls').getByText(/^\d+ \/ \d+ (kuntaa|aluetta)$/);
-    await expect(count).toHaveText(/^\d+ \/ \d+ kuntaa$/);
-    await pno(page).check();
-    await expect(page.locator('#announce')).toHaveText('Taso: Postinumeroalue', SWITCH);
+    const count = page.locator('#legend-classes .no-data + span');
+    await expect(count).toHaveText(/^Ei tietoa \(\d+ kuntaa\)$/);
+    await openTab(page, 'pno');
     await waitForIdle(page);
     expect(await where()).toEqual(before);
     expect(await visibility(page, 'pno-fill')).toBe('visible');
@@ -193,41 +176,46 @@ test.describe('the Kunta level', () => {
       /^40\d{3}$/,
     );
     await expect(heading(page)).toHaveText(/^Neliöhinta, kerrostalokaksiot, \d{4}$/);
-    await expect(count).toHaveText(/^\d+ \/ \d{3,} aluetta$/);
+    await expect(count).toHaveText(/^Ei tietoa \(\d[\d\s]* aluetta\)$/);
   });
 
-  test('Municipality-only group: Muuttoliike, Työpaikat and Turvallisuus at the Kunta level only', async ({
+  test('Each tab offers its own statistics, and "Kunnat" only the stations as a distance', async ({
     page,
   }) => {
     await openMap(page, VIEW);
-    expect(await groups(page)).not.toContain('Muuttoliike');
+    for (const id of ['net_migration_rate', 'employment_rate', 'crime_rate']) {
+      await expect(page.locator(`#colour-metric [value="${id}"]`)).toHaveCount(0);
+      await expect(page.locator(`#cond-add [value="${id}"]`)).toHaveCount(0);
+    }
+    expect(await headings(page, 'cond-add')).toContain('Palvelut');
     await toKunta(page);
-    expect(await groups(page)).toEqual([
-      'Asuntokaupat',
-      'Vuokrat',
-      'Väestö',
-      'Tulot',
-      'Muuttoliike',
-      'Työpaikat',
+    const own = ['Hinnat ja vuokrat', 'Kysyntä', 'Turvallisuus'];
+    expect(await headings(page, 'colour-metric')).toEqual(own);
+    expect(await headings(page, 'cond-add')).toEqual([
+      ...own.slice(0, 2),
+      'Julkinen liikenne',
       'Turvallisuus',
     ]);
-    // Väestö offers the population change and the projected change, none of its postal statistics.
-    await tick(page, 'Väestö').check();
-    await expect(page.locator('#g-population-metric option')).toHaveText([
-      'Väkiluvun muutos, %',
-      'Ennustettu väestönmuutos, %',
-    ]);
-    const axe = await new AxeBuilder({ page }).include('#controls').analyze();
+    await expect(entries(page, 'cond-add', 'Julkinen liikenne')).toHaveText(['Juna-asemat']);
+    // The population change and the projected change, none of the postal code statistics.
+    const demand = await entries(page, 'colour-metric', 'Kysyntä').allTextContents();
+    expect(demand.slice(0, 2)).toEqual(['Väkiluvun muutos, %', 'Ennustettu väestönmuutos, %']);
+    expect(demand).toContain('Työllisyysaste');
+    expect(demand).not.toContain('Asukkaat');
+    const axe = await new AxeBuilder({ page }).include('#panel').analyze();
     expect(axe.violations).toEqual([]);
   });
 
   test('Two-room flats to Kerrostalot: the limit is kept and the map shows who meets it', async ({
     page,
   }) => {
-    await openMap(page, `s=price_m2.flat2:-2500&${MAP}`);
+    await openMap(page, `lvl=pno&c=price_m2.flat2&f=price_m2.flat2:-2500&${MAP}`);
     await toKunta(page);
-    await expect.poll(() => hash(page), SWITCH).toMatch(/s=price_m2\.flats:-2500&/);
-    // Conditions mode on the municipalities.
+    await expect
+      .poll(() => hash(page), SWITCH)
+      .toMatch(/&c=price_m2\.flats&f=price_m2\.flats:-2500&/);
+    await expect(page.locator('#cond-count')).toHaveText(/^\d+ \/ \d+ kuntaa täyttää ehdot$/);
+    // The conditions are drawn on the municipalities.
     const sources = await page.evaluate(
       () =>
         (window as unknown as E2eWindow).__investmap?.map
@@ -235,49 +223,59 @@ test.describe('the Kunta level', () => {
           .layers.filter((l) => l.id.startsWith('cond-'))
           .map((l) => l.source) ?? [],
     );
-    expect(sources).toEqual(['kunta']);
-    await pno(page).check();
-    await expect.poll(() => hash(page), SWITCH).toMatch(/s=price_m2\.flat2:-2500&/);
+    expect(sources).toEqual(['kunta', 'kunta']);
+    await openTab(page, 'pno');
+    await expect
+      .poll(() => hash(page), SWITCH)
+      .toMatch(/&c=price_m2\.flat2&f=price_m2\.flat2:-2500&/);
   });
 
-  test('Statistic with no source at the new level: Muuttoliike is unticked', async ({ page }) => {
-    await openMap(page, VIEW);
+  test('What the other tab lacks comes back: a crime rate limit, and shops at 1 km', async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    await openMap(page, `lvl=pno&c=price_m2.studio&shops=1&${MAP}`);
+    await expect(card(page, 'shops')).toContainText('alle 1 km');
     await toKunta(page);
-    await tick(page, 'Muuttoliike').check();
-    await expect.poll(() => hash(page), SWITCH).toMatch(/net_migration_rate/);
-    await pno(page).check();
-    await expect(page.locator('#announce')).toHaveText('Taso: Postinumeroalue', SWITCH);
-    expect(await groups(page)).not.toContain('Muuttoliike');
-    await expect.poll(() => hash(page), SWITCH).not.toMatch(/net_migration_rate/);
+    await expect(cards(page)).toHaveCount(0);
+    expect((await layerIds(page)).filter((id) => /^(shops|cond)-/.test(id))).toEqual([]);
+    await expect.poll(() => hash(page), SWITCH).toBe(`#v=3&lvl=kunta&c=price_m2.flats&${MAP}`);
+    await addCondition(page, 'crime_rate');
+    await setLimit(page, 'crime_rate', 'max', '80');
+    await openTab(page, 'pno');
+    // Studios again, and no crime rate.
+    await expect
+      .poll(() => hash(page), SWITCH)
+      .toBe(`#v=3&lvl=pno&c=price_m2.studio&shops=1&${MAP}`);
+    await expect(cards(page)).toHaveCount(1);
+    await openTab(page, 'kunta');
+    await expect(cards(page)).toHaveCount(1);
+    await expect(card(page, 'crime_rate')).toContainText('enintään 80');
   });
 
-  test('Crime rate legend: per 1 000 residents, crimes counted where they happened', async ({
+  test('Statistic with no source in the other tab: the map shows two-room flat prices', async ({
+    page,
+  }) => {
+    await openMap(page, `lvl=kunta&c=crime_rate&${MAP}`);
+    await openTab(page, 'pno');
+    await expect(heading(page)).toHaveText(/^Neliöhinta, kerrostalokaksiot, \d{4}$/);
+    await openTab(page, 'kunta');
+    await expect(heading(page)).toHaveText(/^Tietoon tulleet rikokset/);
+  });
+
+  test('Crime rate: per 1 000 residents, counted where they happened, with what it counts', async ({
     page,
   }) => {
     await openMap(page, VIEW);
     await toKunta(page);
-    await tick(page, 'Asuntokaupat').uncheck();
-    await tick(page, 'Turvallisuus').check();
+    await colour(page).selectOption('crime_rate');
     await expect(heading(page)).toHaveText(
       /^Tietoon tulleet rikokset \/ 1\u00a0000 asukasta, \d{4}$/,
     );
     await expect(page.locator('#legend-note')).toHaveText('Rikokset tekokunnan mukaan');
-  });
-
-  test('Shops at the Kunta level: one condition under the hatching, outlined in the municipalities that meet everything', async ({
-    page,
-  }) => {
-    await openMap(page, `s=price_m2.flat2&shops=5&${MAP}`);
-    await toKunta(page);
-    await expect(heading(page)).toHaveText('2 ehtoa', SWITCH);
-    // Every municipality in view has a price, so the zone's edge is drawn.
-    await expect.poll(() => layerIds(page), SWITCH).toContain('cond-edge');
-    const ids = await layerIds(page);
-    const at = (id: string) => ids.indexOf(id);
-    expect(at('kunta-fill')).toBeGreaterThan(-1);
-    expect(at('shops-dim')).toBeGreaterThan(at('kunta-fill'));
-    expect(at('kunta-nodata')).toBeGreaterThan(at('shops-dim'));
-    expect(at('cond-edge')).toBeGreaterThan(at('kunta-line'));
+    await expect(page.locator('#controls')).toContainText(
+      /tapahtuivat.*vain rikoslain rikokset, ei rikkomuksia/,
+    );
   });
 
   test('Clicking Jyväskylä: highlighted, and its panel with every statistic and six charts', async ({
@@ -374,8 +372,7 @@ test.describe('the Kunta level', () => {
     await rows.first().getByRole('button', { name: 'Valitse Jyväskylä (179)' }).click();
     await expect(page.locator('#area-panel-list dd').first()).toHaveText('Jyväskylä (179)');
     // Back at the postal code level the open table lists the postal code areas again.
-    await pno(page).check();
-    await expect(page.locator('#announce')).toHaveText('Taso: Postinumeroalue', SWITCH);
+    await openTab(page, 'pno');
     await expect(page.locator('#table-view thead th').first()).toHaveText(/^Postinumero/);
   });
 
@@ -397,68 +394,63 @@ test.describe('the Kunta level', () => {
     expect(zoom).toBeLessThan(10);
   });
 
-  test('Crime help: the "i" button opens what the figure counts', async ({ page }) => {
-    await openMap(page, VIEW);
-    await toKunta(page);
-    const help = page.getByRole('button', { name: 'Tietoa tilastosta: tietoon tulleet rikokset' });
-    await help.click();
-    const pop = page.locator('#help-safety');
-    await expect(pop).toBeVisible();
-    await expect(pop).toHaveText(/tapahtuivat.*vain rikoslain rikokset, ei rikkomuksia/);
-    const results = await new AxeBuilder({ page }).include('#controls').analyze();
-    expect(results.violations).toEqual([]);
-    await page.keyboard.press('Escape');
-    await expect(pop).toBeHidden();
-    await expect(help).toBeFocused();
-  });
-
   test('Link to Jyväskylä at the Kunta level: the level, population change from 0 % and its panel', async ({
     page,
   }) => {
-    const errors = await openMap(page, `lvl=kunta&s=pop_change:0-&kunta=179&${MAP}`);
-    await expect(kunta(page)).toBeChecked(SWITCH);
-    // A limit makes it a condition.
-    await expect(heading(page)).toHaveText('1 ehto', SWITCH);
-    await expect(page.locator('#legend-note')).toHaveText(
-      /^Väkiluvun muutos, %, \d{4}: vähintään 0 %$/,
-    );
-    await expect(page.locator('#g-population-range-min')).toHaveValue('0');
+    const errors = await openMap(page, `lvl=kunta&c=pop_change&f=pop_change:0-&kunta=179&${MAP}`);
+    await expect(tab(page, 'kunta')).toHaveAttribute('aria-selected', 'true');
+    await expect(heading(page)).toHaveText(/^Väkiluvun muutos, %, \d{4}$/);
+    await expect(cardToggle(page, 'pop_change')).toHaveText('Väkiluvun muutos, % vähintään 0 %');
     await expect(page.locator('#area-panel-list dd').first()).toHaveText('Jyväskylä (179)');
     await expect
       .poll(() => hash(page), SWITCH)
-      .toBe(`#v=2&lvl=kunta&s=pop_change:0-&kunta=179&map=8/${JYVASKYLA[1]}/${JYVASKYLA[0]}`);
+      .toBe(`#v=3&lvl=kunta&c=pop_change&f=pop_change:0-&kunta=179&${MAP}`);
     expect(errors).toEqual([]);
   });
 
-  test('Unknown municipality: the Kunta level with nothing selected', async ({ page }) => {
-    await openMap(page, `lvl=kunta&s=price_m2.flats&kunta=999&${MAP}`);
-    await expect(kunta(page)).toBeChecked(SWITCH);
-    await expect(heading(page)).toHaveText(/^Neliöhinta, kerrostalot/, SWITCH);
-    await expect(panel(page)).toBeHidden();
-    await expect.poll(() => hash(page), SWITCH).toMatch(/^#v=2&lvl=kunta&s=price_m2\.flats&map=/);
+  test('Municipality that misses one of three conditions: its panel lists each with its state', async ({
+    page,
+  }) => {
+    const conditions = 'price_m2.all:1-,crime_rate:-1,pop_change:-100-';
+    await openMap(page, `lvl=kunta&c=price_m2.all&f=${conditions}&kunta=179&${MAP}`);
+    const list = page.locator('#area-panel-list');
+    await expect(list).toContainText(/Neliöhinta, kaikki, \d{4}: vähintään 1 €\/m²\s*täyttyy \(/);
+    await expect(list).toContainText(/asukasta, \d{4}: enintään 1 \/[^:]*ei täyty \(/);
+    await expect(list).toContainText(/Väkiluvun muutos, %, \d{4}: vähintään −100 %\s*täyttyy \(/);
   });
 
-  test('The link follows the level: lvl=kunta and kunta=179, then pno again at the postal level', async ({
+  test('Unknown municipality: the Kunta level with nothing selected', async ({ page }) => {
+    await openMap(page, `lvl=kunta&c=price_m2.flats&kunta=999&${MAP}`);
+    await expect(tab(page, 'kunta')).toHaveAttribute('aria-selected', 'true');
+    await expect(heading(page)).toHaveText(/^Neliöhinta, kerrostalot/, SWITCH);
+    await expect(panel(page)).toBeHidden();
+    await expect.poll(() => hash(page), SWITCH).toMatch(/^#v=3&lvl=kunta&c=price_m2\.flats&map=/);
+  });
+
+  test('The link follows the level: lvl=kunta and kunta=179, then pno again at the postal code level', async ({
     page,
   }) => {
     await openMap(page, VIEW);
     await toKunta(page);
-    await expect.poll(() => hash(page)).toMatch(/^#v=2&lvl=kunta&s=price_m2\.flats&map=/);
+    await expect.poll(() => hash(page)).toMatch(/^#v=3&lvl=kunta&c=price_m2\.flats&map=/);
     await clickAt(page, JYVASKYLA);
     await expect.poll(() => hash(page)).toMatch(/&kunta=179&/);
     expect(await hash(page)).not.toMatch(/pno=/);
-    // An address bar change without lvl goes back to the postal code areas.
+    // An older link without a level is of the postal code areas.
     await page.evaluate(() => (location.hash = '#v=2&s=price_m2.flat2&pno=40100'));
-    await expect(pno(page)).toBeChecked(SWITCH);
+    await expect(tab(page, 'pno')).toHaveAttribute('aria-selected', 'true', SWITCH);
     await expect(page.locator('#area-panel-list dd').first()).toHaveText('40100', SWITCH);
-    await expect.poll(() => hash(page), SWITCH).toMatch(/^#v=2&s=price_m2\.flat2&pno=40100&map=/);
+    await expect
+      .poll(() => hash(page), SWITCH)
+      .toMatch(/^#v=3&lvl=pno&c=price_m2\.flat2&pno=40100&map=/);
   });
 
   test('Tietoa aineistosta: the municipality tables by name, and the six explanations', async ({
     page,
   }) => {
     await openMap(page, VIEW);
-    await page.getByRole('button', { name: 'Tietoa aineistosta' }).click();
+    await page.locator('#info-open').click();
+    await page.locator('#about-link').click();
     const about = page.getByRole('dialog', { name: 'Tietoa aineistosta' });
     for (const [id, name] of [
       ['13mx', 'Osakeasuntojen hinnat kunnittain, vuosittain'],
@@ -481,20 +473,25 @@ test.describe('the Kunta level', () => {
     expect(results.violations).toEqual([]);
   });
 
-  test('Shops and a growing population: two conditions, and the zone outlined in growing municipalities', async ({
+  test('A station and a growing population: two conditions, outlined in growing municipalities', async ({
     page,
   }) => {
-    const errors = await openMap(page, `lvl=kunta&s=pop_change:0-&shops=5&${MAP}`);
-    await expect(kunta(page)).toBeChecked(SWITCH);
-    await expect(heading(page)).toHaveText('2 ehtoa', SWITCH);
-    await expect(page.locator('#legend-note')).toHaveText(
-      /Väkiluvun muutos, %, \d{4}: vähintään 0 %\s+Ruokakauppa alle 5 km tietä pitkin/,
-    );
-    // Land within 5 km of a shop in a growing municipality: the zone's edge is drawn there.
+    const errors = await openMap(page, `lvl=kunta&c=price_m2.all&f=pop_change:0-&rail=5&${MAP}`);
+    await expect(cards(page)).toHaveText([
+      /^Väkiluvun muutos, % vähintään 0 %/,
+      /^Juna-asema alle 5 km tietä pitkin/,
+    ]);
+    await expect(page.locator('#cond-count')).toHaveText(/kuntaa täyttää tilastoehdot/);
+    // Land within 5 km of a station in a growing municipality: the zone's edge is drawn there.
     await expect.poll(() => layerIds(page), SWITCH).toContain('cond-edge');
     const ids = await layerIds(page);
-    expect(ids).toContain('cond-0');
-    expect(ids).toContain('shops-dim');
+    const at = (id: string) => ids.indexOf(id);
+    expect(at('kunta-fill')).toBeGreaterThan(-1);
+    for (const cover of ['cond-cover', 'rail-cover']) {
+      expect(at(cover)).toBeGreaterThan(at('kunta-fill'));
+      expect(at('cond-edge')).toBeGreaterThan(at(cover));
+    }
+    expect(at('cond-edge')).toBeGreaterThan(at('kunta-line'));
     expect(errors).toEqual([]);
   });
 

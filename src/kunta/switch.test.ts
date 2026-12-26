@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { afterEach, describe, test } from 'node:test';
 
 import type { DataManifest, ManifestMetric, SeriesFiles } from '../core/data-manifest.ts';
-import { groupOf, type StatChoice } from '../core/filters.ts';
+import type { StatChoice } from '../core/filters.ts';
 import type { KuntaManifest } from '../core/kunta-manifest.ts';
 import { KUNTA_METRICS } from '../core/kunta-metrics.ts';
 import {
@@ -15,7 +15,16 @@ import {
 } from '../core/map-metrics.ts';
 import { availableDwellingTypes, availableMetrics } from '../core/selection.ts';
 import { groupLabel, metricLabel } from '../map/format.ts';
-import { isKuntaCode, keepLimits, kuntaView, municipalityOf, switchChoices } from './switch.ts';
+import type { LayerDistances } from '../core/distance-layers.ts';
+import {
+  isKuntaCode,
+  keepLimits,
+  kuntaView,
+  moveChoice,
+  switchTab,
+  type LeftTab,
+  type TabState,
+} from './switch.ts';
 import { fiKunta } from '../i18n/fi-kunta.ts';
 import { addMessages } from '../i18n/index.ts';
 
@@ -79,19 +88,22 @@ const choice = (
   limits: Pick<StatChoice, 'min' | 'max'> = {},
 ): StatChoice => ({ selection: { metric, dwellingType, period }, ...limits });
 
+const switchChoices = (choices: StatChoice[], target: DataManifest): StatChoice[] =>
+  choices.flatMap((c) => moveChoice(c, target) ?? []);
+
 // The shown level's metrics are module state: every test starts at the postal code level.
 afterEach(() => useMetrics(MAP_METRICS));
 
 describe('the Kunta level view', () => {
-  test('the municipality metrics, index and tiles, opening at the latest Kerrostalot price', () => {
+  test('the municipality metrics, index and tiles, opening at the latest price of Kaikki', () => {
     assert.equal(VIEW.areas, KUNTA.areas);
     assert.equal(VIEW.tiles, KUNTA.tiles);
-    assert.deepEqual(VIEW.default, { metric: 'price_m2', dwellingType: 'flats', period: '2025' });
+    assert.deepEqual(VIEW.default, { metric: 'price_m2', dwellingType: 'all', period: '2025' });
     // The rest of the root manifest stays, e.g. the area version.
     assert.equal(VIEW.areaVintage, 2026);
   });
 
-  test('without Kerrostalot prices, the first statistic with values is the default', () => {
+  test('without prices, the first statistic with values is the default', () => {
     const view = kuntaView(ROOT, {
       ...KUNTA,
       metrics: metricsOf(KUNTA_METRICS, 'km', ['crime_rate']),
@@ -184,12 +196,15 @@ describe('switching level', () => {
     assert.deepEqual(moved, [choice('price_m2', 'flats', '2026Q3')]);
   });
 
-  test('Statistic with no source at the new level: Muuttoliike is unticked', () => {
+  test('Statistic with no source at the new level: Muuttoliike is left out', () => {
     const moved = switchChoices(
       [choice('price_m2', 'flats', '2025'), choice('net_migration_rate', 'all', '2025')],
       ROOT,
     );
-    assert.deepEqual(moved.map(groupOf), ['prices']);
+    assert.deepEqual(
+      moved.map((c) => c.selection.metric),
+      ['price_m2'],
+    );
     // And a postal code statistic going to the Kunta level.
     useMetrics(KUNTA_METRICS);
     assert.deepEqual(switchChoices([choice('households', 'all', '2025')], VIEW), []);
@@ -208,38 +223,89 @@ describe('switching level', () => {
   });
 });
 
-describe('search at the Kunta level', () => {
-  const POSTAL = {
-    vintage: 2026,
-    codes: ['40100', '40250', '41160', '91100'],
-    names: ['Jyväskylä Keskus', 'Kypärämäki', 'Tikkakoski', 'Ii'],
-    municipalities: ['Jyväskylä', 'Jyväskylä', 'Jyväskylä', 'Ii'],
+describe('each tab remembers what the other tab lacks', () => {
+  const VALUES = { v: [0, 9000], s: [0, 0] };
+  const tab = (
+    colour: StatChoice,
+    conditions: StatChoice[] = [],
+    layers: LayerDistances = {},
+  ): TabState => ({ colour: colour.selection, conditions, layers });
+  const FLAT2 = choice('price_m2', 'flat2', '2025');
+  const FLATS = choice('price_m2', 'flats', '2025');
+  const CRIME = choice('crime_rate', 'flat2', '2025', { max: 80 });
+  const limited = (c: StatChoice, limits: Pick<StatChoice, 'min' | 'max'>) => ({ ...c, ...limits });
+  const to = (level: 'kunta' | 'pno', now: TabState, left: LeftTab | null = null, v = VALUES) => {
+    useMetrics(level === 'kunta' ? KUNTA_METRICS : MAP_METRICS);
+    return switchTab(now, level, level === 'kunta' ? VIEW : ROOT, left, () => Promise.resolve(v));
   };
-  const MUNICIPALITIES = {
-    vintage: 2026,
-    codes: ['139', '179'],
-    names: ['Ii', 'Jyväskylä'],
-    municipalities: ['Ii', 'Jyväskylä'],
-  };
-  const BOXES: [number, number, number, number][] = [
-    [25.7, 62.2, 25.8, 62.3],
-    [25.6, 62.1, 25.75, 62.25],
-    [25.5, 62.3, 25.9, 62.5],
-    [25.3, 65.2, 25.5, 65.4],
-  ];
 
-  test('40100 selects Jyväskylä, fitted to all of its postal code areas', () => {
-    assert.deepEqual(municipalityOf('40100', POSTAL, MUNICIPALITIES, BOXES), [
-      '179',
-      [25.5, 62.1, 25.9, 62.5],
+  test('crime rate and distances are left out, and come back on return', async () => {
+    const kunta = tab(FLATS, [CRIME, limited(FLATS, { max: 2500 })]);
+    const pno = await to('pno', kunta);
+    assert.deepEqual(pno.state, tab(FLAT2, [limited(FLAT2, { max: 2500 })]));
+    const withShops = { ...pno.state, layers: { shops: 1, rail: 5 } };
+    const back = await to('kunta', withShops, pno.left);
+    assert.deepEqual(back.state, { ...kunta, layers: { rail: 5 } });
+    const again = await to('pno', back.state, back.left);
+    assert.deepEqual(again.state, withShops);
+  });
+
+  test('three-room flats become Kerrostalot, and are three-room flats again', async () => {
+    const flat3 = choice('price_m2', 'flat3', '2025', { max: 3000 });
+    const kunta = await to('kunta', tab(flat3, [flat3]));
+    assert.deepEqual(kunta.state, tab(FLATS, [limited(FLATS, { max: 3000 })]));
+    assert.deepEqual(
+      (await to('pno', kunta.state, kunta.left)).state,
+      tab({ selection: flat3.selection }, [flat3]),
+    );
+  });
+
+  test('a counterpart the user changed or removed wins over what was left', async () => {
+    const flat3 = choice('price_m2', 'flat3', '2025', { max: 3000 });
+    const households = choice('households', 'flat2', '2025', { min: 10 });
+    const { state, left } = await to('kunta', tab(FLAT2, [flat3, households]));
+    const changed = { ...state, conditions: [limited(FLATS, { max: 2000 })] };
+    assert.deepEqual((await to('pno', changed, left)).state.conditions, [
+      limited(FLAT2, { max: 2000 }),
+      households,
+    ]);
+    assert.deepEqual((await to('pno', { ...state, conditions: [] }, left)).state.conditions, [
+      households,
     ]);
   });
 
-  test('without the search file the municipality is still chosen, without a box', () => {
-    assert.deepEqual(municipalityOf('91100', POSTAL, MUNICIPALITIES), ['139', null]);
+  test('two conditions that become one both come back', async () => {
+    const both = [
+      choice('price_m2', 'flat2', '2025', { max: 2500 }),
+      choice('price_m2', 'flat3', '2025', { max: 3000 }),
+    ];
+    const { state, left } = await to('kunta', tab(FLAT2, both));
+    assert.deepEqual(state.conditions, [limited(FLATS, { max: 2500 })]);
+    assert.deepEqual((await to('pno', state, left)).state.conditions, both);
   });
 
-  test('a postal code of no known municipality stays as it is', () => {
-    assert.deepEqual(municipalityOf('99999', POSTAL, MUNICIPALITIES, BOXES), ['99999', null]);
+  test('a limit outside the values is reset there and comes back here', async () => {
+    const cheap = limited(FLAT2, { max: 900 });
+    const { state, left } = await to('kunta', tab(FLAT2, [cheap]), null, {
+      v: [1000, 2000],
+      s: [0, 0],
+    });
+    assert.deepEqual(state.conditions, [FLATS]);
+    assert.deepEqual((await to('pno', state, left)).state.conditions, [cheap]);
+  });
+
+  test('a colour the other tab lacks: its default there, and back again', async () => {
+    const { state, left } = await to('pno', tab(CRIME));
+    assert.deepEqual(state.colour, ROOT.default);
+    assert.deepEqual((await to('kunta', state, left)).state.colour, CRIME.selection);
+    // Another colour chosen meanwhile moves along.
+    const rent = choice('rent_m2', 'all', '2026Q3').selection;
+    assert.deepEqual((await to('kunta', { ...state, colour: rent }, left)).state.colour, rent);
+  });
+
+  test('railway stations removed in one tab are removed in the other', async () => {
+    const { state, left } = await to('kunta', tab(FLAT2, [], { shops: 1, rail: 5 }));
+    assert.deepEqual(state.layers, { rail: 5 });
+    assert.deepEqual((await to('pno', { ...state, layers: {} }, left)).state.layers, { shops: 1 });
   });
 });

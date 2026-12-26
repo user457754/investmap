@@ -7,17 +7,15 @@ import type { DistanceLayerTexts } from './types.ts';
 
 /** The texts each layer has of its own, by the last part of their message ids. */
 export type PlaceTextKey =
-  'within' | 'list' | 'listCount' | 'listMore' | 'zoomIn' | 'none' | 'countAnnounce' | 'unnamed';
+  'list' | 'listCount' | 'listMore' | 'zoomIn' | 'none' | 'countAnnounce' | 'unnamed';
 
 export function placeTexts(
   own: (key: PlaceTextKey, params?: Params) => string,
   credit: DistanceLayerTexts['credit'],
 ): DistanceLayerTexts {
   return {
-    loading: ts('shops.loading'),
     distance: ts('shops.distance'),
     km: distanceText,
-    within: (km) => own('within', { distance: distanceText(km) }),
     list: own('list'),
     listCount: (count) => own('listCount', { count }),
     listMore: (shown, total) => own('listMore', { shown, total }),

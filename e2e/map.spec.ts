@@ -4,6 +4,16 @@
 import AxeBuilder from '@axe-core/playwright';
 import { chromium, expect, test, type Page } from '@playwright/test';
 
+import {
+  closeControls,
+  colour,
+  dwelling,
+  heading as legendHeading,
+  hash,
+  openControls,
+  PNO,
+  toggle,
+} from './controls.ts';
 import { FILL_LAYER, NO_DATA_LAYER, SOURCE_ID, SOURCE_LAYER } from '../src/map/style.ts';
 
 const JYVASKYLA_KESKUS: [number, number] = [25.7473, 62.2416];
@@ -23,7 +33,9 @@ interface MapHandle {
     duration: number;
   }): void;
   project(lngLat: [number, number]): { x: number; y: number };
-  queryRenderedFeatures(options: { layers: string[] }): { properties: { posti_alue: string } }[];
+  queryRenderedFeatures(options: {
+    layers: string[];
+  }): { properties: { posti_alue?: string; kunta?: string } }[];
   getFeatureState(feature: { source: string; sourceLayer: string; id: number }): {
     selected?: boolean;
   };
@@ -44,7 +56,8 @@ interface Session {
   errors: string[];
 }
 
-async function openMap(page: Page): Promise<Session> {
+/** Opens the postal code areas, or the view of `link`; the page's own first view with ''. */
+async function openMap(page: Page, link = PNO): Promise<Session> {
   const session: Session = { hosts: new Set(), errors: [] };
   const local = new URL(test.info().project.use.baseURL ?? '').host;
   await page.addInitScript(() => {
@@ -59,7 +72,7 @@ async function openMap(page: Page): Promise<Session> {
     session.hosts.add(url.host);
     return url.host === local ? route.continue() : route.abort();
   });
-  await page.goto('/?e2e');
+  await page.goto(`/?e2e${link}`);
   await page.waitForFunction(() => window.__investmap?.map.loaded() === true);
   await waitForIdle(page);
   return session;
@@ -86,7 +99,7 @@ async function renderedAreaCount(page: Page, layer = FILL_LAYER): Promise<number
       new Set(
         window.__investmap?.map
           .queryRenderedFeatures({ layers: [layer] })
-          .map((f) => f.properties.posti_alue),
+          .map((f) => f.properties.posti_alue ?? f.properties.kunta),
       ).size,
     layer,
   );
@@ -101,43 +114,11 @@ async function renderedValueAreaCount(page: Page): Promise<number> {
 /** Areas given a value colour by the fill layer's colour expression. */
 function valueAreaCount(page: Page): Promise<number> {
   return page.evaluate((layer) => {
-    const colour = window.__investmap?.map.getPaintProperty(layer, 'fill-color');
-    if (!Array.isArray(colour)) return 0;
-    const labels = colour.slice(2, -1).filter((_, i) => i % 2 === 0) as unknown[][];
+    const fill = window.__investmap?.map.getPaintProperty(layer, 'fill-color');
+    if (!Array.isArray(fill)) return 0;
+    const labels = fill.slice(2, -1).filter((_, i) => i % 2 === 0) as unknown[][];
     return labels.reduce((n, ids) => n + ids.length, 0);
   }, FILL_LAYER);
-}
-
-const legendHeading = (page: Page) => page.locator('#legend-heading');
-const toggle = (page: Page) => page.locator('#controls-toggle');
-
-/** Opens the controls folded away on a narrow screen; on a wide screen they are always shown. */
-async function openControls(page: Page): Promise<void> {
-  if (
-    (await toggle(page).isVisible()) &&
-    (await toggle(page).getAttribute('aria-expanded')) !== 'true'
-  ) {
-    await toggle(page).click();
-  }
-  await expect(page.locator('#controls')).toBeVisible();
-}
-
-/** A statistic group's fieldset, e.g. `group(page, 'prices')` for Asuntokaupat. */
-const group = (page: Page, id: string) =>
-  page.locator('.sgroup', { has: page.locator(`#g-${id}-on`) });
-
-/** Ticks only the given group, so that its first statistic is shown alone. */
-async function only(page: Page, id: string): Promise<void> {
-  for (const box of await page.locator('#controls .sgroup > legend input:checked').all()) {
-    if ((await box.getAttribute('id')) !== `g-${id}-on`) await box.uncheck();
-  }
-  await page.locator(`#g-${id}-on`).check();
-}
-
-/** Folds the controls away again, so that the map is free to tap. */
-async function closeControls(page: Page): Promise<void> {
-  if ((await toggle(page).getAttribute('aria-expanded')) === 'true') await toggle(page).click();
-  await expect(toggle(page)).toHaveAttribute('aria-expanded', 'false');
 }
 
 /** MapLibre reads two taps at the same spot within 500 ms as a double-tap zoom, and tapAt always
@@ -281,15 +262,25 @@ test('without WebGL the page explains that the map is unavailable', async ({ bas
   }
 });
 
-test('First view in December 2026: two-room flat prices in 2025 colour 455 areas', async ({
+test('First view: "Kunnat" with the prices of every dwelling type, and no conditions', async ({
+  page,
+}) => {
+  const session = await openMap(page, '');
+  await expect(page.locator('#tab-kunta')).toHaveAttribute('aria-selected', 'true');
+  await expect(legendHeading(page)).toHaveText(/^Neliöhinta, kaikki, \d{4}$/);
+  expect(await renderedAreaCount(page, 'kunta-fill')).toBeGreaterThanOrEqual(300);
+  await expect(page.locator('#cond-list > li')).toHaveCount(0);
+  expect(await hash(page)).toMatch(/^#v=3&lvl=kunta&c=price_m2\.all&map=/);
+  expect(session.errors).toEqual([]);
+});
+
+test('Postal code areas in December 2026: two-room flat prices in 2025 colour 455 areas', async ({
   page,
 }) => {
   const session = await openMap(page);
-  await expect(page.locator('#g-prices-on')).toBeChecked();
-  await expect(page.locator('#controls .sgroup > legend input:checked')).toHaveCount(1);
-  await expect(page.locator('#g-prices-metric')).toHaveValue('price_m2');
-  await expect(page.locator('#g-prices-dwelling')).toHaveValue('flat2');
-  await expect(group(page, 'prices').locator('.sgroup-period')).toHaveText('Uusin tieto: 2025');
+  await expect(colour(page)).toHaveValue('price_m2');
+  await expect(dwelling(page)).toHaveValue('flat2');
+  await expect(page.locator('#colour-period')).toHaveText('Uusin tieto: 2025');
   expect(await renderedAreaCount(page)).toBeGreaterThanOrEqual(2900);
   expect(await valueAreaCount(page)).toBe(455);
   expect(await renderedValueAreaCount(page)).toBeGreaterThan(400);
@@ -312,8 +303,6 @@ test('First view in December 2026: two-room flat prices in 2025 colour 455 areas
     expect(upper).toMatch(/^\d{2,3}0+$/);
   }
   await expect(items.last()).toHaveText(/^Ei tietoa \(2\s563 aluetta\)$/);
-  await expect(page.locator('#legend-source')).toContainText('Tilastokeskus');
-  await expect(page.locator('#legend-source')).toContainText('CC BY 4.0');
   expect(session.errors).toEqual([]);
 });
 
@@ -332,7 +321,7 @@ test('Switch after the map has loaded: recolours in under 300 ms without tiles o
   page.on('request', (r) => {
     if (/\/t\/[0-9a-f]{8}\//.test(r.url())) tiles.push(r.url());
   });
-  await page.locator('#g-prices-metric').selectOption('transactions');
+  await colour(page).selectOption('transactions');
   await expect(legendHeading(page)).toHaveText('Kauppojen määrä, kerrostalokaksiot, 2025');
   await expect(page.locator('#legend-classes li').first()).toContainText('kpl');
   await waitForIdle(page);
@@ -346,10 +335,10 @@ test('Dwelling type kept: row houses stay when switching to the number of transa
 }) => {
   await openMap(page);
   await openControls(page);
-  await page.locator('#g-prices-dwelling').selectOption('row');
+  await dwelling(page).selectOption('row');
   await expect(legendHeading(page)).toHaveText('Neliöhinta, rivitalot, 2025');
-  await page.locator('#g-prices-metric').selectOption('transactions');
-  await expect(page.locator('#g-prices-dwelling')).toHaveValue('row');
+  await colour(page).selectOption('transactions');
+  await expect(dwelling(page)).toHaveValue('row');
   await expect(legendHeading(page)).toHaveText('Kauppojen määrä, rivitalot, 2025');
 });
 
@@ -358,11 +347,10 @@ test('Latest year per statistic: population ends in 2024, and the dwelling type 
 }) => {
   await openMap(page);
   await openControls(page);
-  await only(page, 'population');
-  await expect(group(page, 'population').locator('.sgroup-period')).toHaveText('Uusin tieto: 2024');
+  await colour(page).selectOption('population');
+  await expect(page.locator('#colour-period')).toHaveText('Uusin tieto: 2024');
   await expect(legendHeading(page)).toHaveText('Asukkaat, 2024');
-  await expect(page.locator('#g-population-dwelling')).toBeHidden();
-  await expect(page.locator('#g-prices-metric')).toBeHidden();
+  await expect(dwelling(page)).toBeHidden();
   await expect(page.locator('#legend-classes li').first()).toContainText('hlö');
 });
 
@@ -375,7 +363,7 @@ test('Jyväskylä city centre: the details show the 2025 price of two-room flats
   await expect(list).toContainText('Neliöhinta, kerrostalokaksiot, 2025');
   await expect(list).toHaveText(/Neliöhinta, kerrostalokaksiot, 2025\s*[\d\s]+ €\/m²/);
   await openControls(page);
-  await only(page, 'population');
+  await colour(page).selectOption('population');
   await expect(list).toHaveText(/Asukkaat, 2024\s*[\d\s]+ hlö/);
 });
 
@@ -397,14 +385,14 @@ test('Keyboard use: Valinnat opens the controls, price change is chosen and anno
     await expect(toggle(page)).toHaveAttribute('aria-expanded', 'true');
     await expect(page.locator('#controls')).toBeVisible();
   }
-  await tabTo('g-prices-metric');
+  await tabTo('colour-metric');
   await page.keyboard.press('ArrowDown');
-  await expect(page.locator('#g-prices-metric')).toHaveValue('price_change');
+  await expect(colour(page)).toHaveValue('price_change');
   const title = 'Neliöhinnan muutos, kerrostalokaksiot, 2025';
   await expect(legendHeading(page)).toHaveText(title);
   await expect(page.locator('#announce')).toHaveText(title);
   // A keyboard choice keeps the controls open and the focus where it is.
-  await expect(page.locator('#g-prices-metric')).toBeFocused();
+  await expect(colour(page)).toBeFocused();
   await expect(page.locator('#controls')).toBeVisible();
 
   if (await toggle(page).isVisible()) {
@@ -412,7 +400,7 @@ test('Keyboard use: Valinnat opens the controls, price change is chosen and anno
     await expect(page.locator('#controls')).toBeHidden();
     await expect(toggle(page)).toHaveAttribute('aria-expanded', 'false');
     await expect(toggle(page)).toBeFocused();
-    await expect(page.locator('#summary')).toHaveText(title);
+    await expect(page.locator('#summary-name')).toHaveText(title);
   }
 });
 
@@ -422,15 +410,15 @@ test('Value file unavailable: the previous metric stays, a note is shown, and ch
   const session = await openMap(page);
   await openControls(page);
   await page.route('**/data/m/transactions-*', (route) => route.fulfill({ status: 500 }));
-  await page.locator('#g-prices-metric').selectOption('transactions');
-  const error = group(page, 'prices').locator('.sgroup-error');
+  await colour(page).selectOption('transactions');
+  const error = page.locator('#colour-error');
   await expect(error).toBeVisible();
   await expect(error).toContainText('epäonnistui');
-  await expect(page.locator('#g-prices-metric')).toHaveValue('price_m2');
+  await expect(colour(page)).toHaveValue('price_m2');
   await expect(legendHeading(page)).toHaveText('Neliöhinta, kerrostalokaksiot, 2025');
   expect(await valueAreaCount(page)).toBe(455);
 
-  await page.locator('#g-prices-metric').selectOption('price_change');
+  await colour(page).selectOption('price_change');
   await expect(legendHeading(page)).toHaveText('Neliöhinnan muutos, kerrostalokaksiot, 2025');
   await expect(error).toBeHidden();
   expect(session.errors).toEqual([]);
@@ -444,14 +432,8 @@ test('the selectors and legend pass the accessibility scan for every kind of met
   await openMap(page);
   await openControls(page);
   await expect(page.locator('#legend')).toBeVisible();
-  for (const [id, metric] of [
-    ['prices', 'price_m2'],
-    ['population', 'population'],
-    ['prices', 'price_change'],
-    ['households', 'households_rented_share'],
-  ] as const) {
-    await only(page, id);
-    await page.locator(`#g-${id}-metric`).selectOption(metric);
+  for (const metric of ['price_m2', 'population', 'price_change', 'households_rented_share']) {
+    await colour(page).selectOption(metric);
     await waitForIdle(page);
     const scan = await new AxeBuilder({ page }).analyze();
     expect(scan.violations.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
@@ -469,10 +451,8 @@ test('Start-up does not load reference data, and population change % recolours t
   expect(panelData()).toEqual([]);
 
   await openControls(page);
-  await only(page, 'population');
-  await page.locator('#g-population-metric').selectOption('population_change');
+  await colour(page).selectOption('population_change');
   await expect(legendHeading(page)).toHaveText('Asukasmäärän muutos, 2024');
-  await expect(page.locator('#legend-source')).toContainText('Laskettu Tilastokeskuksen tiedoista');
   await expect(page.locator('#legend-classes li').first()).toContainText('%');
   // The neutral middle runs from −M to M around 0, with a spaced dash for the negative bound.
   await expect(page.locator('#legend-classes li').nth(2)).toHaveText(/^−([\d,]+) – ([\d,]+) %$/);
@@ -484,8 +464,8 @@ test('Start-up does not load reference data, and population change % recolours t
   expect(await valueAreaCount(page)).toBeGreaterThan(2900);
   // Falls and rises get the two ends of the diverging palette.
   const colours = await page.evaluate((layer) => {
-    const colour = window.__investmap?.map.getPaintProperty(layer, 'fill-color');
-    const parts: unknown[] = Array.isArray(colour) ? colour : [];
+    const fill = window.__investmap?.map.getPaintProperty(layer, 'fill-color');
+    const parts: unknown[] = Array.isArray(fill) ? fill : [];
     return parts.slice(2, -1).filter((_, i) => i % 2 === 1);
   }, FILL_LAYER);
   expect(colours).toContain('#e66101');
@@ -494,27 +474,18 @@ test('Start-up does not load reference data, and population change % recolours t
   expect(session.errors).toEqual([]);
 });
 
-test('the statistics are in groups by subject, and price change keeps the dwelling type', async ({
+test('the statistics are under headings by subject, and price change keeps the dwelling type', async ({
   page,
 }) => {
   await openMap(page);
   await openControls(page);
-  // The two building groups are there only when the site was built with a building release.
-  const response = await page.request.get('/data-manifest.json');
-  const { metrics } = (await response.json()) as { metrics: Record<string, unknown> };
-  const buildings = 'building_year_median' in metrics ? ['Rakennukset', 'Uudistuotanto'] : [];
-  await expect(page.locator('#controls .sgroup > legend label')).toHaveText([
-    'Asuntokaupat',
-    'Vuokrat',
-    'Väestö',
-    'Tulot',
-    'Kotitaloudet',
-    'Asunnot',
-    ...buildings,
-  ]);
-  await page.locator('#g-prices-dwelling').selectOption('row');
-  await page.locator('#g-prices-metric').selectOption('price_change');
-  await expect(page.locator('#g-prices-dwelling')).toHaveValue('row');
+  const headings = await colour(page)
+    .locator('optgroup')
+    .evaluateAll((groups) => groups.map((g) => (g as HTMLOptGroupElement).label));
+  expect(headings).toEqual(['Hinnat ja vuokrat', 'Kysyntä', 'Asunnot ja rakentaminen']);
+  await dwelling(page).selectOption('row');
+  await colour(page).selectOption('price_change');
+  await expect(dwelling(page)).toHaveValue('row');
   await expect(legendHeading(page)).toHaveText('Neliöhinnan muutos, rivitalot, 2025');
 });
 
@@ -522,7 +493,7 @@ test.describe('quarterly data', () => {
   /** Chooses quarterly data with the keyboard: the arrow key moves from the yearly radio button. */
   async function chooseQuarterly(page: Page): Promise<void> {
     await openControls(page);
-    const frequency = group(page, 'prices').locator('.sgroup-frequency');
+    const frequency = page.locator('#controls .frequency');
     await frequency.locator('input[value="year"]').focus();
     await page.keyboard.press('ArrowRight');
     await expect(frequency.locator('input[value="quarter"]')).toBeChecked();
@@ -543,20 +514,17 @@ test.describe('quarterly data', () => {
     const title = 'Neliöhinta, kerrostalokaksiot, 2026 Q3 (ennakko)';
     await expect(legendHeading(page)).toHaveText(title);
     await expect(page.locator('#announce')).toHaveText(title);
-    await expect(group(page, 'prices').locator('.sgroup-period')).toHaveText(
-      'Uusin tieto: 2026 Q3 (ennakko)',
-    );
+    await expect(page.locator('#colour-period')).toHaveText('Uusin tieto: 2026 Q3 (ennakko)');
     await expect(page.locator('#legend-classes li').last()).toHaveText(
       /^Ei neljännesvuositietoa tällä aluetasolla \(2\s155 aluetta\)$/,
     );
     await expect(page.locator('#legend-note')).toContainText('hinta- tai vuokra-alueiden');
-    await expect(page.locator('#legend-source')).toContainText('taulukko 15is, 2026 Q3');
     await waitForIdle(page);
     expect(tiles().length).toBe(tilesBefore);
     expect(zoneFiles()).toHaveLength(1);
 
     // Back to yearly: the latest year.
-    await group(page, 'prices').locator('.sgroup-frequency input[value="year"]').check();
+    await page.locator('#controls input[value="year"]').check();
     await expect(legendHeading(page)).toHaveText('Neliöhinta, kerrostalokaksiot, 2025');
     await expect(page.locator('#legend-note')).toBeHidden();
     expect(session.errors).toEqual([]);
@@ -567,19 +535,18 @@ test.describe('quarterly data', () => {
   }) => {
     await openMap(page);
     await openControls(page);
-    await only(page, 'rents');
-    await expect(page.locator('#g-rents-metric')).toHaveValue('rent_m2');
-    await expect(page.locator('#g-rents-dwelling')).toHaveValue('all');
-    await expect(page.locator('#g-rents-dwelling option')).toHaveText([
+    await colour(page).selectOption('rent_m2');
+    await expect(dwelling(page)).toHaveValue('flat2');
+    await dwelling(page).selectOption('all');
+    await expect(dwelling(page).locator('option')).toHaveText([
       'Kaikki',
       'Kerrostaloyksiöt',
       'Kerrostalokaksiot',
       'Kerrostalojen kolmiot ja isommat',
     ]);
-    await expect(group(page, 'rents').locator('.sgroup-frequency')).toBeHidden();
-    await expect(group(page, 'rents').locator('.sgroup-period')).toContainText('Q');
+    await expect(page.locator('#controls .frequency')).toBeHidden();
+    await expect(page.locator('#colour-period')).toContainText('Q');
     await expect(legendHeading(page)).toContainText('Vuokra €/m² (vapaarahoitteinen), kaikki');
-    await expect(page.locator('#legend-source')).toContainText('taulukko 15fa');
   });
 
   test('Area in a city price area: 40100 shows the value of its price area', async ({ page }) => {
@@ -623,10 +590,10 @@ test.describe('narrow screen', () => {
     page,
   }) => {
     await openMap(page);
-    await expect(page.locator('#summary')).toHaveText('Neliöhinta, kerrostalokaksiot, 2025');
+    await expect(page.locator('#summary-name')).toHaveText('Neliöhinta, kerrostalokaksiot, 2025');
     await expect(page.locator('#legend-strip')).toBeVisible();
     await expect(page.locator('#legend-strip')).toContainText('€/m²');
-    expect(await page.locator('#legend-strip .strip-swatches span').count()).toBeGreaterThan(1);
+    expect(await page.locator('#strip-swatches span').count()).toBeGreaterThan(1);
     await expect(page.locator('#search-input')).toBeVisible();
     await expect(page.locator('#controls')).toBeHidden();
     await expect(page.locator('#legend')).toBeHidden();
@@ -656,13 +623,15 @@ test.describe('narrow screen', () => {
   }) => {
     await openMap(page);
     await openControls(page);
-    const metric = page.locator('#g-prices-metric');
+    const metric = colour(page);
     await metric.tap();
     await metric.selectOption('transactions');
     await expect(page.locator('#controls')).toBeVisible();
     await closeControls(page);
     await expect(page.locator('#controls')).toBeHidden();
-    await expect(page.locator('#summary')).toHaveText('Kauppojen määrä, kerrostalokaksiot, 2025');
+    await expect(page.locator('#summary-name')).toHaveText(
+      'Kauppojen määrä, kerrostalokaksiot, 2025',
+    );
     await expect(page.locator('#legend-strip')).toContainText('kpl');
     await expect(legendHeading(page)).toHaveText('Kauppojen määrä, kerrostalokaksiot, 2025');
   });
@@ -672,9 +641,9 @@ test.describe('narrow screen', () => {
   }) => {
     await openMap(page);
     await openControls(page);
-    await group(page, 'prices').locator('.sgroup-frequency input[value="quarter"]').check();
+    await page.locator('#controls input[value="quarter"]').check();
     await closeControls(page);
-    await expect(page.locator('#summary')).toHaveText(
+    await expect(page.locator('#summary-name')).toHaveText(
       'Neliöhinta, kerrostalokaksiot, 2026 Q3 (ennakko)',
     );
   });

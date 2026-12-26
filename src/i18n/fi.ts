@@ -2,11 +2,11 @@
 // Parameters are written as {name}. A future en.ts must have exactly these keys.
 
 export const fi = {
-  'page.title': 'Sijoituskartta – Suomen postinumeroalueet',
-  'map.label': 'Postinumeroalueet kartalla',
+  'page.title': 'Sijoituskartta – Suomen kunnat ja postinumeroalueet',
+  'map.label': 'Kunnat ja postinumeroalueet kartalla',
   'map.loading': 'Ladataan karttaa…',
   'map.basemapUnavailable':
-    'Taustakartta ei ole juuri nyt käytettävissä. Postinumeroalueet näkyvät ilman sitä.',
+    'Taustakartta ei ole juuri nyt käytettävissä. Alueet näkyvät ilman sitä.',
   'map.noWebgl':
     'Kartta tarvitsee selaimen WebGL-tuen, eikä se ole käytettävissä tässä selaimessa. Kokeile toista selainta tai laitetta.',
   'map.dataError': 'Karttatietoja ei voitu ladata. Yritä hetken päästä uudelleen.',
@@ -22,10 +22,9 @@ export const fi = {
   'details.noData': 'Ei tietoa',
   'details.notPublished': 'Ei julkaistu',
   'controls.label': 'Kartan tiedot',
-  'controls.metric': 'Tieto',
+  'controls.metric': 'Näytä kartalla',
   'controls.dwellingType': 'Asuntotyyppi',
   'controls.period': 'Uusin tieto: {period}',
-  'controls.none': 'Ei tilastoa valittuna',
   'controls.loadError': 'Valitun tiedon lataaminen epäonnistui. Valitse uudelleen.',
   'metric.price_m2': 'Neliöhinta',
   'metric.price_change': 'Neliöhinnan muutos',
@@ -94,11 +93,12 @@ export const fi = {
   'search.noResult': 'Aluetta ei löytynyt.',
   'search.svUnavailable': 'Ruotsinkieliset nimet eivät ole nyt haettavissa.',
   // Quarterly data of price and rent areas, and rents.
-  'level.label': 'Taso',
-  'level.pno': 'Postinumeroalue',
-  'level.kunta': 'Kunta',
+  'level.label': 'Aluetaso',
+  'level.kunta': 'Kunnat',
+  'level.pno': 'Postinumeroalueet',
   'level.soon': 'Kuntatiedot tulossa',
   'level.loadError': 'Kuntataso ei ole nyt saatavilla.',
+  'level.loadErrorPno': 'Postinumeroalueet eivät ole nyt saatavilla.',
   'level.now': 'Taso: {level}',
   'controls.frequency': 'Tilastointiväli',
   'controls.frequency.year': 'Vuosittain',
@@ -117,8 +117,25 @@ export const fi = {
   'details.areaValue': 'alueen arvo',
   'details.preliminary': 'ennakkotieto',
   'details.outside': 'Ei neljännesvuositietoa tällä aluetasolla',
-  // The disclaimer and the "About the data" view.
-  'disclaimer.short': 'Tiedot ovat tilastoja, eivät sijoitusneuvontaa.',
+  // The headings of the menus of statistics and distance layers.
+  'heading.prices': 'Hinnat ja vuokrat',
+  'heading.demand': 'Kysyntä',
+  'heading.housing': 'Asunnot ja rakentaminen',
+  'heading.services': 'Palvelut',
+  'heading.transit': 'Julkinen liikenne',
+  'heading.safety': 'Turvallisuus',
+  // The conditions; the texts of the conditions in use load with their code (fi-filters.ts).
+  'conditions.heading': 'Ehdot',
+  'conditions.add': '+ Lisää ehto',
+  'conditions.addLabel': 'Lisää ehto',
+  'conditions.empty': 'Ei ehtoja. Paikat, jotka eivät täytä ehtoa, näkyvät kartalla haaleina.',
+  'conditions.loadError': 'Ehtoja ei voitu ladata. Yritä uudelleen.',
+  // Folding the panel, and the popup of the sources.
+  'fold.close': 'Piilota paneeli',
+  'fold.open': 'Näytä paneeli',
+  'info.open': 'Tietojen lähteet',
+  'info.heading': 'Lähteet',
+  // The "About the data" view.
   'about.open': 'Tietoa aineistosta',
   'about.heading': 'Tietoa aineistosta',
   'about.close': 'Sulje',
@@ -164,7 +181,7 @@ export const fi = {
   'about.privacyHeading': 'Yksityisyys',
   'about.privacy':
     'Sivusto ei käytä evästeitä eikä seuraa käyttäjiä. Taustakartan kuvat ladataan OpenFreeMap-palvelusta.',
-  // The distance layers' switches; each layer's own texts load with it (fi-shops.ts,
+  // The distance layers' names and errors; each layer's own texts load with it (fi-shops.ts,
   // fi-places.ts, fi-rail.ts).
   'shops.switch': 'Ruokakaupat',
   'shops.loadError': 'Kauppatietoja ei voitu ladata. Yritä uudelleen.',
@@ -174,7 +191,6 @@ export const fi = {
   'upper.loadError': 'Lukiotietoja ei voitu ladata. Yritä uudelleen.',
   'daycare.switch': 'Päiväkodit',
   'daycare.loadError': 'Päiväkotitietoja ei voitu ladata. Yritä uudelleen.',
-  'transit.heading': 'Julkinen liikenne',
   'rail.switch': 'Juna-asemat',
   'rail.loadError': 'Juna-asemia ei voitu ladata. Yritä uudelleen.',
   'metro.switch': 'Metroasemat',

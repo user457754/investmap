@@ -39,6 +39,7 @@ interface FixtureOptions {
 
 const DEFAULT_VALUES = 'data/m/price_m2-flat2-2025.0a0b0c0d.json';
 const OLDER_VALUES = 'data/m/price_m2-flat2-2024.1a1b1c1d.json';
+const KUNTA_VALUES = 'data/km/price_m2-all-2025.2a2b2c2d.json';
 const SEARCH = 'data/search.4567abcd.json';
 const SERIES_00 = 'data/s/00.5a5b5c5d.json';
 const SERIES_40 = 'data/s/40.6a6b6c6d.json';
@@ -134,7 +135,16 @@ function fixture(options: FixtureOptions = {}): string {
               areas: 'data/kunta.2468ace0.json',
               tiles: 'data/t-kunta-13579bdf/{z}/{x}/{y}.pbf',
               series: { '1': 'data/ks/1.2468ace0.json' },
-              metrics: {},
+              metrics: {
+                price_m2: {
+                  unit: 'EUR/m2',
+                  kind: 'level',
+                  sources: { year: '13mx' },
+                  series: {
+                    'price_m2-all': { periods: ['2025'], files: { '2025': KUNTA_VALUES } },
+                  },
+                },
+              },
             },
           }),
     }),
@@ -160,6 +170,8 @@ function fixture(options: FixtureOptions = {}): string {
     files['data/t-kunta-13579bdf/6/36/18.pbf'] = incompressible(kuntaTileBytes, 23);
     files['data/t-kunta-13579bdf/10/580/282.pbf'] = incompressible(1_000, 24);
     files['data/ks/1.2468ace0.json'] = incompressible(5_000, 25);
+    files['data/kunta.2468ace0.json'] = incompressible(3_000, 28);
+    files[KUNTA_VALUES] = incompressible(1_000, 29);
   }
   for (let i = 0; i < (options.extraFiles ?? 0); i++) files[`x/${i}`] = '';
   if (options.bigFile) files['big.bin'] = Buffer.alloc(options.bigFile);
@@ -350,6 +362,20 @@ describe('budgets', () => {
     assert.ok(!report.measurements.some((m) => m.name === 'kuntaTile'));
   });
 
+  it('Default metric file counted: with the Kunta level, start-up is its code, index and default values', () => {
+    const m = byName(fixture({ kuntaTileBytes: 35_000 }));
+    assert.deepEqual(m.get('startupData')?.files, [
+      'data-manifest.json',
+      'data/kunta.2468ace0.json',
+      KUNTA_VALUES,
+    ]);
+    assert.deepEqual(m.get('appStartup')?.files, [
+      'assets/index-a.js',
+      'assets/shared-b.js',
+      'assets/level-i.js',
+    ]);
+  });
+
   it('fails when an area series file is over 60 KB and names it', () => {
     const report = measure(fixture({ seriesBytes: 61_000 }));
     assert.equal(report.problems.length, 1);
@@ -377,7 +403,7 @@ describe('formatReport', () => {
     for (const name of Object.keys(BUDGETS)) assert.match(text, new RegExp(`^${name} `, 'm'));
     assert.match(text, /^tile +104\.\d\d KB +100\.00 KB +OVER/m);
     assert.match(text, /^mapEngine +200\.\d\d KB +300\.00 KB +ok/m);
-    assert.match(text, /^files +29 /m);
+    assert.match(text, /^files +31 /m);
     assert.match(text, /^largest file /m);
     assert.match(text, /^FAIL: tile /m);
   });

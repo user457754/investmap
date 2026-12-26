@@ -6,7 +6,6 @@
 import { format, type Params } from './index.ts';
 
 export const fiRail = {
-  'rail.within': 'juna-asema alle {distance}',
   'rail.list': 'Näkyvät juna-asemat',
   'rail.listCount': 'Näkyvät juna-asemat ({count})',
   'rail.listMore': 'Näytetään {shown} / {total} juna-asemaa.',
@@ -14,7 +13,6 @@ export const fiRail = {
   'rail.none': 'Näkymässä ei ole juna-asemia.',
   'rail.countAnnounce': '{count} juna-asemaa näkymässä',
   'rail.unnamed': 'Nimetön juna-asema',
-  'metro.within': 'metroasema alle {distance}',
   'metro.list': 'Näkyvät metroasemat',
   'metro.listCount': 'Näkyvät metroasemat ({count})',
   'metro.listMore': 'Näytetään {shown} / {total} metroasemaa.',
@@ -22,7 +20,6 @@ export const fiRail = {
   'metro.none': 'Näkymässä ei ole metroasemia.',
   'metro.countAnnounce': '{count} metroasemaa näkymässä',
   'metro.unnamed': 'Nimetön metroasema',
-  'tram.within': 'raitiovaunupysäkki alle {distance}',
   'tram.list': 'Näkyvät raitiovaunupysäkit',
   'tram.listCount': 'Näkyvät raitiovaunupysäkit ({count})',
   'tram.listMore': 'Näytetään {shown} / {total} raitiovaunupysäkkiä.',
@@ -30,7 +27,6 @@ export const fiRail = {
   'tram.none': 'Näkymässä ei ole raitiovaunupysäkkejä.',
   'tram.countAnnounce': '{count} raitiovaunupysäkkiä näkymässä',
   'tram.unnamed': 'Nimetön raitiovaunupysäkki',
-  'bus.within': 'bussipysäkki alle {distance}',
   'bus.list': 'Näkyvät bussipysäkit',
   'bus.listCount': 'Näkyvät bussipysäkit ({count})',
   'bus.listMore': 'Näytetään {shown} / {total} bussipysäkkiä.',

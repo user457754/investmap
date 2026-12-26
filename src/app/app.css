@@ -37,171 +37,213 @@ main {
   inset: 0;
 }
 
+/* The panel. Wide screens: the full height at the left edge, over the map, scrolling on its own.
+   Narrow screens: a column over the map; see "Narrow screens" below. */
 #panel {
   position: absolute;
-  top: 0.5rem;
-  left: 0.5rem;
-  right: 3.5rem;
-  max-width: 22rem;
+  z-index: 2;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  gap: 0.4rem;
-  pointer-events: none;
-}
-
-#panel > * {
-  pointer-events: auto;
-}
-
-#status,
-#controls,
-#legend {
-  margin: 0;
-  padding: 0.4rem 0.6rem;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 0.4rem;
+  gap: 0.6rem;
   font-size: 0.875rem;
   line-height: 1.35;
 }
 
-#status {
-  color: var(--muted);
-}
-
+#panel [hidden],
+#strip[hidden],
 #status:empty,
-#panel [hidden] {
+.note:empty {
   display: none;
 }
 
-/* The statistic groups: a tick box per group, and below a ticked one its selectors, its latest
-   period and its range. Unticked groups share rows, so every group stays in view. */
-#controls {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 0.6rem;
-}
-
-.sgroup:has(> .sgroup-body:not([hidden])),
-#level {
-  flex-basis: 100%;
-}
-
-.sgroup,
-.sgroup-frequency {
+#panel h2 {
   margin: 0;
-  padding: 0;
-  border: 0;
-  min-width: 0;
+  font-size: 0.875rem;
 }
 
-.sgroup > legend {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  padding: 0.15rem 0;
-  font-weight: 600;
-}
-
-.sgroup > legend input {
+.note,
+.error,
+#status {
   margin: 0;
-  accent-color: #4a1486;
-}
-
-#controls .sgroup > legend label {
-  font-size: 0.875rem;
-  color: var(--ink);
-}
-
-/* A statistic's help: a round "i" button and its popover, centred by the browser. */
-.help {
-  padding: 0 0.45em;
-  border: 1px solid var(--border);
-  border-radius: 50%;
-  background: none;
-  font: italic 0.75rem serif;
-}
-
-.help-pop {
-  max-width: 18rem;
-  padding: 0.6rem 0.8rem;
-  border: 1px solid var(--border);
-  font-size: 0.875rem;
-  font-weight: 400;
-}
-
-.sgroup-body:not([hidden]) {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.3rem 0.6rem;
-  margin: 0 0 0.35rem 1.5rem;
-}
-
-#controls .field:not([hidden]) {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-#controls label {
   font-size: 0.75rem;
   color: var(--muted);
 }
 
-#controls select,
-.srange-fields input {
+.error,
+#table-error {
+  margin: 0;
+  color: #9b1c1c;
+}
+
+#panel button,
+#strip button {
   font: inherit;
-  max-width: 100%;
-  padding: 0.15rem 0.25rem;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+/* The tabs: the chosen one is joined to the panel below it. */
+#tabs {
+  display: flex;
+  gap: 0.25rem;
+  border-bottom: 1px solid var(--border);
+}
+
+#tabs button {
+  padding: 0.4rem 0.6rem;
+  border: 1px solid transparent;
+  border-bottom: 3px solid transparent;
+  background: none;
+}
+
+#tabs button[aria-selected='true'] {
+  border-bottom-color: var(--focus);
+  font-weight: 600;
+}
+
+#tabs button:disabled {
+  color: #6b7681;
+  cursor: default;
+}
+
+[aria-busy='true'] {
+  cursor: progress;
+}
+
+#tabs [aria-busy='true']::after {
+  content: ' …';
+}
+
+#tabpanel,
+#controls,
+#conditions,
+.card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+#tabpanel {
+  gap: 0.7rem;
+}
+
+#colour-label {
+  font-weight: 600;
+}
+
+#panel select,
+.srange-fields input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  font: inherit;
+  padding: 0.25rem;
   border: 1px solid var(--border);
   border-radius: 0.3rem;
   background: var(--surface);
   color: var(--ink);
-  min-width: 0;
 }
 
-.sgroup-frequency:not([hidden]) {
+.stat-fields {
   display: grid;
-  grid-template-columns: auto auto;
-  align-items: center;
-  column-gap: 0.4rem;
+  gap: 0.3rem;
 }
 
-.sgroup-frequency legend {
-  float: left;
-  grid-column: 1 / -1;
-  padding: 0;
+.field label,
+.frequency legend,
+.srange-fields label {
   font-size: 0.75rem;
   color: var(--muted);
 }
 
-#controls .sgroup-frequency label {
+.frequency {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.8rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.frequency label {
   display: flex;
   align-items: center;
-  gap: 0.2rem;
-  font-size: 0.8125rem;
-  color: var(--ink);
+  gap: 0.25rem;
 }
 
-.sgroup-period,
-.sgroup-error,
-.srange-count {
-  flex-basis: 100%;
+.frequency legend {
+  padding: 0;
+}
+
+/* The conditions in use: a card each, one line until it is opened. */
+#cond-list {
+  display: grid;
+  gap: 0.3rem;
   margin: 0;
-  font-size: 0.75rem;
+  padding: 0;
+  list-style: none;
+}
+
+#cond-list:empty {
+  display: none;
+}
+
+.card {
+  min-width: 0;
+  padding: 0 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: 0.4rem;
+}
+
+.card-head {
+  display: flex;
+  align-items: flex-start;
+}
+
+.card-toggle,
+.card-remove {
+  padding: 0.35rem 0.2rem;
+  border: 0;
+  background: none;
+}
+
+.card-toggle {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+}
+
+.card-toggle::before {
+  content: '▸ ';
   color: var(--muted);
 }
 
-.sgroup-error {
-  color: #9b1c1c;
+.card-toggle[aria-expanded='true']::before {
+  content: '▾ ';
 }
 
-.sgroup-range {
-  flex-basis: 100%;
+/* The limit moves to the next line whole, its number and unit together. */
+.card-limit {
+  display: inline-block;
 }
 
-.sgroup-range:empty {
-  display: none;
+.card-name {
+  font-weight: 600;
+}
+
+.card-remove {
+  min-width: 1.75rem;
+}
+
+.card-body {
+  padding: 0 0.2rem 0.5rem;
+}
+
+.card > .note,
+.card > .error {
+  padding: 0 0.2rem 0.35rem;
 }
 
 /* A statistic's range: two handles over one track, the number fields and the count. Only the
@@ -236,7 +278,7 @@ main {
   height: 1rem;
   border: 2px solid #fff;
   border-radius: 50%;
-  background: #4a1486;
+  background: var(--focus);
   pointer-events: auto;
 }
 
@@ -245,7 +287,7 @@ main {
   height: 0.8rem;
   border: 2px solid #fff;
   border-radius: 50%;
-  background: #4a1486;
+  background: var(--focus);
   pointer-events: auto;
 }
 
@@ -255,14 +297,73 @@ main {
   gap: 0.4rem;
 }
 
-#controls .srange-fields label {
+.srange-count {
+  margin: 0.2rem 0 0;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+/* The legend, with the info button and the popup of the sources. */
+.legend-head {
   display: flex;
-  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.4rem;
+}
+
+#info-open {
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  border: 1px solid var(--muted);
+  border-radius: 50%;
+  background: none;
+  font: italic 600 0.875rem serif;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+#info {
+  position: fixed;
+  inset: auto;
+  box-sizing: border-box;
+  width: 20rem;
+  max-width: calc(100vw - 12px);
+  max-height: calc(100dvh - 12px);
+  margin: 0;
+  padding: 0.7rem 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: 0.4rem;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 20%);
+  color: var(--ink);
+  font-size: 0.8125rem;
+}
+
+#info dl {
+  margin: 0;
+}
+
+#info dt {
+  font-weight: 600;
+}
+
+#info dd {
+  margin: 0 0 0.5rem;
+}
+
+#info .link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--focus);
+  text-decoration: underline;
 }
 
 #legend h2 {
   margin: 0 0 0.25rem;
   font-size: 0.8125rem;
+  line-height: 1.35;
 }
 
 #legend ul {
@@ -281,22 +382,31 @@ main {
 }
 
 #legend .swatch {
+  box-sizing: border-box;
   flex: none;
-  width: 1.1rem;
-  height: 0.8rem;
+  width: 1.2rem;
+  height: 0.9rem;
   border: 1px solid #8c9aa8;
 }
 
 #legend .swatch.no-data {
-  background: repeating-linear-gradient(135deg, #8c8c8c 0 1px, #d9d9d9 1px 4px);
+  background: repeating-linear-gradient(135deg, #757575 0 1px, #bababa 1px 4px);
 }
 
 #legend .swatch.outside {
-  background: #f0f0f0;
+  background: #a0a8b0;
 }
 
-#legend-note,
-#legend-source {
+/* The class colours beside themselves under the cover, and the outline of the matches. */
+#legend .swatch.faded {
+  background: linear-gradient(90deg, #f3f1e9 33%, #ecf0ef 33% 67%, #e5ebf0 67%);
+}
+
+#legend .swatch.outline {
+  border: 2px solid #ffb000;
+}
+
+#legend-note {
   margin: 0.25rem 0 0;
   white-space: pre-line;
   font-size: 0.6875rem;
@@ -321,42 +431,102 @@ main {
 }
 
 @media (min-width: 48rem) {
-  #legend {
-    position: fixed;
-    left: 0.5rem;
-    bottom: calc(var(--attribution-height, 0px) + 1.75rem);
-    width: 16rem;
-    max-height: 14rem;
-    overflow-y: auto;
-  }
-
-  /* The panel ends above the legend and scrolls as a whole; a scroll inside it left part of the
-     map undrawn below it in Chromium. A tall legend scrolls too. */
   #panel {
-    max-height: calc(100dvh - 19rem);
+    inset: 0 auto 0 0;
+    width: 22rem;
+    padding: 0.6rem 0.8rem 1rem;
     overflow-y: auto;
-    pointer-events: auto;
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    box-shadow: 0 0 8px rgb(0 0 0 / 15%);
   }
 
-  /* Always visible: below the legend and above the map attribution, which can take the whole width
-     and several lines; outside the scrolling panel, so nothing runs under it. */
-  #disclaimer {
-    position: fixed;
-    left: 0.5rem;
-    bottom: var(--attribution-height, 0px);
+  .folded #panel {
+    display: none;
+  }
+
+  #tab-bar {
+    margin-right: 2rem;
+  }
+
+  #panel-fold {
+    position: absolute;
+    top: 0.6rem;
+    right: 0.6rem;
+  }
+
+  #panel-fold,
+  #panel-open {
+    width: 1.9rem;
+    height: 1.9rem;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: 0.3rem;
+    background: var(--surface);
+  }
+
+  #panel-fold::before {
+    content: '«';
+  }
+
+  #panel-open::before {
+    content: '»';
+  }
+
+  #strip {
+    position: absolute;
+    z-index: 2;
+    inset: 0 auto 0 0;
+    box-sizing: border-box;
+    width: 3.25rem;
+    padding: 0.6rem 0.3rem;
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    text-align: center;
+    font-size: 0.75rem;
+  }
+
+  #strip p {
+    margin: 0.5rem 0 0;
+    font-weight: 600;
+  }
+
+  #map-legend > section {
+    position: absolute;
+    left: 3.75rem;
+    bottom: calc(var(--attribution-height, 0px) + 0.5rem);
+    box-sizing: border-box;
+    width: 17rem;
+    max-height: 50dvh;
+    overflow-y: auto;
+    padding: 0.5rem 0.7rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 0.4rem;
+  }
+
+  /* The attribution is beside the panel, not under it. */
+  .maplibregl-ctrl-bottom-right {
+    max-width: calc(100% - 22rem);
+  }
+
+  .folded .maplibregl-ctrl-bottom-right {
+    max-width: calc(100% - 3.25rem);
+  }
+
+  #fold-bar {
+    display: none;
+  }
+
+  /* The folding part of narrow screens is no box of its own here. */
+  #fold {
+    display: contents;
   }
 }
 
 /* Area search: the suggestion list overlays the panel below the input. */
 #search {
   position: relative;
-  margin: 0;
-  padding: 0.4rem 0.6rem;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 0.4rem;
-  font-size: 0.875rem;
-  line-height: 1.35;
 }
 
 #search label {
@@ -423,39 +593,63 @@ main {
   color: var(--muted);
 }
 
-/* Folding controls. On wide screens the fold region is no box of its own, so the selectors and the
-   legend keep their places; on narrow screens a bar with the selection, the colour range and a
-   button stays visible, and the button opens the selectors and the full legend over the map. */
-#fold {
-  display: contents;
-}
-
-#fold-bar {
-  display: none;
-}
-
+/* Narrow screens: the search box and a bar with the statistic, the number of conditions and the
+   colour range stay visible, and the bar's button opens the rest over the map. */
 @media (max-width: 47.99rem) {
-  #fold-bar:not([hidden]) {
-    display: grid;
-    grid-template-columns: 1fr auto;
-    align-items: center;
-    gap: 0.1rem 0.5rem;
-    margin: 0;
-    padding: 0.35rem 0.6rem;
+  #panel {
+    top: 0.5rem;
+    left: 0.5rem;
+    right: 3.5rem;
+    max-width: 22rem;
+    gap: 0.4rem;
+    pointer-events: none;
+  }
+
+  #panel > * {
+    pointer-events: auto;
+  }
+
+  #search,
+  #status,
+  #fold-bar,
+  #fold {
+    padding: 0.4rem 0.6rem;
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: 0.4rem;
+  }
+
+  #panel-fold,
+  #strip {
+    display: none;
+  }
+
+  #fold-bar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.1rem 0.5rem;
     font-size: 0.8125rem;
     line-height: 1.3;
   }
 
+  /* A long name is cut, never the number of conditions. */
   #summary {
-    grid-column: 1;
+    display: flex;
+    gap: 0.5rem;
     margin: 0;
     font-weight: 600;
+    white-space: nowrap;
+  }
+
+  #summary-name {
     overflow: hidden;
     text-overflow: ellipsis;
-    white-space: nowrap;
+  }
+
+  #summary-count {
+    flex: none;
+    color: var(--focus);
   }
 
   #legend-strip {
@@ -468,12 +662,12 @@ main {
     color: var(--muted);
   }
 
-  #legend-strip .strip-swatches {
+  #strip-swatches {
     display: flex;
     flex: none;
   }
 
-  #legend-strip .strip-swatches span {
+  #strip-swatches span {
     width: 0.8rem;
     height: 0.6rem;
   }
@@ -481,129 +675,36 @@ main {
   #controls-toggle {
     grid-column: 2;
     grid-row: 1 / span 2;
-    font: inherit;
     padding: 0.35rem 0.6rem;
     border: 1px solid var(--border);
     border-radius: 0.3rem;
     background: var(--surface);
-    color: var(--ink);
   }
 
   #controls-toggle[aria-expanded='true'] {
     background: #e8eef5;
   }
 
-  #panel:not(.open) #fold {
+  #fold {
     display: none;
   }
 
-  /* Open: the selectors and the legend lie over the map and scroll if the screen is short. */
+  /* Open: over the map, and scrolling if the screen is short. */
   #panel.open #fold {
     display: flex;
     flex-direction: column;
-    gap: 0.4rem;
-    max-height: calc(100dvh - 17rem);
+    gap: 0.6rem;
+    max-height: calc(100dvh - 14rem);
     overflow-y: auto;
   }
 }
 
-/* The distance layers' switches and, while a layer is on, its distance, legend line and list. */
-#distance-layers {
-  display: contents;
-}
-
-/* Above the legend, which is fixed at the bottom on wide screens: an open list of places on a
-   short screen covers the legend rather than hiding under it. */
-.dlayer {
-  position: relative;
-  z-index: 1;
-  margin: 0;
-  padding: 0.4rem 0.6rem;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 0.4rem;
-  font-size: 0.875rem;
-  line-height: 1.35;
-}
-
-.dlayer-switch {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.2rem 0.5rem;
-}
-
-.dlayer-switch input {
-  margin: 0;
-  width: 1.1rem;
-  height: 1.1rem;
-  accent-color: #7a0177;
-}
-
-.dlayer-switch input[aria-busy='true'] {
-  cursor: progress;
-}
-
-.dlayer-switch label {
-  font-weight: 600;
-}
-
-.dlayer-status {
-  font-size: 0.75rem;
-  color: var(--muted);
-}
-
-.dlayer-error {
-  margin: 0.25rem 0 0;
-  font-size: 0.8125rem;
-  color: #9b1c1c;
-}
-
-/* The "About the data" button and the disclaimer: on wide screens the button ends the panel and
-   the disclaimer is below the legend; on narrow screens the button is in the fold and the disclaimer one line at the map's bottom edge,
-   above the map attribution. */
-#about-open,
 #table-open {
-  font: inherit;
   font-size: 0.8125rem;
   padding: 0.3rem 0.6rem;
   border: 1px solid var(--border);
   border-radius: 0.3rem;
   background: var(--surface);
-  color: var(--ink);
-  cursor: pointer;
-}
-
-#disclaimer {
-  margin: 0;
-  padding: 0.25rem 0.6rem;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 0.4rem;
-  font-size: 0.75rem;
-  line-height: 1.35;
-}
-
-#disclaimer:empty {
-  display: none;
-}
-
-@media (max-width: 47.99rem) {
-  #disclaimer {
-    position: fixed;
-    left: 0;
-    right: 0;
-    bottom: var(--attribution-height, 0px);
-    padding: 0.1rem 0.5rem;
-    border-width: 1px 0 0;
-    border-radius: 0;
-    font-size: 0.6875rem;
-    line-height: 1.3;
-    text-align: center;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
 }
 
 /* The "About the data" view. */
@@ -682,7 +783,7 @@ main {
 }
 
 /* The area panel. Wide screens: a side panel at the right edge that scrolls on its own. Narrow
-   screens: a bottom sheet above the disclaimer, collapsed to the area and its value on the map
+   screens: a bottom sheet, collapsed to the area and its value on the map
    (at most 40 % of the height), expanded to all figures. */
 #area-panel {
   position: absolute;
@@ -726,7 +827,7 @@ main {
 /* A long label wraps within half the width rather than pushing the values out of the panel. */
 #area-panel-list {
   display: grid;
-  grid-template-columns: fit-content(50%) 1fr;
+  grid-template-columns: fit-content(55%) 1fr;
   overflow-wrap: anywhere;
   gap: 0.25rem 0.75rem;
   margin: 0 0 0.5rem;
@@ -900,7 +1001,7 @@ dl.figures dd {
     left: 0;
     right: 0;
     top: auto;
-    bottom: calc(var(--attribution-height, 0px) + 1.3rem);
+    bottom: var(--attribution-height, 0px);
     width: auto;
     max-height: 40dvh;
     padding: 0.6rem 0.75rem;
@@ -934,19 +1035,9 @@ dl.figures dd {
 
 /* The table view of all areas: in place of the map, beside the panel on wide screens and below
    the folded panel on narrow ones. Its own region scrolls, with a sticky header row. */
-#table-open[aria-busy='true'] {
-  cursor: progress;
-}
-
-#table-error {
-  margin: 0;
-  font-size: 0.8125rem;
-  color: #9b1c1c;
-}
-
 #table-view {
   position: absolute;
-  inset: var(--panel-bottom, 6rem) 0 calc(var(--attribution-height, 0px) + 1.5rem);
+  inset: var(--panel-bottom, 6rem) 0 0;
   display: flex;
   flex-direction: column;
   gap: 0.4rem;
@@ -1088,8 +1179,12 @@ dl.figures dd {
 
 @media (min-width: 48rem) {
   #table-view {
-    inset: 0 0 0 23rem;
+    inset: 0 0 0 22rem;
     padding: 0.5rem 1rem 0;
+  }
+
+  .folded #table-view {
+    left: 3.25rem;
   }
 
   /* The open area panel (22rem wide, 0.75rem from the edge) stays beside the table. */

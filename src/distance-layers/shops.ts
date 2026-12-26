@@ -26,10 +26,8 @@ export const shopsLayer: DistanceLayer = {
   titleField: 'name',
   detailField: 'chain',
   texts: {
-    loading: ts('shops.loading'),
     distance: ts('shops.distance'),
     km: distanceText,
-    within: (km) => ts('shops.within', { distance: distanceText(km) }),
     list: ts('shops.list'),
     listCount: (count) => ts('shops.listCount', { count }),
     listMore: (shown, total) => ts('shops.listMore', { shown, total }),

@@ -1,9 +1,11 @@
-// Browser tests of the disclaimer and the "About the data" view, against the built site. Every
+// Browser tests of the "About the data" view and its disclaimer, against the built site. Every
 // request to another host is aborted, as in map.spec.ts. The default project is a phone; one group
 // runs on a desktop screen.
 
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
+
+import { openControls } from './controls.ts';
 
 const SOURCES_FILE = /\/data\/sources\.[0-9a-f]{8}\.json$/;
 const DISCLAIMER = 'Tiedot ovat tilastoja, eivät sijoitusneuvontaa.';
@@ -46,53 +48,28 @@ async function openMap(page: Page): Promise<Session> {
   return session;
 }
 
-const disclaimer = (page: Page) => page.locator('#disclaimer');
-const aboutButton = (page: Page) => page.getByRole('button', { name: 'Tietoa aineistosta' });
+const infoButton = (page: Page) => page.getByRole('button', { name: 'Tietojen lähteet' });
+const aboutLink = (page: Page) => page.getByRole('button', { name: 'Tietoa aineistosta' });
 const dialog = (page: Page) => page.getByRole('dialog', { name: 'Tietoa aineistosta' });
 const toggle = (page: Page) => page.locator('#controls-toggle');
 
-/** Opens the view as a user would on a phone: through the Valinnat fold. */
+/** Opens the view as a user would: from the popup of the legend's info button. */
 async function openAbout(page: Page): Promise<void> {
-  await toggle(page).click();
-  await aboutButton(page).click();
+  await openControls(page);
+  await infoButton(page).click();
+  await aboutLink(page).click();
   await expect(dialog(page)).toBeVisible();
 }
 
-test.describe('disclaimer', () => {
-  test('Visible at start: on a phone the disclaimer shows above the attribution, and the folded panel stays within a quarter', async ({
-    page,
-  }) => {
-    const session = await openMap(page);
-    await expect(disclaimer(page)).toHaveText(DISCLAIMER);
-    await expect(disclaimer(page)).toBeInViewport({ ratio: 1 });
-
-    const height = page.viewportSize()?.height ?? 0;
-    const line = await disclaimer(page).boundingBox();
-    const attribution = await page.locator('.maplibregl-ctrl-attrib').boundingBox();
-    expect(line).not.toBeNull();
-    expect(attribution).not.toBeNull();
-    // One line, directly above the attribution, which stays fully visible.
-    expect(line?.height ?? 99).toBeLessThanOrEqual(24);
-    expect((line?.y ?? 0) + (line?.height ?? 0)).toBeLessThanOrEqual((attribution?.y ?? 0) + 1);
-    expect((attribution?.y ?? 0) + (attribution?.height ?? 0)).toBeLessThanOrEqual(height + 1);
-
-    const folded = await page.locator('#panel').boundingBox();
-    expect((folded?.y ?? 0) + (folded?.height ?? 0)).toBeLessThanOrEqual(height * 0.25);
-    // The button is in the fold, not in the folded panel.
-    await expect(aboutButton(page)).toBeHidden();
-    expect(session.errors).toEqual([]);
-  });
-
-  test('Visible on data error: the data error and the disclaimer both show', async ({ page }) => {
-    await watch(page);
-    await page.route('**/data-manifest.json', (route) => route.fulfill({ status: 500 }));
-    await page.goto('/?e2e');
-    await expect(page.locator('#status')).toHaveText(
-      'Karttatietoja ei voitu ladata. Yritä hetken päästä uudelleen.',
-    );
-    await expect(disclaimer(page)).toHaveText(DISCLAIMER);
-    await expect(disclaimer(page)).toBeInViewport({ ratio: 1 });
-  });
+test('On a data error the info button still opens the view', async ({ page }) => {
+  await watch(page);
+  await page.route('**/data-manifest.json', (route) => route.fulfill({ status: 500 }));
+  await page.goto('/?e2e');
+  await expect(page.locator('#status')).toHaveText(
+    'Karttatietoja ei voitu ladata. Yritä hetken päästä uudelleen.',
+  );
+  await openAbout(page);
+  await expect(dialog(page)).toContainText(DISCLAIMER);
 });
 
 test.describe('about the data', () => {
@@ -101,6 +78,9 @@ test.describe('about the data', () => {
   }) => {
     const session = await openMap(page);
     expect(session.sourcesRequests).toEqual([]);
+    // The disclaimer is in the view only, not on the map page.
+    await openControls(page);
+    await expect(page.getByText(DISCLAIMER)).toHaveCount(0);
     await openAbout(page);
     await expect.poll(() => session.sourcesRequests.length).toBe(1);
   });
@@ -111,7 +91,10 @@ test.describe('about the data', () => {
     await openMap(page);
     await toggle(page).focus();
     await page.keyboard.press('Enter');
-    await aboutButton(page).focus();
+    await infoButton(page).focus();
+    await page.keyboard.press('Enter');
+    // The popup takes the focus to its link.
+    await expect(aboutLink(page)).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(dialog(page)).toBeVisible();
     await expect(dialog(page).getByRole('heading', { level: 2 })).toHaveText('Tietoa aineistosta');
@@ -120,7 +103,7 @@ test.describe('about the data', () => {
 
     await page.keyboard.press('Escape');
     await expect(dialog(page)).toBeHidden();
-    await expect(aboutButton(page)).toBeFocused();
+    await expect(infoButton(page)).toBeFocused();
   });
 
   test('Close button: the view closes and the map is usable again', async ({ page }) => {
@@ -128,7 +111,7 @@ test.describe('about the data', () => {
     await openAbout(page);
     await dialog(page).getByRole('button', { name: 'Sulje' }).click();
     await expect(dialog(page)).toBeHidden();
-    await expect(aboutButton(page)).toBeFocused();
+    await expect(infoButton(page)).toBeFocused();
     await toggle(page).click();
     await expect(toggle(page)).toHaveAttribute('aria-expanded', 'false');
   });
@@ -319,28 +302,20 @@ test.describe('about the data', () => {
 });
 
 test.describe('wide screen', () => {
-  test.use({ viewport: { width: 1280, height: 800 }, isMobile: false, hasTouch: false });
+  test.use({
+    viewport: { width: 1280, height: 800 },
+    deviceScaleFactor: 1,
+    isMobile: false,
+    hasTouch: false,
+  });
 
-  test('the button ends the panel, the disclaimer is below the legend, and the view opens', async ({
+  test('the view opens from the popup, and Escape gives the focus back to the info button', async ({
     page,
   }) => {
     await openMap(page);
-    await expect(disclaimer(page)).toHaveText(DISCLAIMER);
-    await expect(disclaimer(page)).toBeInViewport({ ratio: 1 });
-    // The panel scrolls as a whole and ends with the buttons; the disclaimer is outside it, below
-    // the legend, so the panel's content never runs under it.
-    await page.locator('#panel').evaluate((panel) => panel.scrollTo(0, panel.scrollHeight));
-    const controls = await page.locator('#controls').boundingBox();
-    const button = await aboutButton(page).boundingBox();
-    const panel = await page.locator('#panel').boundingBox();
-    const legend = await page.locator('#legend').boundingBox();
-    const line = await disclaimer(page).boundingBox();
-    expect(button?.y ?? 0).toBeGreaterThan(controls?.y ?? 0);
-    expect(line?.y ?? 0).toBeGreaterThanOrEqual((panel?.y ?? 0) + (panel?.height ?? 0));
-    expect(line?.y ?? 0).toBeGreaterThanOrEqual((legend?.y ?? 0) + (legend?.height ?? 0));
-    await aboutButton(page).click();
-    await expect(dialog(page)).toBeVisible();
+    await openAbout(page);
     await page.keyboard.press('Escape');
-    await expect(aboutButton(page)).toBeFocused();
+    await expect(dialog(page)).toBeHidden();
+    await expect(infoButton(page)).toBeFocused();
   });
 });

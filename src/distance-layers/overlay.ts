@@ -1,7 +1,7 @@
-// One distance layer on the map, loaded when its switch is first turned on: the dimming of
-// everything beyond the chosen road distance, the layer's places as dots, the distance control
-// and its legend line, a popup per place, and the list of places in view. Place names come from
-// the layer's data and are inserted as text only.
+// One distance layer on the map, loaded when it is first a condition: the cover over everything
+// beyond the chosen road distance, the layer's places as dots, the distance control, a popup per
+// place, and the list of places in view. Place names come from the layer's data and are inserted
+// as text only.
 //
 // The popup is the overlay's own element rather than MapLibre's, so that no MapLibre code is
 // added to what every visitor loads at start-up.
@@ -10,31 +10,22 @@ import './overlay.css';
 
 import type { Map as MapLibreMap } from 'maplibre-gl';
 
-import {
-  DISTANCE_LAYERS,
-  type CountMode,
-  type DistanceLayerInfo,
-} from '../core/distance-layers.ts';
-import { t, type MessageId } from '../i18n/index.ts';
-import { levelLayers } from '../map/style.ts';
-import { legendLine } from './legend.ts';
+import type { DistanceLayerInfo } from '../core/distance-layers.ts';
 import { placeEntry, placeList, type PlaceEntry, type PlaceFields } from './list.ts';
 import {
-  COUNT_COLOUR,
-  DIM_COLOUR,
-  DIM_OPACITY,
   DOT_SIZE,
   beforeId,
-  countFilter,
-  dimFilter,
-  dimLayer,
-  dimLayerId,
+  beyondFilter,
+  coverId,
   dotImageId,
   dotLayer,
   dotLayerId,
   layerSource,
   shapeCorners,
   sourceId,
+  withinFilter,
+  withinId,
+  zoneLayers,
 } from './style.ts';
 import type { DistanceLayer } from './types.ts';
 
@@ -46,7 +37,7 @@ export interface DistanceOverlayOptions {
   map: MapLibreMap;
   /** Resolves when the map's style has loaded. */
   ready: Promise<void>;
-  /** The layer's controls below its switch, filled by the overlay. */
+  /** The layer's controls in its condition, filled by the overlay. */
   controls: HTMLElement;
   tilesUrl: string;
   /** Takes the map's clicks on the layer's dots, or gives them back with null. */
@@ -63,8 +54,6 @@ export interface DistanceOverlay {
   /** Draws the layer at `km`; resolves false when its tiles cannot be loaded. */
   show(km: number): Promise<boolean>;
   hide(): void;
-  /** Conditions mode, or back to dimming with null. */
-  setCount(mode: CountMode | null): void;
 }
 
 /** Pixels around a tap within which a dot counts as hit. */
@@ -80,45 +69,6 @@ function el<K extends keyof HTMLElementTagNameMap>(
   if (content !== undefined) node.textContent = content;
   if (className) node.className = className;
   return node;
-}
-
-/** A legend line: the swatch and an empty text. */
-function legendElement(id: string) {
-  const box = el('p', undefined, 'dlayer-legend');
-  box.id = id;
-  const swatch = el('span', undefined, 'dlayer-swatch');
-  swatch.setAttribute('aria-hidden', 'true');
-  const text = el('span');
-  box.append(swatch, text);
-  return { box, swatch, text };
-}
-
-type Legend = ReturnType<typeof legendElement>;
-
-/** The layers that dim the map now, by id: their legend line and their part of the sentence. */
-const dimming = new Map<string, { legend: Legend; within: string }>();
-/** The line below the switches that replaces the layers' own lines while several are on. */
-let joined: Legend | null = null;
-
-/** One layer has its own line; with several on, one sentence says what is within all of them. */
-function renderLegends(): void {
-  const on = DISTANCE_LAYERS.flatMap(({ id }) => dimming.get(id) ?? []);
-  const several = on.length > 1;
-  for (const { legend, within } of on) {
-    legend.box.hidden = several;
-    legend.text.textContent = legendLine([within]);
-  }
-  if (several && !joined) {
-    joined = legendElement('layers-legend');
-    joined.box.classList.add('dlayer');
-    // Within every distance, beyond one, and beyond two.
-    joined.swatch.style.background =
-      'linear-gradient(90deg, #41b6c4 34%, #5d9ea5 34% 67%, #6d9095 67%)';
-    document.getElementById('distance-layers')?.append(joined.box);
-  }
-  if (!joined) return;
-  joined.box.hidden = !several;
-  joined.text.textContent = several ? legendLine(on.map((l) => l.within)) : '';
 }
 
 /** Hides the popup that is open, so that only one layer's is at a time. */
@@ -207,7 +157,7 @@ export function createDistanceOverlay(options: DistanceOverlayOptions): Distance
     unnamed: texts.unnamed,
   };
 
-  // The controls: the distance with its value, the legend line, and the list of places in view.
+  // The controls: the distance with its value, and the list of places in view.
   const label = el('label', texts.distance);
   label.htmlFor = `${id}-km`;
   const output = el('output');
@@ -224,7 +174,6 @@ export function createDistanceOverlay(options: DistanceOverlayOptions): Distance
   range.max = String(steps.length - 1);
   range.step = '1';
   range.value = String(Math.max(0, steps.indexOf(info.defaultKm)));
-  const legend = legendElement(`${id}-legend`);
   const details = el('details', undefined, 'dlayer-list');
   details.id = `${id}-list`;
   const summary = el('summary', texts.list);
@@ -236,37 +185,18 @@ export function createDistanceOverlay(options: DistanceOverlayOptions): Distance
   count.id = `${id}-count`;
   count.setAttribute('aria-live', 'polite');
   count.setAttribute('aria-atomic', 'true');
-  controls.replaceChildren(head, range, legend.box, details, count);
+  controls.replaceChildren(head, range, details, count);
 
   const popup = createPopup(map, layer);
   let shown = false;
   let failed = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let announced = '';
-  let counting: CountMode | null = null;
 
-  /**
-   * Dimming beyond the distance, or in conditions mode one layer of the conditions colour within
-   * it.
-   */
   function paint(km: number): void {
-    const fill = dimLayerId(layer);
-    if (!shown || !map.getLayer(fill)) return;
-    map.setFilter(fill, counting ? countFilter(km) : dimFilter(km));
-    map.setPaintProperty(fill, 'fill-color', counting ? COUNT_COLOUR : DIM_COLOUR);
-    map.setPaintProperty(fill, 'fill-opacity', counting ? counting.opacity : DIM_OPACITY);
-    if (counting) {
-      dimming.delete(id);
-      legend.box.hidden = true;
-    } else {
-      dimming.set(id, { legend, within: texts.within(km) });
-    }
-    renderLegends();
-    // A condition layer goes with the others, under the level's hatching and area outlines; the
-    // dimming goes over the areas.
-    const noData = counting && levelLayers(counting.level).noData;
-    const below = noData && map.getLayer(noData) ? noData : beforeId(map.getStyle().layers, 'dim');
-    map.moveLayer(fill, below);
+    if (!shown || !map.getLayer(coverId(id))) return;
+    map.setFilter(coverId(id), beyondFilter(km));
+    map.setFilter(withinId(id), withinFilter(km));
   }
 
   function distance(): number {
@@ -379,7 +309,8 @@ export function createDistanceOverlay(options: DistanceOverlayOptions): Distance
     shown = true;
     if (!map.getSource(sourceId(layer))) {
       map.addSource(sourceId(layer), layerSource(layer, options.tilesUrl));
-      map.addLayer(dimLayer(layer, km), beforeId(map.getStyle().layers, 'dim'));
+      const below = beforeId(map.getStyle().layers, 'cover');
+      for (const zones of zoneLayers(layer, km)) map.addLayer(zones, below);
       const image = dotImage(layer);
       if (image && !map.hasImage(dotImageId(layer))) {
         map.addImage(dotImageId(layer), image, { pixelRatio: 2 });
@@ -388,7 +319,6 @@ export function createDistanceOverlay(options: DistanceOverlayOptions): Distance
     }
     paint(km);
     options.setClickFilter(onClick);
-    controls.hidden = false;
     // The first tiles in view have loaded, or failed, when the map is next idle.
     await map.once('idle');
     if (failed || !shown) return false;
@@ -398,35 +328,23 @@ export function createDistanceOverlay(options: DistanceOverlayOptions): Distance
 
   function hide(): void {
     shown = false;
-    dimming.delete(id);
-    renderLegends();
     clearTimeout(timer);
     options.setClickFilter(null);
     popup.hide();
-    for (const lid of [dotLayerId(layer), dimLayerId(layer)]) {
+    for (const lid of [dotLayerId(layer), coverId(id), withinId(id)]) {
       if (map.getLayer(lid)) map.removeLayer(lid);
     }
     if (map.getSource(sourceId(layer))) map.removeSource(sourceId(layer));
-    controls.hidden = true;
     details.open = false;
     announce('');
   }
 
-  return {
-    show,
-    hide,
-    setCount(mode) {
-      counting = mode;
-      paint(distance());
-    },
-  };
+  return { show, hide };
 }
 
 export interface LayerSwitch {
-  /** Turns the layer on at `km`, or off with null. */
+  /** Shows the layer at `km`, or hides it with null. */
   set(km: number | null): void;
-  /** Conditions mode, or back to dimming with null. */
-  count(mode: CountMode | null): void;
 }
 
 /** Each layer's definition, loaded with the first use of that layer. */
@@ -445,8 +363,8 @@ export interface ConnectOptions {
   info: DistanceLayerInfo;
   /** The distances the control offers. */
   steps: readonly number[];
-  /** The layer's switch section, made at start-up. */
-  section: HTMLElement;
+  /** The element the layer's controls go in. */
+  controls: HTMLElement;
   map: MapLibreMap;
   ready: Promise<void>;
   /** The tiles' URL template, relative to the site root. */
@@ -454,43 +372,32 @@ export interface ConnectOptions {
   /** The zones' layer in tiles that several layers share. */
   zones?: string | undefined;
   setClickFilter: (filter: ((point: { x: number; y: number }) => boolean) | null) => void;
-  /** Reports the layer's distance while on, or null when it turns off, for the link. */
-  report: (km: number | null) => void;
+  /** Called when the user has changed the distance. */
+  onDistance: (km: number) => void;
+  /** Whether the layer's tiles are being loaded. */
+  onBusy: (busy: boolean) => void;
+  /** Called when the tiles cannot be loaded; the layer is hidden then. */
+  onFail: () => void;
   foldControls: () => void;
 }
 
-/**
- * Loads a layer's definition and takes over its switch: the busy state while its tiles load, the
- * error and the switch turned off when they fail, and the overlay itself.
- */
+/** Loads a layer's definition and gives the switch that shows and hides the layer on the map. */
 export async function connectLayer(options: ConnectOptions): Promise<LayerSwitch> {
-  const { section, info } = options;
+  const { info } = options;
   const definition = DEFINITIONS[info.id];
   if (!definition) throw new Error(`no definition for the distance layer ${info.id}`);
   const own = await definition();
   const layer = { ...own, zonesLayer: options.zones ?? own.zonesLayer };
-  const part = <T extends HTMLElement>(selector: string) => section.querySelector(selector) as T;
-  const input = part<HTMLInputElement>('input');
-  const status = part('.dlayer-status');
-  const error = part('.dlayer-error');
   let seq = 0;
 
-  const busy = (value: boolean) => {
-    if (value) input.setAttribute('aria-busy', 'true');
-    else input.removeAttribute('aria-busy');
-    status.textContent = value ? layer.texts.loading : '';
-  };
   const off = () => {
     seq++;
-    input.checked = false;
-    busy(false);
+    options.onBusy(false);
     overlay.hide();
   };
   const fail = () => {
     off();
-    error.textContent = t(`${layer.id}.loadError` as MessageId);
-    error.hidden = false;
-    options.report(null);
+    options.onFail();
   };
   const overlay = createDistanceOverlay({
     layer,
@@ -498,28 +405,25 @@ export async function connectLayer(options: ConnectOptions): Promise<LayerSwitch
     steps: options.steps,
     map: options.map,
     ready: options.ready,
-    controls: part('.dlayer-controls'),
+    controls: options.controls,
     tilesUrl: `${location.origin}/${options.tiles}`,
     setClickFilter: options.setClickFilter,
-    onDistance: options.report,
+    onDistance: options.onDistance,
     onShowPlace: options.foldControls,
     onFail: fail,
   });
 
   return {
-    count: (mode) => overlay.setCount(mode),
     set(km) {
       if (km === null) {
         off();
         return;
       }
       const mine = ++seq;
-      input.checked = true;
-      error.hidden = true;
-      busy(true);
+      options.onBusy(true);
       void overlay.show(km).then((shown) => {
         if (mine !== seq) return;
-        busy(false);
+        options.onBusy(false);
         if (!shown) fail();
       });
     },

@@ -5,7 +5,7 @@ import type { ExpressionSpecification } from 'maplibre-gl';
 
 import type { LayerDistances } from '../core/distance-layers.ts';
 import type { Level } from '../core/level.ts';
-import { countFilter } from '../distance-layers/style.ts';
+import { withinFilter } from '../distance-layers/style.ts';
 
 /** The longest canvas side: a tilted map has more ground in view than the screen has pixels. */
 const MAX_SIDE = 4096;
@@ -124,6 +124,6 @@ export const pieceFilter = (
   level: Level,
 ): ExpressionSpecification => [
   'all',
-  countFilter(km),
+  withinFilter(km),
   ['match', ['get', level], [...allMet], true, false],
 ];

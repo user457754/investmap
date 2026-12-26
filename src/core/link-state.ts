@@ -1,40 +1,52 @@
 // The view in the URL hash, so that a view can be shared and bookmarked:
 //
-//   #v=2&s=price_m2.flat2:-2500,income_median:26606-&pno=40100&map=11/62.2420/25.7470
-//   #v=2&lvl=kunta&s=pop_change:0-&kunta=179&map=8/62.2400/25.7500
+//   #v=3&lvl=pno&c=price_m2.flat2&f=income_median:26606-&pno=40100&map=11/62.2420/25.7470
+//   #v=3&lvl=kunta&c=price_m2.all&f=pop_change:0-&kunta=179&rail=5&map=8/62.2400/25.7500
 //
-// v: link format version; lvl: `kunta` at the Kunta level, absent at the postal code level (any
-// other value is ignored); s: the ticked statistics in group order, each
-// `<metric>[.<dwelling type>][.q][:<min>-<max>]` (see filters.ts), absent when none is ticked;
-// pno: selected postal code area, written at the postal code level; kunta: selected municipality,
-// written at the Kunta level (a link may hold both: the level's own key is used); view: `table` while the table view is open (any other value is
-// ignored); shops: the grocery shop layer's road distance in km, 0.5 or a whole 1-20, while the
-// layer is on (any other value is ignored; 0.5 opens at 1 km when the data has no 500 m band);
-// each distance layer of distance-layers.ts has such a key, in that order, and the public
-// transport layers (rail, metro, tram, bus) take 0.25, 0.5 and a whole 1-5, and open a longer
-// one from an older link at 5; map: zoom/latitude/longitude. The link holds no period: every statistic is shown in its
-// latest one. The language is never part of the link, and `cmp` is reserved for an area
-// comparison and ignored.
+// v: link format version; lvl: the area level, `kunta` or `pno`; c: the statistic that colours the
+// map, `<metric>[.<dwelling type>][.q]` (see filters.ts); f: the statistic conditions in the order
+// they were added, each like `c` with `[:<min>-<max>]`, absent without any; pno: selected postal
+// code area, written at the postal code level; kunta: selected municipality, written at the Kunta
+// level (a link may hold both: the level's own key is used); view: `table` while the table view is
+// open (any other value is ignored); shops: the grocery shop layer's road distance in km while it
+// is a condition, one of the shared distances (distance-layers.ts), where a whole one to 20 from an
+// older link becomes 10 and one the layer does not offer its shortest or longest; each distance
+// layer has such a key, in the order of distance-layers.ts, and the Kunta level has only `rail`;
+// map: zoom/latitude/longitude. The link holds no period: every statistic is shown in its latest
+// one. The language is never part of the link, and `cmp` is reserved for an area comparison and
+// ignored.
 //
 // Reading is in two steps. `parseLink` turns the hash into raw values without knowing the data.
 // `resolveLink` checks each value on its own against the manifest and replaces an invalid one.
-// Version 1 links (`m=price_m2&dt=flat2&y=2025`, and links without `v`) still open: their metric
-// and dwelling type become the one ticked statistic, quarterly when `y` is a quarter, and the
-// period itself is ignored. A link with a higher version is read with the version 2 rules.
+// Older links still open, at the postal code level unless they say otherwise. Version 2 had one
+// list `s`: its first statistic is the colour, and each one with a limit a condition. Version 1
+// links (`m=price_m2&dt=flat2&y=2025`, and links without `v`) hold one statistic, quarterly when
+// `y` is a quarter; the period itself is ignored. A link with a higher version is read with the
+// version 3 rules.
 
 import type { DataManifest } from './data-manifest.ts';
 import {
   DISTANCE_LAYERS,
-  isLayerKm,
+  distanceLayer,
+  layersAt,
   layerSteps,
   linkKm,
+  offeredKm,
   type LayerDistances,
 } from './distance-layers.ts';
-import { choiceText, defaultChoice, parseChoices, type StatChoice } from './filters.ts';
+import {
+  choiceText,
+  defaultSelection,
+  hasLimit,
+  parseChoices,
+  statKey,
+  type StatChoice,
+} from './filters.ts';
 import type { Level } from './level.ts';
 import { isPostalCode } from './postal-code.ts';
+import type { Selection } from './selection.ts';
 
-export const LINK_VERSION = 2;
+export const LINK_VERSION = 3;
 
 /** The map's zoom limits; a linked view outside them is not used. */
 export const MIN_ZOOM = 3.5;
@@ -56,14 +68,17 @@ export interface MapView {
 /** The hash as read, before it is checked against the data. */
 export interface RawLinkState {
   version?: number;
+  /** Version 3: the colour statistic and the conditions as written. */
+  colour?: string;
+  conditions?: string;
   /** Version 2: the statistics as written. */
   stats?: string;
   metric?: string;
   dwellingType?: string;
   period?: string;
   code?: string;
-  /** `lvl=kunta`. */
-  level?: 'kunta';
+  /** A known `lvl`. */
+  level?: Level;
   /** The municipality code of `kunta`. */
   kunta?: string;
   /** True for `view=table`. */
@@ -75,17 +90,18 @@ export interface RawLinkState {
 
 /** The view a link stands for, every value checked. */
 export interface LinkState {
-  /** The ticked statistics in group order; empty when none is ticked. */
-  choices: StatChoice[];
+  level: Level;
+  /** The statistic that colours the map. */
+  colour: Selection;
+  /** The statistic conditions, in the order they were added. */
+  conditions: StatChoice[];
   /** The selected postal code area, or the municipality at the Kunta level; or null. */
   code: string | null;
-  /** The area level; the postal code level when absent. */
-  level?: Level;
   /** The map view, or null for the default view. */
   view: MapView | null;
   /** The table view is open. */
   table?: boolean;
-  /** The distance layers that are on, by layer id, with their distance in km. */
+  /** The distance layers in use, by layer id, with their distance in km. */
   layers?: LayerDistances;
 }
 
@@ -110,6 +126,10 @@ export function parseLink(hash: string): RawLinkState {
   };
   const version = text('v');
   if (version !== undefined && VERSION.test(version)) raw.version = Number(version);
+  const colour = text('c');
+  if (colour !== undefined) raw.colour = colour;
+  const conditions = text('f');
+  if (conditions !== undefined) raw.conditions = conditions;
   const stats = text('s');
   if (stats !== undefined) raw.stats = stats;
   const metric = text('m');
@@ -120,7 +140,8 @@ export function parseLink(hash: string): RawLinkState {
   if (period !== undefined) raw.period = period;
   const code = text('pno');
   if (code !== undefined) raw.code = code;
-  if (text('lvl') === 'kunta') raw.level = 'kunta';
+  const level = text('lvl');
+  if (level === 'kunta' || level === 'pno') raw.level = level;
   const kunta = text('kunta');
   if (kunta !== undefined) raw.kunta = kunta;
   if (text('view') === 'table') raw.table = true;
@@ -128,7 +149,7 @@ export function parseLink(hash: string): RawLinkState {
   for (const layer of DISTANCE_LAYERS) {
     const value = text(layer.id);
     if (value === undefined || !/^(?:\d{1,3}|0\.25|0\.5)$/.test(value)) continue;
-    const km = linkKm(layer, Number(value));
+    const km = linkKm(Number(value));
     if (km !== undefined) layers[layer.id] = km;
   }
   if (Object.keys(layers).length > 0) raw.layers = layers;
@@ -141,6 +162,8 @@ export function parseLink(hash: string): RawLinkState {
 /** Whether the hash holds any value of the link format. */
 export function hasLinkState(raw: RawLinkState): boolean {
   return (
+    raw.colour !== undefined ||
+    raw.conditions !== undefined ||
     raw.stats !== undefined ||
     raw.metric !== undefined ||
     raw.dwellingType !== undefined ||
@@ -173,56 +196,75 @@ export function resolveArea(
 }
 
 /**
- * The ticked statistics of a link. Version 2: those of `s`, none without it, and the default
- * view's statistic when `s` has no valid one. Version 1: its metric as the one statistic.
+ * The level a link opens at: its own, else the postal code level for the versions that had no other
+ * default, else `fallback`, also for a hash that holds no link.
  */
-export function resolveChoices(raw: RawLinkState, manifest: DataManifest): StatChoice[] {
-  // A version 1 link is read as the one item `<metric>.<dwelling type>[.q]`.
-  const stats =
-    (raw.version ?? 1) < 2
-      ? [raw.metric, raw.dwellingType, raw.period?.includes('Q') && 'q'].filter(Boolean).join('.')
-      : raw.stats;
-  if (stats === undefined) return [];
-  const choices = parseChoices(stats, manifest);
-  return choices.length > 0 ? choices : [defaultChoice(manifest)];
+export function linkLevel(raw: RawLinkState, fallback: Level): Level {
+  if (raw.level) return raw.level;
+  return hasLinkState(raw) && (raw.version ?? 1) < 3 ? 'pno' : fallback;
 }
 
 /**
- * The link's distances against the data: one shorter than the layer's data has a band for (250 or
- * 500 m with a release before that band) becomes the shortest it has.
+ * The colour statistic and the conditions of a link. Version 3: `c`, or the level's default without
+ * a valid one, and `f`. Version 2: the first of `s`, and those of `s` with a limit. Version 1: its
+ * metric, read as the one item `<metric>.<dwelling type>[.q]`.
  */
-export function resolveLayers(layers: LayerDistances, manifest: DataManifest): LayerDistances {
-  const data = manifest as unknown as Record<string, { minKm?: number } | undefined>;
-  const resolved: Record<string, number> = {};
-  for (const [id, km] of Object.entries(layers)) {
-    const layer = DISTANCE_LAYERS.find((l) => l.id === id);
-    const shortest = layer && layerSteps(layer, data[id]?.minKm ?? 0)[0];
-    resolved[id] = shortest !== undefined && km < shortest ? shortest : km;
-  }
-  return resolved;
+export function resolveStats(
+  raw: RawLinkState,
+  manifest: DataManifest,
+): { colour: Selection; conditions: StatChoice[] } {
+  const version = raw.version ?? 1;
+  const list = (text: string | undefined) => (text ? parseChoices(text, manifest) : []);
+  const v1 = [raw.metric, raw.dwellingType, raw.period?.includes('Q') && 'q'];
+  const shown = list(
+    version < 2 ? v1.filter(Boolean).join('.') : version === 2 ? raw.stats : raw.colour,
+  );
+  return {
+    colour: shown[0]?.selection ?? defaultSelection(manifest),
+    conditions: version < 2 ? [] : version === 2 ? shown.filter(hasLimit) : list(raw.conditions),
+  };
 }
 
 /**
- * Checks every value of a link against the manifest and the areas of its level: at the Kunta
- * level, `manifest` is that level's view and `areaExists` knows the municipalities.
+ * The link's distances against the level and the data: a layer the level does not offer is left
+ * out, and a distance the layer does not offer becomes the shortest or longest that it does.
+ */
+export function resolveLayers(
+  layers: LayerDistances,
+  manifest: DataManifest,
+  level: Level,
+): LayerDistances {
+  return Object.fromEntries(
+    Object.entries(layersAt(layers, level)).flatMap(([id, km]) => {
+      const layer = distanceLayer(id);
+      return layer ? [[id, offeredKm(layerSteps(layer, manifest[layer.id]), km)]] : [];
+    }),
+  );
+}
+
+/**
+ * Checks every value of a link against the manifest and the areas of `level`: at the Kunta level,
+ * `manifest` is that level's view and `areaExists` knows the municipalities.
  */
 export function resolveLink(
   raw: RawLinkState,
   manifest: DataManifest,
   areaExists: (code: string) => boolean,
+  level: Level = linkLevel(raw, 'pno'),
 ): LinkState {
+  const layers = resolveLayers(raw.layers ?? {}, manifest, level);
   return {
-    choices: resolveChoices(raw, manifest),
+    level,
+    ...resolveStats(raw, manifest),
     code:
-      raw.level === 'kunta'
+      level === 'kunta'
         ? raw.kunta !== undefined && /^\d{3}$/.test(raw.kunta) && areaExists(raw.kunta)
           ? raw.kunta
           : null
         : resolveArea(raw.code, areaExists),
-    ...(raw.level ? { level: raw.level } : {}),
     view: resolveView(raw.view),
     ...(raw.table ? { table: true } : {}),
-    ...(raw.layers !== undefined ? { layers: resolveLayers(raw.layers, manifest) } : {}),
+    ...(Object.keys(layers).length > 0 ? { layers } : {}),
   };
 }
 
@@ -234,16 +276,15 @@ const trimmed = (x: number, digits: number): string => String(Number(x.toFixed(d
  * links. Every value is checked or numeric, so none needs escaping.
  */
 export function serialiseLink(state: LinkState): string {
-  const { choices, code, view, table = false, layers = {}, level } = state;
-  const kunta = level === 'kunta';
-  const parts = [`v=${LINK_VERSION}`];
-  if (kunta) parts.push('lvl=kunta');
-  if (choices.length > 0) parts.push(`s=${choices.map(choiceText).join(',')}`);
-  if (code !== null) parts.push(`${kunta ? 'kunta' : 'pno'}=${code}`);
+  const { level, colour, conditions, code, view, table = false } = state;
+  const layers = layersAt(state.layers ?? {}, level);
+  const parts = [`v=${LINK_VERSION}`, `lvl=${level}`, `c=${statKey(colour)}`];
+  if (conditions.length > 0) parts.push(`f=${conditions.map(choiceText).join(',')}`);
+  if (code !== null) parts.push(`${level}=${code}`);
   if (table) parts.push('view=table');
   for (const layer of DISTANCE_LAYERS) {
     const km = layers[layer.id];
-    if (isLayerKm(layer, km)) parts.push(`${layer.id}=${km}`);
+    if (km !== undefined && linkKm(km) === km) parts.push(`${layer.id}=${km}`);
   }
   if (view !== null) {
     parts.push(`map=${trimmed(view.zoom, 2)}/${view.lat.toFixed(4)}/${view.lon.toFixed(4)}`);

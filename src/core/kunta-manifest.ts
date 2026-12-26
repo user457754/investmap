@@ -3,6 +3,7 @@
 // first chosen, and the build use it, so start-up does not carry it.
 
 import {
+  KUNTA_TILES_PATH,
   invalid,
   isObject,
   periodFrequency,
@@ -37,7 +38,6 @@ export interface KuntaIndex {
 }
 
 export const KUNTA_AREAS_PATH = /^data\/kunta\.[0-9a-f]{8}\.json$/;
-export const KUNTA_TILES_PATH = /^data\/t-kunta-[0-9a-f]{8}\/\{z\}\/\{x\}\/\{y\}\.pbf$/;
 export const KUNTA_VALUE_PATH =
   /^data\/km\/[a-z0-9_]+(-[a-z0-9]+)?-(\d{4}|\d{4}Q[1-4])\.[0-9a-f]{8}\.json$/;
 

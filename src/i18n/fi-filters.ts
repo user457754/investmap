@@ -1,7 +1,7 @@
-// Finnish texts of the statistic ranges and of conditions mode. They load with that code, not at
+// Finnish texts of the conditions and their ranges. They load with that code, not at
 // start-up. Parameters are written as {name}. A future en-filters.ts must have exactly these keys.
 
-import { format, type Params } from './index.ts';
+import { format, ofLevel, type Params } from './index.ts';
 
 export const fiFilters = {
   'filters.lower': 'Alaraja',
@@ -10,35 +10,43 @@ export const fiFilters = {
   'filters.max': 'Enintään',
   'filters.count': '{count} / {total} aluetta',
   'filters.countAnnounce': 'Rajojen sisällä {count} aluetta {total} alueesta',
+  'filters.count.kunta': '{count} / {total} kuntaa',
+  'filters.countAnnounce.kunta': 'Rajojen sisällä {count} kuntaa {total} kunnasta',
   'conditions.summary': '{count} ehtoa',
   'conditions.summaryOne': '1 ehto',
-  'conditions.step': '{met}/{total} ehtoa täyttyy',
-  'conditions.zero': '0/{total}: pohjakartta',
+  'conditions.faded': 'Haalea: jokin ehto ei täyty',
   'conditions.outline': 'Reunaviiva: kaikki ehdot täyttyvät',
-  'conditions.noData': 'Viivoitus: ei tietoa jostakin ehdosta ({count} aluetta)',
+  // How many areas meet every statistic condition; a distance can cover part of an area.
+  'conditions.matching': '{count} / {total} aluetta täyttää ehdot',
+  'conditions.matching.kunta': '{count} / {total} kuntaa täyttää ehdot',
+  'conditions.matchingStats':
+    '{count} / {total} aluetta täyttää tilastoehdot (etäisyydet eivät ole mukana luvussa)',
+  'conditions.matchingStats.kunta':
+    '{count} / {total} kuntaa täyttää tilastoehdot (etäisyydet eivät ole mukana luvussa)',
   'conditions.atMost': 'enintään {value}',
   'conditions.atLeast': 'vähintään {value}',
   'conditions.between': '{min}–{max}',
-  'conditions.any': 'kaikki arvot',
+  'conditions.any': 'ei rajaa',
   'conditions.met': 'täyttyy',
   'conditions.notMet': 'ei täyty',
   'conditions.noValue': 'ei tietoa',
   'conditions.onMap': 'kartalla',
-  'conditions.layer.shops': 'Ruokakauppa alle {distance} tietä pitkin',
-  'conditions.layer.school': 'Peruskoulu alle {distance} tietä pitkin',
-  'conditions.layer.upper': 'Lukio alle {distance} tietä pitkin',
-  'conditions.layer.daycare': 'Päiväkoti alle {distance} tietä pitkin',
-  'conditions.layer.rail': 'Juna-asema alle {distance} tietä pitkin',
-  'conditions.layer.metro': 'Metroasema alle {distance} tietä pitkin',
-  'conditions.layer.tram': 'Raitiovaunupysäkki alle {distance} tietä pitkin',
-  'conditions.layer.bus': 'Bussipysäkki alle {distance} tietä pitkin',
-  'conditions.layer': 'Alle {distance} tietä pitkin',
-  'conditions.source': 'Lähde: Tilastokeskus, taulukot {tables}, CC BY 4.0',
-  'conditions.sourceBuildings': 'Rakennustiedot: Ryhti, Suomen ympäristökeskus, CC BY 4.0',
+  'conditions.distance': 'alle {distance} tietä pitkin',
+  'conditions.quarterly': '{name}, neljännesvuosittain',
+  'conditions.remove': 'Poista ehto: {name}',
+  'conditions.loading': 'Ladataan…',
+  'conditions.place.shops': 'Ruokakauppa',
+  'conditions.place.school': 'Peruskoulu',
+  'conditions.place.upper': 'Lukio',
+  'conditions.place.daycare': 'Päiväkoti',
+  'conditions.place.rail': 'Juna-asema',
+  'conditions.place.metro': 'Metroasema',
+  'conditions.place.tram': 'Raitiovaunupysäkki',
+  'conditions.place.bus': 'Bussipysäkki',
 } as const;
 
 export type FiltersMessageId = keyof typeof fiFilters;
 
 export function tf(id: FiltersMessageId, params: Params = {}): string {
-  return format(fiFilters[id], params);
+  return format(ofLevel(fiFilters, id) ?? '', params);
 }

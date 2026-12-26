@@ -1,20 +1,18 @@
-// The ticked statistics: at most one per metric group (prices, rents, population, …), each in its
-// latest period, optionally with a range. One statistic without a range colours the map by its
-// values (value mode); a range, a second statistic, or a distance layer together with a statistic
-// turns the map to conditions mode, where each statistic and each distance layer is one condition.
-// Pure, so the rules can be tested without a DOM.
+// The statistics in use: the one that colours the map, and the conditions, each a statistic in its
+// latest period with an optional range. A condition is identified by its statistic, dwelling type and
+// frequency, so one statistic can be there twice with different ones. A condition without a range
+// has no effect. Pure, so the rules can be tested without a DOM.
 //
 // In the link, a statistic is `<metric>[.<dwelling type>][.q][:<min>-<max>]`, e.g.
 // `price_m2.flat2.q:-2500` or `income_median:26606-`; an open end of the range is left empty.
 
 import type { DataManifest } from './data-manifest.ts';
 import {
-  METRIC_GROUPS,
   hasDwellingTypes,
   isMetricId,
   mapMetric,
   type Frequency,
-  type MetricGroup,
+  type MetricId,
 } from './map-metrics.ts';
 import {
   availableDwellingTypes,
@@ -32,21 +30,14 @@ export interface StatChoice {
   max?: number;
 }
 
-export const groupOf = (c: StatChoice): MetricGroup => mapMetric(c.selection.metric).group;
-
 export const hasLimit = (c: StatChoice): boolean => c.min !== undefined || c.max !== undefined;
 
-/** Conditions mode: a range, a second statistic, or a distance layer with a statistic. */
-export function isConditions(choices: readonly StatChoice[], layersOn: number): boolean {
-  const [first] = choices;
-  return choices.length > 1 || (first !== undefined && (hasLimit(first) || layersOn > 0));
-}
+/** The conditions that have an effect: those with a limit. */
+export const effective = (conditions: readonly StatChoice[]): StatChoice[] =>
+  conditions.filter(hasLimit);
 
-/** The choices in group order. */
-export const sortChoices = (choices: readonly StatChoice[]): StatChoice[] =>
-  [...choices].sort(
-    (a, b) => METRIC_GROUPS.indexOf(groupOf(a)) - METRIC_GROUPS.indexOf(groupOf(b)),
-  );
+/** The statistic without its range, as in the link: what identifies a condition. */
+export const statKey = (selection: Selection): string => choiceText({ selection });
 
 /** The selection moved to the latest period of its metric, dwelling type and frequency. */
 export function latest(
@@ -75,48 +66,56 @@ const ITEM = /^([a-z0-9_]+)((?:\.[a-z0-9]+)*)(?::(.*))?$/;
 const RANGE = /^(-?\d+(?:\.\d+)?)?-(-?\d+(?:\.\d+)?)?$/;
 
 /**
- * Reads the link's statistics, each on its own: an unknown metric, a second one of a group or a
- * malformed item is left out; a dwelling type not offered becomes the metric's default; `.q` for
- * a metric without quarterly data is ignored; a malformed range means no range.
+ * Reads one statistic of the link; null for an unknown metric or a malformed item. A dwelling type
+ * not offered becomes the metric's default; `.q` for a metric without quarterly data is ignored; a
+ * malformed range means no range.
  */
-export function parseChoices(text: string, manifest: DataManifest): StatChoice[] {
-  const choices: StatChoice[] = [];
-  const metrics = availableMetrics(manifest);
-  for (const item of text.split(',')) {
-    const match = ITEM.exec(item);
-    const metric = match?.[1];
-    if (!match || !isMetricId(metric) || !metrics.includes(metric)) continue;
-    const group = mapMetric(metric).group;
-    if (choices.some((c) => groupOf(c) === group)) continue;
-    const parts = (match[2] ?? '').split('.').slice(1);
-    const frequencies = availableFrequencies(manifest, metric);
-    const frequency =
-      parts.includes('q') && frequencies.includes('quarter') ? 'quarter' : frequencies[0];
-    if (!frequency) continue;
-    const offered = availableDwellingTypes(manifest, metric, frequency);
-    const m = mapMetric(metric);
-    const dwellingType =
-      offered.find((d) => parts.includes(d)) ??
-      offered.find((d) => d === m.defaultDwellingType) ??
-      offered[0] ??
-      'flat2';
-    const selection = latest(manifest, { metric, dwellingType, period: '' }, frequency);
-    if (!selection) continue;
-    const choice: StatChoice = { selection };
-    const range = match[3] === undefined ? null : RANGE.exec(match[3]);
-    const min = range?.[1] === undefined ? undefined : Number(range[1]);
-    const max = range?.[2] === undefined ? undefined : Number(range[2]);
-    if (min === undefined || max === undefined || min <= max) {
-      if (min !== undefined) choice.min = min;
-      if (max !== undefined) choice.max = max;
-    }
-    choices.push(choice);
+function parseChoice(item: string, manifest: DataManifest, metrics: MetricId[]): StatChoice | null {
+  const match = ITEM.exec(item);
+  const metric = match?.[1];
+  if (!match || !isMetricId(metric) || !metrics.includes(metric)) return null;
+  const parts = (match[2] ?? '').split('.').slice(1);
+  const frequencies = availableFrequencies(manifest, metric);
+  const frequency =
+    parts.includes('q') && frequencies.includes('quarter') ? 'quarter' : frequencies[0];
+  if (!frequency) return null;
+  const offered = availableDwellingTypes(manifest, metric, frequency);
+  const m = mapMetric(metric);
+  const dwellingType =
+    offered.find((d) => parts.includes(d)) ??
+    offered.find((d) => d === m.defaultDwellingType) ??
+    offered[0] ??
+    'flat2';
+  const selection = latest(manifest, { metric, dwellingType, period: '' }, frequency);
+  if (!selection) return null;
+  const choice: StatChoice = { selection };
+  const range = match[3] === undefined ? null : RANGE.exec(match[3]);
+  const min = range?.[1] === undefined ? undefined : Number(range[1]);
+  const max = range?.[2] === undefined ? undefined : Number(range[2]);
+  if (min === undefined || max === undefined || min <= max) {
+    if (min !== undefined) choice.min = min;
+    if (max !== undefined) choice.max = max;
   }
-  return sortChoices(choices);
+  return choice;
 }
 
-/** The default view's statistic, in its latest period. */
-export function defaultChoice(manifest: DataManifest): StatChoice {
+/** The choices without those whose statistic, dwelling type and frequency are already there. */
+export function distinct(choices: readonly StatChoice[]): StatChoice[] {
+  const seen = new Set<string>();
+  return choices.filter((c) => {
+    const key = statKey(c.selection);
+    return !seen.has(key) && seen.add(key);
+  });
+}
+
+/** The link's statistics in their order, each checked on its own; a repeated one is left out. */
+export function parseChoices(text: string, manifest: DataManifest): StatChoice[] {
+  const metrics = availableMetrics(manifest);
+  return distinct(text.split(',').flatMap((item) => parseChoice(item, manifest, metrics) ?? []));
+}
+
+/** The level's default statistic, in its latest period. */
+export function defaultSelection(manifest: DataManifest): Selection {
   const selection = { ...manifest.default };
-  return parseChoices(choiceText({ selection }), manifest)[0] ?? { selection };
+  return parseChoices(statKey(selection), manifest)[0]?.selection ?? selection;
 }

@@ -17,9 +17,22 @@ export function addMessages(messages: Messages): void {
   Object.assign(added, messages);
 }
 
+/** Whether municipalities are shown: a text that counts areas then has its own `.kunta` form. */
+let municipalities = false;
+export function countMunicipalities(on: boolean): void {
+  municipalities = on;
+}
+/** The message `id`, in its form for the level shown. */
+export function ofLevel(
+  messages: Readonly<Record<string, string>>,
+  id: string,
+): string | undefined {
+  return (municipalities ? messages[`${id}.kunta`] : undefined) ?? messages[id];
+}
+
 /** Returns the message with `{name}` placeholders replaced. Unknown placeholders are left as is. */
 export function t(id: MessageId, params: Params = {}): string {
-  const message = (fi as Messages)[id] ?? added[id];
+  const message = ofLevel(added, id) ?? ofLevel(fi, id);
   if (message === undefined) throw new Error(`no message ${id}`);
   return format(message, params);
 }

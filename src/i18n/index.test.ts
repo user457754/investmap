@@ -46,7 +46,6 @@ describe('shop overlay texts', () => {
     const { ts } = await import('./fi-shops.ts');
     assert.equal(ts('shops.km', { km: 7 }), '7 km');
     assert.equal(ts('shops.m', { m: 500 }), '500 m');
-    assert.equal(ts('shops.within', { distance: '10 km' }), 'ruokakauppa alle 10 km');
   });
 
   test('every message is a non-empty string, apart from the start-up texts', async () => {

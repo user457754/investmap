@@ -133,12 +133,12 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends gdal-bin
 
-      # Cutting takes minutes; the result depends only on the layer release and the geometry.
+      # Cutting takes minutes; the result depends only on the layer release, the geometry and the cut.
       - name: Restore the cut zones
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .cache/shop-split
-          key: shop-split-${{ hashFiles('data/layers.lock.json', 'data/geometry.lock.json') }}
+          key: shop-split-${{ hashFiles('data/layers.lock.json', 'data/geometry.lock.json', 'scripts/layer-tiles.ts') }}
 
       - name: Build site
         run: npm run build

@@ -8,23 +8,26 @@
 /** Number of classes when the values have enough distinct values. */
 export const CLASSES = 5;
 
-/** ColorBrewer YlGnBu, light to dark, by number of classes. Colour-blind safe. */
+/**
+ * ColorBrewer YlGnBu, light to dark, by number of classes, with a stronger yellow for the lowest
+ * class, so that it cannot be mistaken for a faded place. Colour-blind safe.
+ */
 export const PALETTES: Readonly<Record<number, readonly string[]>> = {
   1: ['#41b6c4'],
   2: ['#a1dab4', '#225ea8'],
-  3: ['#edf8b1', '#7fcdbb', '#2c7fb8'],
-  4: ['#ffffcc', '#a1dab4', '#41b6c4', '#225ea8'],
-  5: ['#ffffcc', '#a1dab4', '#41b6c4', '#2c7fb8', '#253494'],
+  3: ['#fbe983', '#7fcdbb', '#2c7fb8'],
+  4: ['#fbe983', '#a1dab4', '#41b6c4', '#225ea8'],
+  5: ['#fbe983', '#a1dab4', '#41b6c4', '#2c7fb8', '#253494'],
 };
 
 /** Areas without a value: a neutral grey outside the palette's hues, drawn with a hatch. */
-export const NO_DATA_COLOUR = '#d9d9d9';
-export const HATCH_COLOUR = '#8c8c8c';
+export const NO_DATA_COLOUR = '#bababa';
+export const HATCH_COLOUR = '#757575';
 /**
- * Areas outside every price or rent area in quarterly data: a flat lighter grey without hatch, so
- * that they read neither as a value nor as missing data.
+ * Areas outside every price or rent area in quarterly data: a flat blue-grey without hatch, so
+ * that they read neither as a value nor as missing data, and not as faded either.
  */
-export const OUTSIDE_COLOUR = '#f0f0f0';
+export const OUTSIDE_COLOUR = '#a0a8b0';
 
 /**
  * State of a value: 0 the area's own value, 1 the value of its price or rent area (quarterly
@@ -210,13 +213,13 @@ export function classify(
 }
 
 /**
- * ColorBrewer PuOr, falls (orange) to rises (purple) around a light neutral middle. Colour-blind
- * safe. Index 2 is the class that contains 0.
+ * ColorBrewer PuOr, falls (orange) to rises (purple) around a neutral middle, darker than
+ * ColorBrewer's so that it does not look faded. Colour-blind safe. Index 2 is the class that contains 0.
  */
 export const DIVERGING_PALETTE: readonly string[] = [
   '#e66101',
   '#fdb863',
-  '#f7f7f7',
+  '#bfb59e',
   '#b2abd2',
   '#5e3c99',
 ];

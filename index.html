@@ -11,7 +11,26 @@
     <main>
       <div id="map" role="region"></div>
       <section id="table-view" aria-labelledby="table-heading" hidden></section>
+      <!-- The controls: on wide screens a panel at the left edge, which folds to the strip below; on
+           narrow ones the search box and a bar whose button opens the rest over the map. -->
       <div id="panel">
+        <!-- The tabs choose the area level. fold.ts puts them into the folding part on narrow
+             screens. -->
+        <div id="tab-bar" hidden>
+          <div id="tabs" role="tablist">
+            <button
+              type="button"
+              id="tab-kunta"
+              role="tab"
+              aria-controls="tabpanel"
+              aria-describedby="level-note"
+            ></button>
+            <button type="button" id="tab-pno" role="tab" aria-controls="tabpanel"></button>
+          </div>
+          <p id="level-note" class="note" hidden></p>
+          <p id="level-error" class="error" role="alert" hidden></p>
+        </div>
+        <button type="button" id="panel-fold" aria-expanded="true" aria-controls="panel"></button>
         <div id="search" hidden>
           <label id="search-label" for="search-input"></label>
           <input
@@ -31,12 +50,12 @@
           <p class="search-announce visually-hidden" aria-live="polite" aria-atomic="true"></p>
         </div>
         <p id="status" role="status"></p>
-        <!-- Narrow screens: the selection, the colour range and a button that opens the controls. -->
-        <div id="fold-bar" hidden>
-          <p id="summary"></p>
+        <!-- Narrow screens: the statistic, the number of conditions and the colour range. -->
+        <div id="fold-bar">
+          <p id="summary"><span id="summary-name"></span><span id="summary-count"></span></p>
           <p id="legend-strip">
-            <span class="strip-swatches" aria-hidden="true"></span>
-            <span class="strip-range"></span>
+            <span id="strip-swatches" aria-hidden="true"></span>
+            <span id="strip-range"></span>
           </p>
           <button
             type="button"
@@ -46,91 +65,46 @@
           ></button>
         </div>
         <div id="fold">
-          <!-- The statistic groups (prices, rents, …), made from the template below: a ticked
-               group shows its statistic, dwelling type, frequency, latest period and range. -->
-          <form id="controls" hidden>
-            <!-- The area level: postal code areas or municipalities (level-switch.ts). -->
-            <fieldset id="level" class="sgroup-frequency">
-              <legend data-t="level.label"></legend>
-              <label
-                ><input type="radio" name="level" value="pno" checked /><span
-                  data-t="level.pno"
-                ></span
-              ></label>
-              <label
-                ><input
-                  type="radio"
-                  name="level"
-                  value="kunta"
-                  aria-describedby="level-note" /><span data-t="level.kunta"></span
-              ></label>
-            </fieldset>
-            <p id="level-note" class="sgroup-period" hidden></p>
-            <p id="level-error" class="sgroup-error" role="alert" hidden></p>
-          </form>
-          <template id="stat-group">
-            <fieldset class="sgroup">
-              <legend><input type="checkbox" data-id="-on" /><label data-for="-on"></label></legend>
-              <div class="sgroup-body" hidden>
-                <div class="field">
-                  <label data-for="-metric" data-t="controls.metric"></label>
-                  <select data-id="-metric"></select>
-                </div>
-                <div class="field">
-                  <label data-for="-dwelling" data-t="controls.dwellingType"></label>
-                  <select data-id="-dwelling"></select>
-                </div>
-                <fieldset class="sgroup-frequency" hidden>
-                  <legend data-t="controls.frequency"></legend>
-                  <label>
-                    <input type="radio" value="year" />
-                    <span data-t="controls.frequency.year"></span>
-                  </label>
-                  <label>
-                    <input type="radio" value="quarter" />
-                    <span data-t="controls.frequency.quarter"></span>
-                  </label>
-                </fieldset>
-                <p class="sgroup-period"></p>
-                <div class="sgroup-range" data-id="-range"></div>
-                <p class="sgroup-error" role="alert" data-t="controls.loadError" hidden></p>
+          <div id="tabpanel" role="tabpanel">
+            <!-- The statistic that colours the map. -->
+            <div id="controls" hidden>
+              <label id="colour-label" for="colour-metric"></label>
+              <select id="colour-metric"></select>
+              <div id="colour-fields"></div>
+              <p id="colour-error" class="error" role="alert" hidden></p>
+            </div>
+            <section id="legend" aria-labelledby="legend-heading">
+              <div class="legend-head">
+                <h2 id="legend-heading"></h2>
+                <button type="button" id="info-open">i</button>
               </div>
-            </fieldset>
-          </template>
-          <section id="legend" aria-labelledby="legend-heading" tabindex="0" hidden>
-            <h2 id="legend-heading"></h2>
-            <ul id="legend-classes"></ul>
-            <p id="legend-note" hidden></p>
-            <p id="legend-source"></p>
-          </section>
-          <!-- The distance layers' switches (grocery shops), made from the layer list. A layer's
-               distance, legend line and list of places appear below its switch while it is on.
-               The public transport layers go into the fieldset, after the others. -->
-          <div id="distance-layers">
-            <fieldset id="transit-layers" class="sgroup" hidden>
-              <legend><span class="dlayer"></span></legend>
-            </fieldset>
-          </div>
-          <template id="distance-layer">
-            <section class="dlayer" data-id="">
-              <div class="dlayer-switch">
-                <input type="checkbox" role="switch" data-id="-on" />
-                <label data-id="-label"></label>
-                <span class="dlayer-status" role="status"></span>
-              </div>
-              <div class="dlayer-controls" data-id="-controls" hidden></div>
-              <p class="dlayer-error" role="alert" data-id="-error" hidden></p>
+              <ul id="legend-classes"></ul>
+              <p id="legend-note" hidden></p>
+              <!-- The sources; filled by info.ts. -->
+              <div id="info" popover role="dialog"></div>
             </section>
-          </template>
+            <!-- The conditions in use, one card each, and the menu that adds one. -->
+            <section id="conditions" aria-labelledby="cond-heading" hidden>
+              <h2 id="cond-heading"></h2>
+              <p id="cond-empty" class="note"></p>
+              <ul id="cond-list"></ul>
+              <p id="cond-count" class="note"></p>
+              <p id="cond-error" class="error" role="alert" hidden></p>
+              <select id="cond-add"></select>
+            </section>
+          </div>
           <div id="panel-buttons">
-            <button type="button" id="about-open"></button>
             <button type="button" id="table-open"></button>
           </div>
           <p id="table-error" role="alert" hidden></p>
         </div>
-        <!-- Always visible: in the panel on wide screens, at the map's bottom edge on narrow ones. -->
-        <p id="disclaimer"></p>
       </div>
+      <!-- The folded panel of a wide screen, and the legend on the map while it is folded. -->
+      <div id="strip" hidden>
+        <button type="button" id="panel-open" aria-expanded="false" aria-controls="panel"></button>
+        <p id="strip-count"></p>
+      </div>
+      <div id="map-legend"></div>
       <!-- The area panel: a side panel on wide screens, a bottom sheet on narrow ones. Its figures
            and charts load on the first selection. -->
       <aside id="area-panel" aria-labelledby="area-panel-heading" hidden>

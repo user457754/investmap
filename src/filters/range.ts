@@ -1,13 +1,9 @@
-// A ticked statistic's range: two handles over one track, from the lowest to the highest value
+// A statistic condition's range: two handles over one track, from the lowest to the highest value
 // in its period, a number field for each end, and how many areas are within it. Both handles at
-// the ends mean no range. Loaded when the first group is drawn; texts are inserted as text only.
+// the ends mean no range. Loaded with the conditions; texts are inserted as text only.
 
-import { groupOf, type StatChoice } from '../core/filters.ts';
-
-// The controls' changes of the ticked statistics load with this code, the first that is needed
-// once something changes.
-export { changeChoice, firstChoice } from '../core/filter-edits.ts';
-import { mapMetric, type MetricGroup } from '../core/map-metrics.ts';
+import type { StatChoice } from '../core/filters.ts';
+import { mapMetric } from '../core/map-metrics.ts';
 import { tf } from '../i18n/fi-filters.ts';
 import { formatNumber, formatValue, unitText } from '../map/format.ts';
 import { countWithin, extent, niceStep, parseFinnish, type StatData } from './values.ts';
@@ -36,27 +32,6 @@ function el<K extends keyof HTMLElementTagNameMap>(
   const node = document.createElement(tag);
   if (className) node.className = className;
   return node;
-}
-
-/**
- * Draws the range of every ticked statistic whose values are loaded into its group's host, or
- * updates the one already there. `onInput` gets the group and the new ends; `onCommit` is called
- * when a handle is let go or a number field is left.
- */
-export function drawRanges(
-  choices: readonly StatChoice[],
-  data: ReadonlyMap<MetricGroup, StatData>,
-  hostOf: (group: MetricGroup) => HTMLElement | undefined,
-  onInput: (group: MetricGroup, min: number | undefined, max: number | undefined) => void,
-  onCommit: () => void,
-): void {
-  for (const choice of choices) {
-    const group = groupOf(choice);
-    const host = hostOf(group);
-    const d = data.get(group);
-    if (!host || !d) continue;
-    drawRange(host, { choice, ...d, onInput: (min, max) => onInput(group, min, max), onCommit });
-  }
 }
 
 /** Draws the range into `host`, or updates the one already there. */
@@ -101,7 +76,7 @@ function makeRange(host: HTMLElement, first: RangeOptions, key: string): Drawn {
     // Text rather than a number field, so the value can be shown in Finnish format (2 500,5).
     input.type = 'text';
     input.autocomplete = 'off';
-    // No intrinsic width, so the two fields share the group's width.
+    // No intrinsic width, so the two fields share the condition's width.
     input.size = 1;
     input.id = `${id}-${end}`;
     input.inputMode = 'decimal';
