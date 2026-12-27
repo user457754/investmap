@@ -1,6 +1,6 @@
 {
-  "tag": "layers-2026-12-25-90b374c9",
-  "osm": "2026-12-19T02:30:46Z",
+  "tag": "layers-2026-12-27-9359c31d",
+  "osm": "2026-12-26T21:21:21Z",
   "layers": {
     "shops": 2824,
     "school": 1965,
@@ -9,114 +9,114 @@
     "rail": 195,
     "metro": 30,
     "tram": 211,
-    "bus": 37792
+    "bus": 37804
   },
   "schoolYear": 2025,
-  "ptvRead": "2026-12-25",
-  "transitRead": "2026-12-25",
-  "contentSha256": "90b374c948b6684a0df00e63784e638ec21864395acfefc362748264de0a4b56",
+  "ptvRead": "2026-12-27",
+  "transitRead": "2026-12-27",
+  "contentSha256": "9359c31d6af56d0f08903f54e1ca9bad9b63cc8091a5e5e59cc93a89d98bb1a4",
   "assets": [
     {
       "name": "shops.points.geojson.gz",
-      "url": "https://github.com/user457754/investmap/releases/download/layers-2026-12-25-90b374c9/shops.points.geojson.gz",
-      "sha256": "f0e6af5872883cbbcd2a826e1b19498752559615d11b237f8cb1d4c3c3133837",
-      "bytes": 53855
+      "url": "https://github.com/user457754/investmap/releases/download/layers-2026-12-27-9359c31d/shops.points.geojson.gz",
+      "sha256": "451caff792f627f248c223cc3e2b9482b7271b6e61effef8c62da8ce1ed7d992",
+      "bytes": 53909
     },
     {
       "name": "shops.zones.geojson.gz",
-      "url": "https://github.com/user457754/investmap/releases/download/layers-2026-12-25-90b374c9/shops.zones.geojson.gz",
-      "sha256": "7e6647acd5983cb53a1bd1a5724fde3af38a1734561e35dba3eebe63404e9bb8",
-      "bytes": 32412160
+      "url": "https://github.com/user457754/investmap/releases/download/layers-2026-12-27-9359c31d/shops.zones.geojson.gz",
+      "sha256": "9094b718e2499c541045ab557c74c6f60000e74fcce9e644e786a1dbd1170ed3",
+      "bytes": 13830205
     },
     {
       "name": "school.points.geojson.gz",
-      "url": "https://github.com/user457754/investmap/releases/download/layers-2026-12-25-90b374c9/school.points.geojson.gz",
+      "url": "https://github.com/user457754/investmap/releases/download/layers-2026-12-27-9359c31d/school.points.geojson.gz",
       "sha256": "6ce985ae4a8112aefa04782c486e57f218f4c1afe4dfaada731ef59a93a825d5",
       "bytes": 38920
     },
     {
       "name": "school.zones.geojson.gz",
-      "url": "https://github.com/user457754/investmap/releases/download/layers-2026-12-25-90b374c9/school.zones.geojson.gz",
-      "sha256": "2accb3feb4d5f658a458bb9142ac24895df0e871d8e4eb90aa50f115d3733be0",
-      "bytes": 31884152
+      "url": "https://github.com/user457754/investmap/releases/download/layers-2026-12-27-9359c31d/school.zones.geojson.gz",
+      "sha256": "ce7c36aac3de0e3ea6d23126cd70080bbffcabc43732db78dab04d2eb474177b",
+      "bytes": 15117243
     },
     {
       "name": "upper.points.geojson.gz",
-      "url": "https://github.com/user457754/investmap/releases/download/layers-2026-12-25-90b374c9/upper.points.geojson.gz",
+      "url": "https://github.com/user457754/investmap/releases/download/layers-2026-12-27-9359c31d/upper.points.geojson.gz",
       "sha256": "8488372b11ba1df5b2c1b67e53cca579aa760ea5df7878cfd8cf2a193a1db4ad",
       "bytes": 7836
     },
     {
       "name": "upper.zones.geojson.gz",
-      "url": "https://github.com/user457754/investmap/releases/download/layers-2026-12-25-90b374c9/upper.zones.geojson.gz",
-      "sha256": "8e9a2516b593845c55fd03b696ed2914b3287b5c6ad6d3f82e9467367a67d97d",
-      "bytes": 20639504
+      "url": "https://github.com/user457754/investmap/releases/download/layers-2026-12-27-9359c31d/upper.zones.geojson.gz",
+      "sha256": "f2ca89345867b77ab26e0b3ab863b3c9d29cefe5ed05774bb923c502e8d24c0a",
+      "bytes": 5448608
     },
     {
       "name": "daycare.points.geojson.gz",
-      "url": "https://github.com/user457754/investmap/releases/download/layers-2026-12-25-90b374c9/daycare.points.geojson.gz",
-      "sha256": "420ffcac69c3d35690e781d5ccc8fc0dd4e10651cf8a23739a7bf8b4a1a073e0",
+      "url": "https://github.com/user457754/investmap/releases/download/layers-2026-12-27-9359c31d/daycare.points.geojson.gz",
+      "sha256": "461feb55ad44431e3be9797689d6d253178f0e1d3503485d2004b496117d7544",
       "bytes": 135586
     },
     {
       "name": "daycare.zones.geojson.gz",
-      "url": "https://github.com/user457754/investmap/releases/download/layers-2026-12-25-90b374c9/daycare.zones.geojson.gz",
-      "sha256": "4b117dd86413daca7970014b98a6818fb867fb74c2d131176aaa2265d125ecb4",
-      "bytes": 29115501
+      "url": "https://github.com/user457754/investmap/releases/download/layers-2026-12-27-9359c31d/daycare.zones.geojson.gz",
+      "sha256": "8061bbc9012635b1f3e04e1c9581c969c2d0b5432be6f67cbfc22aca33c9e2f3",
+      "bytes": 12770531
     },
     {
       "name": "rail.points.geojson.gz",
-      "url": "https://github.com/user457754/investmap/releases/download/layers-2026-12-25-90b374c9/rail.points.geojson.gz",
+      "url": "https://github.com/user457754/investmap/releases/download/layers-2026-12-27-9359c31d/rail.points.geojson.gz",
       "sha256": "fadd374d2441bf447a65a2c9b243fe6e9d2a32949250260a9d81df02622d3369",
       "bytes": 4015
     },
     {
       "name": "rail.zones.geojson.gz",
-      "url": "https://github.com/user457754/investmap/releases/download/layers-2026-12-25-90b374c9/rail.zones.geojson.gz",
-      "sha256": "65c2e6e54d1468144dd9fd109343fbcc7d234f327efecf099bc675cda20ecd3a",
-      "bytes": 1363118
+      "url": "https://github.com/user457754/investmap/releases/download/layers-2026-12-27-9359c31d/rail.zones.geojson.gz",
+      "sha256": "74a55981b43fbe393f505e6c0b3a4db92d33d83e0b435f58c1488986349dd191",
+      "bytes": 2929290
     },
     {
       "name": "metro.points.geojson.gz",
-      "url": "https://github.com/user457754/investmap/releases/download/layers-2026-12-25-90b374c9/metro.points.geojson.gz",
+      "url": "https://github.com/user457754/investmap/releases/download/layers-2026-12-27-9359c31d/metro.points.geojson.gz",
       "sha256": "d2d859e9f87b7de533b36e1248fa39ba8bf8a788c91916e2615c8b9cb31fb920",
       "bytes": 743
     },
     {
       "name": "metro.zones.geojson.gz",
-      "url": "https://github.com/user457754/investmap/releases/download/layers-2026-12-25-90b374c9/metro.zones.geojson.gz",
-      "sha256": "d5bc77b247e2cbdab23c9744f933f3cd4e606dc6d18be606c7c5fc6a1322d14f",
-      "bytes": 223659
+      "url": "https://github.com/user457754/investmap/releases/download/layers-2026-12-27-9359c31d/metro.zones.geojson.gz",
+      "sha256": "709ec932595c4a87e3ab19333e42d7c15d2024a46836d5243aa8e960ce524958",
+      "bytes": 240835
     },
     {
       "name": "tram.points.geojson.gz",
-      "url": "https://github.com/user457754/investmap/releases/download/layers-2026-12-25-90b374c9/tram.points.geojson.gz",
+      "url": "https://github.com/user457754/investmap/releases/download/layers-2026-12-27-9359c31d/tram.points.geojson.gz",
       "sha256": "f537a7ff3b44f76b899230dcf9a56d651e1a90ff8cc6bca420691fabcbe9b755",
       "bytes": 4276
     },
     {
       "name": "tram.zones.geojson.gz",
-      "url": "https://github.com/user457754/investmap/releases/download/layers-2026-12-25-90b374c9/tram.zones.geojson.gz",
-      "sha256": "867484ad8ee03eebf7bb8357d114f4b903fd5cd1f8545b8c5708c925fec2e4a5",
-      "bytes": 260030
+      "url": "https://github.com/user457754/investmap/releases/download/layers-2026-12-27-9359c31d/tram.zones.geojson.gz",
+      "sha256": "02906467dbc286cc70c619f60d3565aa07580cd9f60e8024c9ff0235387995e6",
+      "bytes": 289093
     },
     {
       "name": "bus.points.geojson.gz",
-      "url": "https://github.com/user457754/investmap/releases/download/layers-2026-12-25-90b374c9/bus.points.geojson.gz",
-      "sha256": "84ceab47fb29166d7df12159aacb3e71bfc53c0f1a8d9b304e7d0a5341bf46ce",
-      "bytes": 683538
+      "url": "https://github.com/user457754/investmap/releases/download/layers-2026-12-27-9359c31d/bus.points.geojson.gz",
+      "sha256": "70c11f62970a5480f4bf4b2cdad0ddf73121c4fd1ffd6ac29c008e102f92ed9a",
+      "bytes": 683749
     },
     {
       "name": "bus.zones.geojson.gz",
-      "url": "https://github.com/user457754/investmap/releases/download/layers-2026-12-25-90b374c9/bus.zones.geojson.gz",
-      "sha256": "399a8603d5c361f35134bedc383980ac95fb60a8b9ce1e2041ea80423d04216f",
-      "bytes": 23610918
+      "url": "https://github.com/user457754/investmap/releases/download/layers-2026-12-27-9359c31d/bus.zones.geojson.gz",
+      "sha256": "d52b10d960b25d0ab1c84b79409a89ad1f68b68cebf2f8e1e07757970693743a",
+      "bytes": 29426657
     },
     {
       "name": "summary.json",
-      "url": "https://github.com/user457754/investmap/releases/download/layers-2026-12-25-90b374c9/summary.json",
-      "sha256": "76f72963ffa96186929943a5287070f397a76182ce89185ef69db119cde9d6ee",
-      "bytes": 53430
+      "url": "https://github.com/user457754/investmap/releases/download/layers-2026-12-27-9359c31d/summary.json",
+      "sha256": "4b9ea945dc5c360aeb619176c30c61635c3bf54518ce5fbefd1e9d282cd2c669",
+      "bytes": 52639
     }
   ]
 }
