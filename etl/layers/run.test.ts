@@ -152,7 +152,7 @@ test('the report gives the count and its change, what was left out, unsnapped sh
     /left out: closed 3, fuel station 20, brand not a grocery chain 40, kiosk-like name 30/,
   );
   assert.match(lines, /node\/104 Saaren kauppa/);
-  assert.match(lines, /Zones: bands 0\.5, 1, 2 km, and 21 beyond 20 km, 10 polygons\./);
+  assert.match(lines, /Zones: bands 0\.5, 1, 2 km, and 21 beyond 10 km, 10 polygons\./);
   assert.match(lines, /- Inari: 0\.5 km \/ 0\.4 km, nearest shop K-Market/);
   assert.match(reportLines(result, undefined).join('\n'), /2850 \(first release\)/);
   assert.doesNotMatch(lines, /WARNING/);

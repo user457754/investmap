@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { LAYER_STEPS, TRANSIT_STEPS } from '../../src/core/distance-layers.ts';
+import { dataSteps } from '../../src/core/distance-layers.ts';
 import { SegmentIndex, shopDistances } from './distance.ts';
 import { GraphBuilder, NodeTable } from './graph.ts';
 import {
@@ -22,9 +22,10 @@ import { fromTm35 } from './tm35fin.ts';
 
 const X0 = 400000;
 const Y0 = 6900000;
+const STEPS = dataSteps('shops');
 
 /** A straight 12 km road east from a shop at (X0, Y0), and a grid around it. */
-function setup(limit = 20_000) {
+function setup(limit = 10_000) {
   const nodes = new NodeTable();
   for (let i = 0; i <= 12; i++) {
     const [lon, lat] = fromTm35(X0 + i * 1000, Y0);
@@ -39,7 +40,7 @@ function setup(limit = 20_000) {
   const cells = distanceRaster(grid, graph, distances);
   const cellAt = (x: number, y: number) =>
     Math.floor((Y0 + 1000 - y) / 100) * grid.cols + Math.floor((x - (X0 - 1000)) / 100);
-  return { grid, cells, distances, bands: bandRaster(cells, LAYER_STEPS), cellAt };
+  return { grid, cells, distances, bands: bandRaster(cells, STEPS), cellAt };
 }
 
 test('a cell 200 m from a road point 9.5 km from the shop has code 40, the 10 km band', () => {
@@ -53,26 +54,22 @@ test('a cell 200 m from a road point 9.5 km from the shop has code 40, the 10 km
 });
 
 test('band codes count quarter kilometres', () => {
-  // Distances in 10 m units: 0.3 km, 0.5 km, 0.51 km, 9.5 km, and beyond 20 km (none).
-  const bands = bandRaster(Uint16Array.from([30, 50, 51, 950, NONE]), LAYER_STEPS);
-  assert.deepEqual([...bands], [2, 2, 4, 40, 0]);
-  assert.deepEqual(
-    [...bandRaster(Uint16Array.from([0, 100, 101, 2000]), LAYER_STEPS)],
-    [2, 4, 8, 80],
-  );
-  // Beyond 20 km inside the boundary: the band beyond them, labelled 21.
-  const filled = fillOutside(bands, Uint8Array.from([1, 1, 1, 1, 1]));
-  assert.equal(filled[4], OUTSIDE_CODE);
+  // Distances in 10 m units: 0, 250, 260, 500 and 510 m, 5 km, 5.01 km, 10 km, and beyond it.
+  const units = Uint16Array.from([0, 25, 26, 50, 51, 500, 501, 1000, 1001, NONE]);
+  const bands = bandRaster(units, STEPS);
+  assert.deepEqual([...bands], [1, 1, 2, 2, 4, 20, 40, 40, 0, 0]);
+  // Beyond 10 km inside the boundary: the band beyond them, labelled 21.
+  const filled = fillOutside(bands, new Uint8Array(units.length).fill(1));
+  assert.deepEqual([...filled.slice(-2)], [OUTSIDE_CODE, OUTSIDE_CODE]);
   assert.equal(OUTSIDE_CODE, 84);
-  assert.deepEqual(bandsPresent(filled), [0.5, 1, 10, OUTSIDE_BAND]);
+  assert.deepEqual(bandsPresent(filled), [0.25, 0.5, 1, 5, 10, OUTSIDE_BAND]);
 });
 
-test('public transport has a 250 m band and none beyond 5 km', () => {
-  const units = Uint16Array.from([0, 25, 26, 50, 51, 500, 501, 2000, NONE]);
-  const bands = bandRaster(units, TRANSIT_STEPS);
-  assert.deepEqual([...bands], [1, 1, 2, 2, 4, 20, 0, 0, 0]);
-  const filled = fillOutside(bands, new Uint8Array(units.length).fill(1));
-  assert.deepEqual(bandsPresent(filled), [0.25, 0.5, 1, 5, OUTSIDE_BAND]);
+test('a bus stop has the bands of a shop; a railway station starts at the 1 km band', () => {
+  // 100 m, 300 m, 1 km, 1.01 km and 7 km.
+  const units = Uint16Array.from([10, 30, 100, 101, 700]);
+  assert.deepEqual([...bandRaster(units, dataSteps('bus'))], [1, 2, 4, 8, 40]);
+  assert.deepEqual([...bandRaster(units, dataSteps('rail'))], [4, 4, 4, 8, 40]);
 });
 
 test('the road search and the raster stop at the limit', () => {
@@ -91,12 +88,13 @@ test('a cell 400 m from the road has no band', () => {
   assert.equal(bands[i], 0);
 });
 
-test('bands follow the distance and stop at 20 km; next to the shop is the 500 m band', () => {
+test('bands follow the distance and stop at 10 km; next to the shop is the 250 m band', () => {
   const { bands, cellAt } = setup();
-  assert.equal(bands[cellAt(X0 + 50, Y0 + 50)], 2);
+  assert.equal(bands[cellAt(X0 + 50, Y0 + 50)], 1);
+  assert.equal(bands[cellAt(X0 + 350, Y0 + 50)], 2);
   assert.equal(bands[cellAt(X0 + 750, Y0 + 50)], 4);
   assert.equal(bands[cellAt(X0 + 1950, Y0 - 50)], 8);
-  assert.deepEqual(bandsPresent(bands), [0.5, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
+  assert.deepEqual(bandsPresent(bands), [0.25, 0.5, 1, 2, 3, 4, 5, 10]);
   // West of the shop the road does not continue: only the 300 m buffer around the shop's node.
   assert.equal(bands[cellAt(X0 - 450, Y0 + 50)], 0);
   assert.equal(bands[cellAt(X0 - 250, Y0 + 50)], 2);
@@ -137,7 +135,7 @@ test('cells inside the boundary without a band get band 21; cells outside it kee
   assert.equal(filled[cellAt(X0 + 8050, Y0 + 450)], 0);
   assert.equal(filled[cellAt(X0 - 750, Y0 + 750)], 0);
   // A cell with a band keeps it.
-  assert.equal(filled[cellAt(X0 + 50, Y0 + 50)], 2);
+  assert.equal(filled[cellAt(X0 + 50, Y0 + 50)], 1);
   assert.deepEqual(bandsPresent(filled).at(-1), OUTSIDE_BAND);
 });
 

@@ -17,7 +17,7 @@ import {
 const steps = (id: LayerId, minKm: number, maxKm: number) =>
   layerSteps(distanceLayer(id)!, { minKm, maxKm });
 
-test('the present data: shops from 500 m to 10 km, bus stops to 5 km, stations from 1 km', () => {
+test('data from before the shared list: shops from 500 m, bus stops to 5 km, stations from 1 km', () => {
   assert.deepEqual(steps('shops', 0.5, 10), [0.5, 1, 2, 3, 4, 5, 10]);
   assert.deepEqual(steps('bus', 0.25, 5), [0.25, 0.5, 1, 2, 3, 4, 5]);
   assert.deepEqual(steps('rail', 0.25, 5), [1, 2, 3, 4, 5]);
@@ -38,10 +38,11 @@ test('every layer starts at a distance it offers', () => {
   }
 });
 
-test('the bands of the data hold every distance offered from it', () => {
-  assert.equal(dataSteps('shops').at(-1), 20);
-  assert.deepEqual(dataSteps('bus'), [0.25, 0.5, 1, 2, 3, 4, 5]);
-  for (const km of steps('daycare', 0.5, 10)) assert.ok(dataSteps('daycare').includes(km));
+test('the bands of the data are the distances offered: eight, and six for railway stations', () => {
+  for (const { id } of DISTANCE_LAYERS) {
+    assert.deepEqual(dataSteps(id), id === 'rail' ? [1, 2, 3, 4, 5, 10] : DISTANCE_STEPS, id);
+    assert.deepEqual(steps(id, dataSteps(id)[0]!, 10), dataSteps(id), id);
+  }
 });
 
 test('a distance of a link: one of the list, or 10 km for a longer whole one', () => {

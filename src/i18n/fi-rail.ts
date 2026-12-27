@@ -63,7 +63,7 @@ export const fiRail = {
   'about.transit.limit.cities':
     'Metroasemat ovat Helsingin seudulta ja raitiovaunupysäkit Helsingin seudulta ja Tampereelta.',
   'about.transit.limit.roads':
-    'Etäisyys on laskettu autolla ajettavia yleisiä teitä pitkin, joten kävelyreitti voi olla lyhyempi. Alueen reuna on noin 100 metrin tarkkuudella oikein.',
+    'Etäisyys on laskettu autolla ajettavia yleisiä teitä pitkin, joten kävelyreitti voi olla lyhyempi. Alueen reuna on noin 100 metrin tarkkuudella oikein, joten lyhimmillä etäisyyksillä se on suuntaa antava.',
 } as const;
 
 export type RailMessageId = keyof typeof fiRail;

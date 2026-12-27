@@ -48,9 +48,7 @@ import {
   dataSteps,
   DISTANCE_STEPS,
   LAYER_IDS,
-  LAYER_STEPS,
   TRANSIT_IDS,
-  TRANSIT_STEPS,
   type LayerId,
 } from '../src/core/distance-layers.ts';
 import { releasePage, type PlacesSource, type TransitSource } from '../src/core/sources.ts';
@@ -199,10 +197,23 @@ const inside = (lon: unknown, lat: unknown): boolean =>
 /** The band of the places beyond the layer's longest distance, or further than 300 m from a road. */
 export const BEYOND_BAND = 21;
 /**
- * Every distance a release may have a band for: the station layer of releases before the 250 m
- * band has them to 20 km, and the map uses the ones it offers.
+ * Every distance a release may have a band for: the shared list, and the whole kilometres to 20 of
+ * releases from before it, of which the map uses the ones it offers.
  */
-const KNOWN_BANDS = new Set([...TRANSIT_STEPS, ...LAYER_STEPS, BEYOND_BAND]);
+const KNOWN_BANDS = new Set([
+  ...DISTANCE_STEPS,
+  ...Array.from({ length: 20 }, (_, i) => i + 1),
+  BEYOND_BAND,
+]);
+
+/**
+ * The bands every release has for a layer. Those below 1 km came later, and so did the 10 km band
+ * of the public transport layers.
+ */
+const requiredBands = (id: LayerId): number[] => {
+  const longest = TRANSIT_IDS.some((t) => t === id) ? 5 : 10;
+  return dataSteps(id).filter((km) => km >= 1 && km <= longest);
+};
 
 /** The `km` labels of the zone bands in the unpacked zones. */
 export function zoneBands(zonesText: string): Set<number> {
@@ -220,9 +231,8 @@ export function layerRange(zonesText: string): { minKm: number; maxKm: number } 
 
 /**
  * Checks a layer's unpacked data against the lock file: the number of places, every place a point
- * in Finland with an id, and a zone for every whole km the pipeline makes for the layer; the bands
- * below 1 km and the band beyond the last distance are optional. Returns the problems, each naming
- * the layer; empty when it passes.
+ * in Finland with an id, and a zone for every distance that all releases have; the band beyond the
+ * last distance is optional. Returns the problems, each naming the layer; empty when it passes.
  */
 export function checkLayerAssets(
   { id, count }: Pick<LockedLayer, 'id' | 'count'>,
@@ -253,7 +263,7 @@ export function checkLayerAssets(
     problems.push(`${id}: ${bad.length} places are not points in Finland with an id`);
   }
   const bands = zoneBands(zonesText);
-  const missing = dataSteps(id).filter((km) => Number.isInteger(km) && !bands.has(km));
+  const missing = requiredBands(id).filter((km) => !bands.has(km));
   if (missing.length > 0)
     problems.push(`${id}: no zone for ${missing.map((km) => `${km} km`).join(', ')}`);
   // Band 21 covers the rest of Finland; releases before it lack it, and then places beyond the

@@ -15,7 +15,7 @@ export interface DistanceLayerInfo {
   id: LayerId;
   /** The distance a layer starts at when it is added. */
   defaultKm: number;
-  /** The shortest distance offered, when it is not the shortest of the list. */
+  /** The layer's shortest distance, when it is not the shortest of the list. */
   fromKm?: number;
 }
 
@@ -35,17 +35,8 @@ export type LayerId = (typeof LAYER_IDS)[number];
 export const TRANSIT_IDS = ['rail', 'metro', 'tram', 'bus'] as const;
 export type TransitId = (typeof TRANSIT_IDS)[number];
 
-/** The distances in km that every layer offers, shortest first. */
+/** The distances in km that every layer has, from its own `fromKm` if it has one, shortest first. */
 export const DISTANCE_STEPS: readonly number[] = [0.25, 0.5, 1, 2, 3, 4, 5, 10];
-
-const WHOLE_KM = Array.from({ length: 20 }, (_, i) => i + 1);
-/** The bands the pipeline makes for the shops, schools and daycares. */
-export const LAYER_STEPS: readonly number[] = [0.5, ...WHOLE_KM];
-/** The bands the pipeline makes for the public transport layers. */
-export const TRANSIT_STEPS: readonly number[] = [0.25, 0.5, 1, 2, 3, 4, 5];
-/** The bands the pipeline makes for a layer; the map offers DISTANCE_STEPS of them. */
-export const dataSteps = (id: string): readonly number[] =>
-  TRANSIT_IDS.some((t) => t === id) ? TRANSIT_STEPS : LAYER_STEPS;
 
 /** The layers in the order of the menu and of their keys in the link. */
 export const DISTANCE_LAYERS: readonly DistanceLayerInfo[] = [
@@ -80,6 +71,12 @@ export interface LayerRange {
 export function layerSteps(layer: DistanceLayerInfo, data: LayerRange = {}): readonly number[] {
   const from = Math.max(layer.fromKm ?? 0, data.minKm ?? 0);
   return DISTANCE_STEPS.filter((km) => km >= from && km <= (data.maxKm ?? Infinity));
+}
+
+/** The distances the pipeline makes a layer's bands for. */
+export function dataSteps(id: string): readonly number[] {
+  const from = distanceLayer(id)?.fromKm ?? 0;
+  return DISTANCE_STEPS.filter((km) => km >= from);
 }
 
 /** The offered distance for `km`: itself, or the shortest or longest there is. */

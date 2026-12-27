@@ -1,6 +1,6 @@
 // The zones as a raster in ETRS-TM35FIN: every cell centre within 300 m of a network point gets
 // that point's road distance plus the straight line, and the cells are then cut into the bands of
-// the layer's own distances, such as 500 m and every whole kilometre to 20 km. A band's byte code
+// the layer's own distances, from 250 m to 10 km. A band's byte code
 // is its longest distance in quarter kilometres, so its label in km is code / 4. Every other cell
 // inside Finland's boundary gets code 84, OUTSIDE_CODE, labelled 21, OUTSIDE_BAND, in every layer:
 // no place within the layer's longest distance by road, or further than 300 m from a road. Written
@@ -85,7 +85,7 @@ export function distanceRaster(grid: Grid, graph: Graph, distances: Distances): 
 
 /**
  * Band codes in quarter kilometres: each cell's is that of the shortest of `steps` (km, shortest
- * first) that reaches it, so 2 up to 0.5 km and 80 up to 20 km; 0 for none.
+ * first) that reaches it, so 1 up to 0.25 km and 40 up to 10 km; 0 for none.
  */
 export function bandRaster(distances: Uint16Array, steps: readonly number[]): Uint8Array {
   // The code for every distance in units of 10 m, up to the longest step.

@@ -256,6 +256,41 @@ test.describe('layers of places', () => {
     expect(session.errors).toEqual([]);
   });
 
+  test('Data with the shared distances: eight in every layer, and six for railway stations', async ({
+    page,
+  }) => {
+    const built = await builtLayers(page);
+    const ids = ['shops', 'school', 'upper', 'daycare', 'rail', 'metro', 'tram', 'bus'];
+    test.skip(!ids.every((id) => id in built), 'the release lacks a layer');
+    test.setTimeout(120_000);
+    // The distances such a release has, whichever release the site was built with.
+    await page.route('**/data-manifest.json', async (route) => {
+      const response = await route.fetch();
+      const json = (await response.json()) as Record<string, object>;
+      for (const id of ids)
+        Object.assign(json[id]!, { minKm: id === 'rail' ? 1 : 0.25, maxKm: 10 });
+      await route.fulfill({ response, json });
+    });
+    // The distances are the same everywhere, and this map in Lapland is quick to draw.
+    await openMap(page, `${PNO}&map=12/68.4000/27.4000`);
+    const kilometres = ['1 km', '2 km', '3 km', '4 km', '5 km', '10 km'];
+    for (const id of ids) {
+      await addCondition(page, id);
+      // Every position of the slider in one go: as separate key presses this takes minutes.
+      const offered = await page.locator(`#${id}-km`).evaluate((slider: HTMLInputElement) => {
+        const texts: (string | null | undefined)[] = [];
+        for (let at = Number(slider.min); at <= Number(slider.max); at++) {
+          slider.value = String(at);
+          slider.dispatchEvent(new Event('input', { bubbles: true }));
+          texts.push(document.getElementById(`${slider.id}-out`)?.textContent);
+        }
+        return texts;
+      });
+      expect(offered, id).toEqual(id === 'rail' ? kilometres : ['250 m', '500 m', ...kilometres]);
+      await removeButton(page, id).click();
+    }
+  });
+
   test('Public transport: a heading of its own, four layers at once, without axe violations', async ({
     page,
   }) => {

@@ -8,6 +8,7 @@ import { gunzipSync } from 'node:zlib';
 
 import { writeDaycares } from '../etl/layers/daycare-layer.ts';
 import { writeSchools } from '../etl/layers/schools.ts';
+import { DISTANCE_STEPS, dataSteps } from '../src/core/distance-layers.ts';
 import { runProcess } from './build-data.ts';
 import {
   LAYER_TILE_ARGS,
@@ -43,10 +44,10 @@ describe('layer tiles', () => {
 
   test('a wrong count, a shop outside Finland and a missing band are all named', () => {
     const shops = shopsText([shop(1, 25.7, 62.2), shop(2, 18.1, 59.3), shop(3, 25, 62)]);
-    assert.deepEqual(checkLayerAssets(LOCK, shops, zonesText(ALL_KM.filter((km) => km !== 7))), [
+    assert.deepEqual(checkLayerAssets(LOCK, shops, zonesText(ALL_KM.filter((km) => km !== 3))), [
       'shops: 3 places, the lock file says 2',
       'shops: 1 places are not points in Finland with an id',
-      'shops: no zone for 7 km',
+      'shops: no zone for 3 km',
     ]);
   });
 
@@ -85,12 +86,20 @@ describe('layer tiles', () => {
     assert.deepEqual(range([0.5, ...ALL_KM, 21]), { minKm: 0.5, maxKm: 10 });
     assert.deepEqual(range([...ALL_KM, 21]), { minKm: 1, maxKm: 10 });
     assert.deepEqual(range([0.25, 0.5, 1, 2, 3, 4, 5, 21]), { minKm: 0.25, maxKm: 5 });
+    assert.deepEqual(range([...DISTANCE_STEPS, 21]), { minKm: 0.25, maxKm: 10 });
+    assert.deepEqual(range([1, 2, 3, 4, 5, 10, 21]), { minKm: 1, maxKm: 10 });
   });
 
-  test('public transport needs its bands to 5 km; those to 20 km of older releases are accepted', () => {
+  test('the shared distances are accepted, and those of older releases', () => {
     const points = shopsText([shop(1, 25.7, 62.2), shop(2, 24.9, 60.2)]);
-    const check = (id: 'rail' | 'bus', kms: number[]) =>
+    const check = (id: 'shops' | 'rail' | 'bus', kms: number[]) =>
       checkLayerAssets({ id, count: 2 }, points, zonesText(kms));
+    for (const id of ['shops', 'rail', 'bus'] as const) {
+      assert.deepEqual(check(id, [...dataSteps(id), 21]), [], id);
+    }
+    // Before the shared list: shops to 20 km, and public transport to 5 km or, earlier, 20 km.
+    assert.deepEqual(check('shops', [0.5, ...ALL_KM, 21]), []);
+    assert.deepEqual(check('shops', [0.25, 0.5, 1, 2, 3, 4, 5, 21]), ['shops: no zone for 10 km']);
     assert.deepEqual(check('bus', [0.25, 0.5, 1, 2, 3, 4, 5, 21]), []);
     assert.deepEqual(check('rail', [0.5, ...ALL_KM, 21]), []);
     assert.deepEqual(check('bus', [0.25, 0.5, 1, 2, 4, 5, 21]), ['bus: no zone for 3 km']);

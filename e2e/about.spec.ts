@@ -8,6 +8,9 @@ import { expect, test, type Page } from '@playwright/test';
 import { openControls } from './controls.ts';
 
 const SOURCES_FILE = /\/data\/sources\.[0-9a-f]{8}\.json$/;
+/** The edge of a 250 m zone is only two or three cells of the 100 m grid from the place. */
+const ROUGH_EDGE =
+  /Alueen reuna on noin 100 metrin tarkkuudella oikein, joten lyhimmillä etäisyyksillä se on suuntaa antava/;
 const DISCLAIMER = 'Tiedot ovat tilastoja, eivät sijoitusneuvontaa.';
 
 type E2eWindow = { __investmap?: { map: { loaded(): boolean } }; __cspViolations?: unknown[] };
@@ -133,6 +136,7 @@ test.describe('about the data', () => {
       /eivät erityiskoulut/,
       /riippuu kunnasta, ja yksityisiä päiväkoteja voi puuttua/,
       /autolla ajettavia yleisiä teitä pitkin/,
+      ROUGH_EDGE,
     ]) {
       await expect(about).toContainText(text);
     }
@@ -142,6 +146,16 @@ test.describe('about the data', () => {
     );
     const scan = await new AxeBuilder({ page }).include('#about').analyze();
     expect(scan.violations.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
+  });
+
+  test('Shops: the limitations say that the edge is rough at the shortest distances', async ({
+    page,
+  }) => {
+    const response = await page.request.get('/data-manifest.json');
+    test.skip(!('shops' in ((await response.json()) as object)), 'the release has no shops');
+    await openMap(page);
+    await openAbout(page);
+    await expect(dialog(page).locator('.about-shops')).toContainText(ROUGH_EDGE);
   });
 
   test('Stations and stops: sources with the read date, counts and licence, and the limitations', async ({
@@ -178,6 +192,7 @@ test.describe('about the data', () => {
       [true, /seuraavan kuukausittaisen päivityksen/],
       [has('metro'), /Metroasemat ovat Helsingin seudulta/],
       [true, /kävelyreitti voi olla lyhyempi/],
+      [true, ROUGH_EDGE],
     ];
     for (const [shown, text] of texts) {
       if (shown) await expect(about).toContainText(text);
