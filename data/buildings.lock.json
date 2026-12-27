@@ -1,5 +1,5 @@
 {
-  "tag": "buildings-2026-12-25-7dc8839f",
+  "tag": "buildings-2026-12-27-f22018a2",
   "package": {
     "url": "https://paikkatiedot.ymparisto.fi/geoserver/www/open_building.csv.gz",
     "lastModified": "Fri, 25 Dec 2026 05:01:43 GMT",
@@ -9,27 +9,27 @@
   "permits": {
     "url": "https://paikkatiedot.ymparisto.fi/geoserver/ryhti_permit/ogc/features/v1/collections/open_permit_building/items",
     "filter": "construction_action_type = 'http://uri.suomi.fi/codelist/rytj/Rakentamistoimenpide/code/01' AND main_purpose IN ('http://uri.suomi.fi/codelist/rytj/avoin_rakennusluokitus/code/05','http://uri.suomi.fi/codelist/rytj/avoin_rakennusluokitus/code/06') AND status_of_construction_action IN ('http://uri.suomi.fi/codelist/rytj/rakkohteen-toimenpiteen-tila/code/1','http://uri.suomi.fi/codelist/rytj/rakkohteen-toimenpiteen-tila/code/2')",
-    "features": 14718
+    "features": 14720
   },
   "vintage": 2026,
-  "contentSha256": "7dc8839ff83943514e2da98076aae812d250d3de79bdac7400a7be3a2f57566e",
+  "contentSha256": "f22018a271b43a2ff3f9d8e96e8361ede9893f6cceedd5d83bff419eade0ecb4",
   "assets": [
     {
-      "name": "buildings.7dc8839f.json.gz",
-      "url": "https://github.com/user457754/investmap/releases/download/buildings-2026-12-25-7dc8839f/buildings.7dc8839f.json.gz",
-      "sha256": "1af18b436f783c2afd2ccdd7cc27e22b8c7346b3ffe075627ee9f301f8f1a075",
-      "bytes": 56861
+      "name": "buildings.f22018a2.json.gz",
+      "url": "https://github.com/user457754/investmap/releases/download/buildings-2026-12-27-f22018a2/buildings.f22018a2.json.gz",
+      "sha256": "6144c920cc278aac0ead124657574ad35da6052c698559551136af6663f5661a",
+      "bytes": 56862
     },
     {
       "name": "permits.geojson.gz",
-      "url": "https://github.com/user457754/investmap/releases/download/buildings-2026-12-25-7dc8839f/permits.geojson.gz",
-      "sha256": "ed9437da7a32d01906631c2f17cbe75ece9f36e59e4abee37b0f96085ffa1528",
-      "bytes": 836573
+      "url": "https://github.com/user457754/investmap/releases/download/buildings-2026-12-27-f22018a2/permits.geojson.gz",
+      "sha256": "da11c5236c8261b3cd36943f5de3afa33faaeef107f336476a30cc475033ae6d",
+      "bytes": 836671
     },
     {
       "name": "summary.json",
-      "url": "https://github.com/user457754/investmap/releases/download/buildings-2026-12-25-7dc8839f/summary.json",
-      "sha256": "0d642c34137016b7955db8a370955f3e08e4c0cc14fea6570fc088419cd6ac9d",
+      "url": "https://github.com/user457754/investmap/releases/download/buildings-2026-12-27-f22018a2/summary.json",
+      "sha256": "5925de1864caae7489320f9758004ae8ece3e982afe52c0ae0501ab00c29ceb9",
       "bytes": 51491
     }
   ],
@@ -86,7 +86,7 @@
         "2026"
       ],
       "latestOk": 3004,
-      "sha256": "291988dac55ec7b4283446578b2b3081d70ce4524209f28eadbe06c8829d2ce7"
+      "sha256": "cdb741e6bf3af484f76f1e99269ee80010db3bd36c79c9f3bfa2e228509a9fb9"
     },
     {
       "id": "dwellings_permitted",
@@ -95,7 +95,7 @@
         "2026"
       ],
       "latestOk": 3004,
-      "sha256": "b811dac1768b502762e65fcdad1c9c073cbf23e70b047369a2fcefe2c52aef87"
+      "sha256": "9049e924faf3a4e068a09aa0dc2a2c40b23ca8dcde6c62373f9936ccb201547b"
     },
     {
       "id": "supply_share",
@@ -104,7 +104,7 @@
         "2026"
       ],
       "latestOk": 2985,
-      "sha256": "5025e78cdd45c0345b0add5f08b1932c006df14e4bdd4e58214d3fb30d33a8ac"
+      "sha256": "6f00ae07cb4ef453a36af5836597525733f021831cc0149f06c04d47c50d2094"
     }
   ]
 }
