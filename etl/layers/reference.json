@@ -402,7 +402,7 @@
       "km": 10.8,
       "shop": "Kauppamyllyntie",
       "measured": "2026-12-25",
-      "note": "Beyond the 10 km bands."
+      "note": "10.8 km one way and 11.8 km the other: ignoring one-way streets, the pipeline finds a shorter way, 9.7 km."
     },
     {
       "layer": "tram",
