@@ -4,11 +4,11 @@ The data pipeline. TypeScript scripts, run by Node directly, that:
 
 1. **fetch** the Paavo geometry (WFS) and the statistics tables (PxWeb file interface, `.px`);
 2. **normalise** the postal code level tables into series joined to the current postal code areas, check them with data tests (area counts, coverage, value ranges, no suppression markers as values, leading zeros kept) and package them as a GitHub Release asset;
-3. compute **derived figures** (change percentages, percentiles, reference values, rent areas);
+3. **assign** the price areas, rent areas and regions of the quarterly tables to the postal code areas, and compute the projected population change of the municipalities. The build computes the other **derived figures**, such as yearly changes, shares, reference values and percentiles (`scripts/derive.ts`);
 4. build the **distance layers** (grocery shops, comprehensive schools, upper secondary schools, daycares, railway stations, metro stations, tram stops and bus stops) and their road distance zones from OpenStreetMap (`layers/`).
 5. build the **building figures** per postal code area from Ryhti, the built environment information system (`buildings/`).
 
-A monthly workflow keeps the statistics current (see *Monthly update workflow* below). Derived figures arrive in a later change.
+A monthly workflow keeps the statistics current (see *Monthly update workflow* below).
 
 ## PC-Axis parser (`px/`)
 
